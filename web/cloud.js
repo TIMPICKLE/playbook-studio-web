@@ -7,6 +7,7 @@ import { fieldSVG } from './field.js';
 import { feedback, resetFeedback, feedbackBox, passwordField, readableError, arrowIcon } from './ui.js';
 import { currentBookCard, createBookSwitcher } from './book-switcher.js';
 import { reconcileHTML } from './reconcile.js';
+import { runLoginKickoffTransition } from './login-transition.js';
 export const CLOUD_SITE = 'https://playbook-studio-tim.kind-wolf-6204.chatgpt.site';
 export const cloudMode = () => location.pathname.startsWith('/editor/') && !/\/local(?:\.html)?\/?$/.test(location.pathname);
 export async function request(path, options = {}) {
@@ -63,6 +64,7 @@ export class SharedWorkspace {
     if (!this.books.length && (this.mode === 'editor' || this.mode === 'roster')) root.insertAdjacentHTML('beforeend', `<section class="cloud-empty"><div class="empty-illustration">${fieldSVG(starterWorkspace().plays[0], {}, { thumbnail: true, prefix: 'empty' })}</div><div><span class="section-kicker">${t('cloud.startBook')}</span><h1>${t(this.mode === 'roster' ? 'roster.title' : 'cloud.shareIdeas')}</h1><p>${t(this.mode === 'roster' ? 'cloud.rosterNeedsBook' : 'cloud.inviteDescription')}</p><div class="empty-actions"><button class="button primary" data-cloud-action="new">${t('cloud.newTeamBook')} ${arrowIcon}</button><button class="button subtle" data-cloud-action="migrate">${t('cloud.importExisting')}</button></div><small>${this.user.authMode === 'password' ? t('cloud.missingTeam') : t('cloud.chatgptTeam')}</small>${this.user.authMode !== 'password' ? `<button class="text-button" data-cloud-action="logout">${t('cloud.switchTeamAccount')} →</button>` : ''}</div></section>`);
   }
   renderHome() {
+    this.hooks.onModeChange?.('home');
     document.title = t('cloud.workspaceTitle');
     document.querySelector('#cloud-root').innerHTML = studioHome({ user: this.user, bookCount: this.books.length,...this.hooks.getHomeContext?.() });
   }
@@ -108,22 +110,35 @@ export class SharedWorkspace {
     catch (error) { const message = readableError(error); feedback(message, 'error', document.querySelector('.modal') || document.querySelector('#account-login') || document); this.hooks.toast(message, { type: 'error' }); }
     finally { if (!passive) { this.actionBusy = false; node.disabled = false; node.removeAttribute('aria-busy'); node.innerHTML = before; } }
   }
+  async startAuthenticatedSession(user) {
+    this.sync?.dispose?.();
+    if (this.pollTimer) { window.clearInterval(this.pollTimer); this.pollTimer = null; }
+    this.user = user;
+    this.mode = 'home';
+    this.accessError = null;
+    this.renderBar();
+    this.sync = new CloudSync({ request, userId: this.user.id, isBusy: this.hooks.isBusy, onBeforeAccessLoss: this.hooks.onBeforeAccessLoss, onStatus: value => this.setStatus(value), onData: (data, record) => { this.hooks.onData(data, record); this.hooks.onAnalysisData?.(data, record); if (this.mode === 'roster') this.hooks.showRoster?.(true); this.hooks.showEditor(this.mode === 'editor'); this.renderBar(); }, onConflict: (remote, local, reason) => this.conflictModal(remote, local, reason), onAccessLost: error => this.accessLost(error) });
+    if (!this.windowEventsBound) {
+      this.windowEventsBound = true;
+      window.addEventListener('beforeunload', event => { if (this.dirty || this.rosterFormOpen || this.accessFormDraft) { event.preventDefault(); event.returnValue = ''; } });
+      window.addEventListener('online', () => this.sync?.pending ? this.sync.flush() : this.sync?.poll());
+    }
+    await this.refreshBooks();
+    const invite = new URLSearchParams(location.search).get('invite');
+    if (invite) {
+      try { const preview = await request(`/api/invites/${encodeURIComponent(invite)}`); this.hooks.openModal(t('cloud.joinBook'), `<p>${t('cloud.inviteAcceptedText', { title: e(preview.title) })} <strong>${roleName(preview.role)}</strong>。</p>`, `<button class="button primary" data-cloud-action="accept-invite">${t('cloud.acceptInvite')}</button>`); this.inviteToken = invite; }
+      catch (error) { this.hooks.toast(error.message); }
+    }
+    if (this.books.length) { const selected = new URLSearchParams(location.search).get('workspace'); await this.switchBook(this.books.some(b => b.id === selected) ? selected : this.books[0].id); }
+    this.pollTimer = window.setInterval(() => this.sync.poll(), 6000);
+  }
   async init() {
     this.hooks.showEditor(false); this.bindEvents();
     document.querySelector('#cloud-root').innerHTML = `<div class="loading-workspace" aria-busy="true"><div class="loading-brand-stage" aria-hidden="true"><svg class="loading-brand-mark" viewBox="0 0 512 512" focusable="false"><rect width="512" height="512" rx="104" fill="#0C192C"/><g transform="translate(79.86, 76.88) scale(1.24)"><g fill="none" stroke="#FFFFFF" stroke-width="22" stroke-linecap="butt" stroke-linejoin="miter"><circle class="load-stroke load-stroke-outer" cx="48.17" cy="240.87" r="37"/><path class="load-stroke load-stroke-outer" d="M 58.68 205.39 L 99.29 68.28 A 80 80 0 0 1 209.81 18.50"/><path class="load-stroke load-stroke-outer" d="M 255.89 86.81 A 80 80 0 0 1 176.00 171.00 H 131.49"/></g><g fill="none" stroke="#3E9B58" stroke-width="19" stroke-linecap="butt" stroke-linejoin="miter"><path class="load-stroke load-stroke-inner" d="M 98.38 191.08 L 131.89 77.94 A 46 46 0 0 1 192.48 48.06"/><path class="load-stroke load-stroke-inner" d="M 221.99 91.80 A 46 46 0 0 1 176.00 137.00 H 141.12"/></g><polygon class="load-arrow" fill="#EAA127" points="199.22,63.14 241.00,33.89 230.67,19.15 284.13,15.29 262.22,64.20 251.90,49.45 210.12,78.71"/></g></svg><span class="loading-brand-name">Playbook Studio</span></div><p>${t('cloud.loadingTeam')}</p></div>`;
     try {
-      this.user = (await request('/api/session')).user; this.renderBar(); if (!this.user) return;
-      this.sync = new CloudSync({ request, userId: this.user.id, isBusy: this.hooks.isBusy, onBeforeAccessLoss: this.hooks.onBeforeAccessLoss, onStatus: value => this.setStatus(value), onData: (data, record) => { this.hooks.onData(data, record); this.hooks.onAnalysisData?.(data, record); if (this.mode === 'roster') this.hooks.showRoster?.(true); this.hooks.showEditor(this.mode === 'editor'); this.renderBar(); }, onConflict: (remote, local, reason) => this.conflictModal(remote, local, reason), onAccessLost: error => this.accessLost(error) });
-      window.addEventListener('beforeunload', event => { if (this.dirty || this.rosterFormOpen || this.accessFormDraft) { event.preventDefault(); event.returnValue = ''; } });
-      await this.refreshBooks();
-      const invite = new URLSearchParams(location.search).get('invite');
-      if (invite) {
-        try { const preview = await request(`/api/invites/${encodeURIComponent(invite)}`); this.hooks.openModal(t('cloud.joinBook'), `<p>${t('cloud.inviteAcceptedText', { title: e(preview.title) })} <strong>${roleName(preview.role)}</strong>。</p>`, `<button class="button primary" data-cloud-action="accept-invite">${t('cloud.acceptInvite')}</button>`); this.inviteToken = invite; }
-        catch (error) { this.hooks.toast(error.message); }
-      }
-      if (this.books.length) { const selected = new URLSearchParams(location.search).get('workspace'); await this.switchBook(this.books.some(b => b.id === selected) ? selected : this.books[0].id); }
-      this.pollTimer = window.setInterval(() => this.sync.poll(), 6000);
-      window.addEventListener('online', () => this.sync.pending ? this.sync.flush() : this.sync.poll());
+      const user = (await request('/api/session')).user;
+      if (!user) { this.user = null; this.renderBar(); return; }
+      await this.startAuthenticatedSession(user);
     } catch (error) {
       document.querySelector('#cloud-root').innerHTML = `<div class="cloud-gate"><h2>${t('cloud.loadFailed')}</h2><p>${e(error.message)}</p><button class="button primary" data-cloud-action="reload">${t('cloud.reload')}</button></div>`;
     }
@@ -222,9 +237,44 @@ export class SharedWorkspace {
     if (action === 'login') {
       const input = document.querySelector('#login-username'), pass = document.querySelector('#login-password');
       if (!input.value.trim() || !pass.value) { (input.value.trim() ? pass : input).setAttribute('aria-invalid','true'); (input.value.trim() ? pass : input).focus(); throw new Error(t('cloud.selectAccountPassword')); }
-      await request('/api/auth/login', { method: 'POST', body: { username: input.value.trim(), password: pass.value } }); pass.value = ''; location.reload(); return;
+      const loginPayload = await request('/api/auth/login', { method: 'POST', body: { username: input.value.trim(), password: pass.value } });
+      pass.value = '';
+      try {
+        this.lastLoginTransition = await runLoginKickoffTransition({
+          user: loginPayload?.user,
+          timings: this.hooks.loginTransitionTimings,
+          loadSession: async () => {
+            const sessionUser = (await request('/api/session')).user || loginPayload?.user;
+            if (!sessionUser) throw new Error(t('cloud.loadFailed'));
+            await this.startAuthenticatedSession(sessionUser);
+          },
+          getMeta: () => ({
+            bookTitle: this.current?.title || this.books[0]?.title || '',
+            roleLabel: roleName(this.current?.role || this.books[0]?.role),
+            bookCount: this.books.length,
+          }),
+        });
+      } catch (error) {
+        document.querySelector('#cloud-root').innerHTML = `<div class="cloud-gate"><h2>${t('cloud.loadFailed')}</h2><p>${e(error.message)}</p><button class="button primary" data-cloud-action="reload">${t('cloud.reload')}</button></div>`;
+      }
+      return;
     }
-    if (action === 'logout') { if (this.accessFormDraft) return this.accessLost(this.accessError); if (this.dirty) throw new Error(t('cloud.unsyncedLogout')); if (this.rosterFormOpen) return;this.hooks.onLogout?.(); if (this.user.authMode === 'password') { await request('/api/auth/logout', { method: 'POST', body: {} }); location.reload(); } else location.href = '/signout-with-chatgpt?return_to=%2Feditor%2F'; return; }
+    if (action === 'logout') {
+      if (this.accessFormDraft) return this.accessLost(this.accessError);
+      if (this.dirty) throw new Error(t('cloud.unsyncedLogout'));
+      if (this.rosterFormOpen) return;
+      this.hooks.onLogout?.();
+      if (this.user.authMode === 'password') {
+        await request('/api/auth/logout', { method: 'POST', body: {} });
+        this.sync?.dispose?.(); this.sync = null;
+        if (this.pollTimer) { window.clearInterval(this.pollTimer); this.pollTimer = null; }
+        this.user = null; this.books = []; this.mode = 'home';
+        this.hooks.showEditor(false); this.hooks.showAnalysis?.(false); this.hooks.showRoster?.(false);
+        this.renderLogin();
+        location.reload?.();
+      } else location.href = '/signout-with-chatgpt?return_to=%2Feditor%2F';
+      return;
+    }
     if (action === 'toggle-password') { const input = document.getElementById(node.dataset.target); input.type = input.type === 'password' ? 'text' : 'password'; node.textContent = t(input.type === 'password' ? 'cloud.show' : 'cloud.hide'); node.setAttribute('aria-pressed',String(input.type === 'text')); node.setAttribute('aria-label', t(input.type === 'text' ? 'cloud.hidePassword' : 'cloud.showPassword')); return; }
     if (action === 'privacy') return this.hooks.openModal(t('cloud.privacyTitle'), `<p>${t('cloud.privacyStorage')}</p><p>${t('cloud.privacyPermissions')}</p><p>${t('cloud.privacySecurity')}</p>`, `<button class="button primary" data-action="close-modal">${t('cloud.close')}</button>`);
     if (action === 'save-now') { if (this.sync?.viewError) throw this.sync.viewError; if (!this.sync?.pending) return this.hooks.toast(this.visibleStatus().label); await this.sync.flush(); if (!this.sync.dirty) this.hooks.toast(this.visibleStatus().label); return; }

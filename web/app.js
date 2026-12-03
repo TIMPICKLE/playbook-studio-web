@@ -2808,7 +2808,7 @@ function onboardingContext() {
 }
 const onboarding = createOnboarding({document,getContext:onboardingContext,getSteps:context=>onboardingSteps(context,document),autoStart:context=>context.id!=='home',isBusy:()=>
   !!(draft || drag || playing || localRecovery || panels.active || rosterView.isEditing() ||
-    document.querySelector('.modal,dialog[open],.madden-panel,.ba-panel:not([hidden]),.ba-compose textarea[readonly]')),
+    document.querySelector('.modal,dialog[open],.madden-panel,.ba-panel:not([hidden]),.ba-compose textarea[readonly],.login-kickoff-curtain')),
 });
 replayTour.addEventListener('click', async () => {
   if (document.querySelector('.ba-panel:not([hidden])')) boardAssistant?.close();

@@ -316,5 +316,11 @@ export default {
   "cloud.reloadView": "Reload view",
   "cloud.unsyncedChangesTitle": "Unsynced changes",
   "cloud.memoryOnlyBackup": "Changes exist only on this page. Download a backup first.",
-  "cloud.conflictAutoMerge": "Unable to merge changes automatically: "
+  "cloud.conflictAutoMerge": "Unable to merge changes automatically: ",
+  "cloud.kickoffBadge": "KICKOFF READY",
+  "cloud.kickoffWelcome": "Welcome to the field, {name}",
+  "cloud.kickoffSyncing": "Syncing team playbook…",
+  "cloud.kickoffReadyCreate": "Workspace ready · Create your first playbook",
+  "cloud.kickoffSkipHint": "Click anywhere to enter now"
 };
+

@@ -1,6 +1,7 @@
-const CACHE = 'playbook-studio-v21-category-formation';
+const CACHE = 'playbook-studio-v22-login-kickoff';
 // Heavy graph and Madden geometry modules are fetched and cached on first use.
 const FILES = [
+  './login-transition.js',
   './editor-history.js', './workspace-merge.js', './player-group.js', './editor-selection.js', './model-connection.js', './workspace-ui.js', './locales/madden-workflow.js',
   './playback-clock.js', './scrub-presentation.js', './field-metrics.js', './coach-film-model.js', './coach-film-room.js', './coach-film-view.js', './coach-film-field.js',
   './coach-film-players-gl.js', './coach-film.css', './coach-film-field.css', './locales/coach-film.zh-CN.js', './locales/coach-film.en.js',

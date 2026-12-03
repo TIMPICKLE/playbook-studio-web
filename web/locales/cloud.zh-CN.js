@@ -316,5 +316,11 @@ export default {
   "cloud.reloadView": "重新加载界面",
   "cloud.unsyncedChangesTitle": "未同步更改",
   "cloud.memoryOnlyBackup": "更改仅保留在当前页面，请先下载备份。",
-  "cloud.conflictAutoMerge": "修改无法自动合并："
+  "cloud.conflictAutoMerge": "修改无法自动合并：",
+  "cloud.kickoffBadge": "战术室就绪 · KICKOFF READY",
+  "cloud.kickoffWelcome": "欢迎入列，{name}",
+  "cloud.kickoffSyncing": "正在同步团队战术本…",
+  "cloud.kickoffReadyCreate": "工作台已就绪 · 创建你的第一本战术本",
+  "cloud.kickoffSkipHint": "轻点任意处直接进入"
 };
+
