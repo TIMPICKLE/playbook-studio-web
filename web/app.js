@@ -31,7 +31,7 @@ import { fieldSVG, updateAnimation, bindGestureGeometry, previewDraft, displayCo
 import { fieldCoordinates } from './field-coordinates.js';
 import { createScrubPresentation } from './scrub-presentation.js';
 import { createPlaybackClock } from './playback-clock.js';
-import { enterContext, enterPlayers, revealPlay, enterWorkbench, reducedMotion } from './motion.js';
+import { enterContext, enterPlayers, revealPlay, enterWorkbench, reducedMotion, morphPreviewField, pulseStarterLineup } from './motion.js';
 import { effectsControl, initEffects, syncPageDecoration, burstAt, setEffectsMode, visualMode } from './effects.js';
 import { createBoardLayout, boardSizeControls, boardHeightHandle, boardWidthHandle } from './board-layout.js';
 import { initViewportLayout, captureEditorScroll } from './viewport-layout.js';
@@ -231,9 +231,9 @@ function clearHistoryTransition({sync = true} = {}) {
   active.cancel();
   if (sync) digitalBoard?.sync({contentChanged:true});
 }
-function showHistoryTransition(svg, frame) {
+function showHistoryTransition(svg, frame, options = {}) {
   const ready = () => !svg.closest('.is-three') || digitalBoard?.backgroundReady !== false;
-  const active = presentHistoryFrame(svg, current(), frame, {ready});
+  const active = presentHistoryFrame(svg, current(), frame, {ready, ...options});
   if (!active) return;
   historyTransition = active;
   active.finished.then(() => {
@@ -259,7 +259,10 @@ function showHistoryTransition(svg, frame) {
   });
 }
 document.addEventListener('pointerdown', event => {
-  if (historyTransition && event.target.closest?.('#field')) clearHistoryTransition();
+  if (event.target.closest?.('#field')) {
+    if (historyTransition) clearHistoryTransition();
+    document.querySelectorAll('#field .starter-pulse-layer').forEach(node => node.remove());
+  }
 }, true);
 let assistantPreview = null;
 // Uncommitted turns of the current assistant conversation: {scope, edit, handle}.
@@ -577,7 +580,10 @@ function applyPlayCommand(operation, {redraw = true, idFactory = uid} = {}) {
     if (!outcome) throw Error('Unknown editor command.');
     validatePlay(next);
   } catch (error) { toast(error.message, {type:'warning'}); return null; }
-  const receipt=edit(play => Object.assign(play,next), {redraw,name:commandLabel(operation),source:'manual'});
+  const transition = operation.kind === 'formation_apply'
+    ? 'formation'
+    : ['play_mirror', 'line_space'].includes(operation.kind) ? 'morph' : null;
+  const receipt=edit(play => Object.assign(play,next), {redraw,name:commandLabel(operation),source:'manual',transition});
   if (!receipt) return null;
   if (operation.kind==='route_add') markFirstTask('routeAdded');
   return outcome;
@@ -1162,15 +1168,18 @@ function seekTimeline(input, final = false) {
   }
   if (final) presentTimelineSeek();
 }
-function edit(fn, { redraw = true, name = '', source = 'manual' } = {}) {
+function edit(fn, { redraw = true, name = '', source = 'manual', transition = null } = {}) {
   if (!canEdit()) { toast(editBlockedMessage(), { type: 'warning' }); return null; }
   cancelFieldGesture();
   clearAssistantPreview();
+  const field = transition && redraw && !assistantMotionReduced() ? $('#field .pitch-svg') : null;
+  const priorFrame = field && renderedPlayId === state.selectedId ? captureHistoryFrame(field, current(), historyTransition) : null;
   resetAnimation(); rehearsal = false; draft = null; previewPoint = null;
   const before=clone(state);
   try {fn(current(),state.data);} catch(error) {state=before;toast(error.message,{type:'error'});return null;}
   const transaction=history.record(before,{name:name||uxCopy('Edit play','修改战术'),source,playId:state.selectedId},state.data);
-  save(); if (redraw) render(); else refreshMetadata();
+  const boardTransition = priorFrame ? { frame: priorFrame, pairPlayers: transition === 'formation', duration: 260 } : null;
+  save(); if (redraw) render({ boardTransition }); else refreshMetadata();
   return transaction;
 }
 function choose(id) { cancelFieldGesture(); if(id===state.selectedId){panels.close();return;} if (!confirmDraft(() => choose(id))) return; resetAnimation(); draft = null; selection = null; state.selectedId = id; panels.close({focus:false}); tool = 'select'; render(); }
@@ -1232,7 +1241,9 @@ const fieldState = () => JSON.stringify([current().reference ? [current().title,
   [current().players,current().routes,current().zones,current().annotations,current().ball],viewSettings(),selection,time,draft]);
 const inspectorContext = () => `${selection?.type || 'play'}:${selection?.type === 'players' ? selectedPlayerIds(current(),selection).join(',') : selection?.id || current().id}`;
 
-function render({restoringHistory = false, historyFrame = null} = {}) {
+function render({restoringHistory = false, historyFrame = null, boardTransition = null} = {}) {
+  const transitionFrame = boardTransition?.frame || (restoringHistory ? historyFrame : null);
+  const hasBoardTransition = Boolean(transitionFrame);
   clearHistoryTransition();
   const p = current(); if (!p) return;
   editorSessions.save(shared?.current?.id||'local',{selectedId:state.selectedId,query,filter,formationFilter});
@@ -1280,15 +1291,20 @@ function render({restoringHistory = false, historyFrame = null} = {}) {
   // material surfaces stay connected. Switching plays keeps a fresh boundary.
   if (patchShell) {
     patchEditorHTML($('#app'),html);
-    if (renderedFieldState !== fieldState()) renderField({syncDigital:!restoringHistory});
+    if (renderedFieldState !== fieldState()) renderField({syncDigital:!hasBoardTransition});
   } else { $('#app').innerHTML = html; renderedFieldState = fieldState(); }
   thumbnails.mount($('.play-list'), plays);
   playPreviewPopover.mount($('.play-list'));
   bindField(); syncEditorChrome(); protectReadOnly(); protectReference(); boardLayout.mount(); maddenLibrary.refresh(); mountBoardAssistant();
   if ($('#personnel-group')?.value) previewPersonnel();
   restoreScroll();
-  if (restoringHistory) showHistoryTransition($('#field .pitch-svg'), historyFrame);
-  else if (previousPlay && previousPlay!==p.id) revealPlay($('#field svg'));
+  if (hasBoardTransition) {
+    showHistoryTransition(
+      $('#field .pitch-svg'),
+      transitionFrame,
+      boardTransition ? { pairPlayers: Boolean(boardTransition.pairPlayers), duration: boardTransition.duration ?? 260 } : {}
+    );
+  } else if (previousPlay && previousPlay!==p.id) revealPlay($('#field svg'));
   else if(previousPlay) enterPlayers($('#field'),new Set(p.players.filter(v=>!existingIds.has(v.id)).map(v=>v.id)));
   if(!previousPlay) {
     enterWorkbench(document.querySelector('.workspace'));
@@ -1298,7 +1314,7 @@ function render({restoringHistory = false, historyFrame = null} = {}) {
   renderedPlayId=p.id;
   renderedCardState=cardState();
   if (editingField) syncSaveStatus();
-  digitalBoard?.sync({contentChanged:restoringHistory});
+  digitalBoard?.sync({contentChanged:hasBoardTransition || restoringHistory});
   syncFilmRoom();
 }
 function selectionControls() {
@@ -1490,6 +1506,7 @@ function renderField({preservePreview = false, syncDigital = true} = {}) {
   clearHistoryTransition();
   const field=$('#field');if(!field)return;
   field.querySelector('.assistant-highlights')?.remove();
+  field.querySelectorAll('.starter-pulse-layer').forEach(node => node.remove());
   const preview = preservePreview ? assistantPreview : null;
   if (assistantPreview || assistantSettling) clearAssistantPreview({refresh:false, notify:!preview});
   const play=fieldPlay();
@@ -1985,7 +2002,7 @@ function syncNewPlayPreview() {
   }
   const preview = buildModalPreviewPlay(unit, count, select.value, activeCat);
   const previewMount = $('#new-formation-preview');
-  if (previewMount) previewMount.innerHTML = fieldSVG(preview.play, { ...state.data.settings, showNames: false }, { prefix: 'new-modal' });
+  if (previewMount) morphPreviewField(previewMount, preview.play, fieldSVG(preview.play, { ...state.data.settings, showNames: false }, { prefix: 'new-modal' }));
   const nameNode = $('#new-preview-formation'), personnelNode = $('#new-preview-personnel'), catNode = $('#new-preview-category'), subNode = $('#new-preview-subtitle');
   if (nameNode) nameNode.textContent = preview.displayFormation;
   if (personnelNode) personnelNode.textContent = preview.personnel;
@@ -2079,6 +2096,8 @@ function newModal() {
     </aside>
   </div>`,
     `<button class="button subtle" data-action="close-modal">${t('modal.cancel')}</button><button class="button primary" data-action="create-play">${t('modal.create_play')}</button>`, true);
+  const previewMount = $('#new-formation-preview');
+  if (previewMount) previewMount._previewPlay = preview.play;
 }
 function textModal(at) { openModal(t("modal.add_annotation"), `<label class="form-field"><span>${t("modal.annotation")}</span><input id="annotation-text" placeholder="${t("modal.example_read_1_shallow_cross")}" maxlength="200"></label>`, `<button class="button primary" data-action="create-text" data-x="${at.x}" data-y="${at.y}">${t("modal.place_annotation")}</button>`); }
 function exportModal() {
@@ -2227,8 +2246,17 @@ const actions = {
   'apply-personnel': () => {
     const { group, changes } = chosenPersonnel();
     if (!changes.length) return;
+    const assignedItems = changes
+      .filter(({ player }) => player)
+      .map(({ marker, player }) => ({ id: marker.id, x: marker.x, y: marker.y, number: player.number, name: player.name }));
     if(!applyPlayCommand({kind:'personnel_apply',groupId:group.id}))return;
-    const assigned=changes.filter(({player})=>player).length,cleared=changes.length-assigned;
+    if (assignedItems.length) {
+      pulseStarterLineup($('#field'), assignedItems, {
+        showNames: Boolean(viewSettings().showNames),
+        light: viewSettings().fieldTheme === 'light',
+      });
+    }
+    const assigned=assignedItems.length,cleared=changes.length-assigned;
     toast(t(cleared?'editor.chart_applied_changes':'editor.chart_applied', { count: assigned,assigned,cleared, name: group.name }), { type: 'success',undo:true });
   },
   'local-recovery': localRecoveryModal,
@@ -2315,7 +2343,7 @@ const actions = {
     const hadDefense = current().players.some(p => p.side === 'defense');
     const updated = withDefense43(current(), { reset: hadDefense });
     selection = null; tool = 'select';
-    edit(p => Object.assign(p, updated));
+    edit(p => Object.assign(p, updated), { transition: hadDefense ? 'formation' : null });
     toast(`${hadDefense ? t("editorExtra.reset") : t("editorExtra.added")}${t("editorExtra.4_3_defense_4_linemen_3_linebackers_4_defensi")}`);
   },
   opponents: () => {
@@ -2507,6 +2535,13 @@ document.addEventListener('change', event => {
       $('[data-prop="roster"]').value=marker.rosterId||'';
       $('[data-prop="name"]').value=marker.name;
       $('.player-preview strong').textContent=marker.name||t('editor.unassigned');
+      if (key === 'roster' && marker?.rosterId) {
+        const rosterEntry = state.data.roster.find(r => r.id === marker.rosterId);
+        pulseStarterLineup($('#field'), [{ id: marker.id, x: marker.x, y: marker.y, number: rosterEntry?.number, name: marker.name }], {
+          showNames: Boolean(viewSettings().showNames),
+          light: viewSettings().fieldTheme === 'light',
+        });
+      }
     }
   }
 });

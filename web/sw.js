@@ -1,4 +1,4 @@
-const CACHE = 'playbook-studio-v22-login-kickoff';
+const CACHE = 'playbook-studio-v23-board-motion';
 // Heavy graph and Madden geometry modules are fetched and cached on first use.
 const FILES = [
   './login-transition.js',

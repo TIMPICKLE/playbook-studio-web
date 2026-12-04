@@ -145,8 +145,141 @@ export function fieldSVG(play, settings = {}, options = {}) {
   }).join('');
   const annotations = play.annotations.map(a => { const p = project(a), active = selected?.type === 'annotation' && selected.id === a.id; return `<g data-annotation="${e(a.id)}" role="button" aria-label="${e(t('support.annotation', { text: a.text }))}" tabindex="0"><text x="${n(p.x)}" y="${n(p.y)}" fill="${active ? (light ? '#17191c' : '#ffffff') : ink}" font-size="18" font-weight="600" paint-order="stroke" stroke="${bg}" stroke-width="5" stroke-linejoin="round">${e(a.text)}</text></g>`; }).join('');
   const b = animatedBall(play, time), bv = b ? project(b) : null;
+  const accentGold = light ? '#b8740f' : '#ffdc42';
+  const releaseGold = light ? '#c57b14' : '#ffd166';
+  const ballFx = bv && !thumbnail && !print && !enamel
+    ? `<g id="${prefix}-ball-fx" class="ball-flight-fx" pointer-events="none" aria-hidden="true" style="display:none"><ellipse class="ball-ground-shadow" rx="9" ry="4.2" fill="#07090d" opacity="0"/><path class="ball-arc-trail" fill="none" stroke="${releaseGold}" stroke-width="2.8" stroke-linecap="round" opacity="0"/><g class="ball-release-pulse" style="display:none"><circle r="20" fill="none" stroke="${releaseGold}" stroke-width="2.2" stroke-dasharray="10 5"/></g><g class="ball-catch-ripple" style="display:none"><circle class="catch-ripple-fill" r="20" fill="${accentGold}" fill-opacity="0"/><circle class="catch-ripple-outer" r="18" fill="none" stroke="${accentGold}" stroke-width="2.6"/><circle class="catch-ripple-inner" r="24" fill="none" stroke="${accentGold}" stroke-width="1.5" stroke-dasharray="7 5"/></g></g>`
+    : '';
   const ball = bv ? `<g id="${prefix}-ball" transform="translate(${n(bv.x + 23)} ${n(bv.y - 11)})" pointer-events="none"><ellipse rx="9" ry="5.5" fill="#b77439" stroke="#f3d1a0" stroke-width="1.5" transform="rotate(-35)"/><path d="M-4 0 H4 M-2 -2 V2 M1 -2 V2" stroke="#ffffff" stroke-width="1" transform="rotate(-35)"/></g>` : '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 800" class="pitch-svg"${enamel ? ' data-field-surface="enamel"' : ''} ${thumbnail || print ? 'aria-hidden="true"' : `role="application" aria-label="${t('support.drawing_area')}" tabindex="0"`}><defs>${defs}</defs>${surface}${zones}${routes}${draft}<g id="${prefix}-players">${players}</g>${annotations}${ball}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 800" class="pitch-svg"${enamel ? ' data-field-surface="enamel"' : ''} ${thumbnail || print ? 'aria-hidden="true"' : `role="application" aria-label="${t('support.drawing_area')}" tabindex="0"`}><defs>${defs}</defs>${surface}${zones}${routes}${draft}<g id="${prefix}-players">${players}</g>${annotations}${ballFx}${ball}</svg>`;
+}
+
+export function ballFlightPose(play, time) {
+  const { holderId, receiverId, passAt = 0, arriveAt = 0 } = play?.ball || {};
+  const inFlight = Boolean(holderId && receiverId && arriveAt > passAt && time > passAt && time < arriveAt);
+  if (!inFlight) return { inFlight: false, u: 0, arc: 0, angle: -35, liftY: 0, scale: 1, laceShift: 0 };
+  const span = Math.max(0.01, arriveAt - passAt);
+  const u = Math.max(0, Math.min(1, (time - passAt) / span));
+  const arc = 4 * u * (1 - u);
+  const dt = Math.min(0.04, span * 0.08);
+  const t1 = Math.max(passAt, time - dt), t2 = Math.min(arriveAt, time + dt);
+  const b1 = animatedBall(play, t1), b2 = animatedBall(play, t2);
+  let angle = -35;
+  if (b1 && b2) {
+    const p1 = project(b1), p2 = project(b2);
+    const u1 = Math.max(0, Math.min(1, (t1 - passAt) / span));
+    const u2 = Math.max(0, Math.min(1, (t2 - passAt) / span));
+    const lift1 = -20 * 4 * u1 * (1 - u1);
+    const lift2 = -20 * 4 * u2 * (1 - u2);
+    const dx = p2.x - p1.x, dy = (p2.y + lift2) - (p1.y + lift1);
+    if (Math.hypot(dx, dy) > 0.05) angle = Math.atan2(dy, dx) * 180 / Math.PI;
+  }
+  return {
+    inFlight: true,
+    u,
+    arc,
+    angle,
+    liftY: -20 * arc,
+    scale: 1 + 0.24 * arc,
+    laceShift: Math.sin(u * Math.PI * 6) * 1.3,
+  };
+}
+
+function updateBallFlightFX(fx, play, ballProj, pose, time, motionOff) {
+  if (!fx) return;
+  const { holderId, receiverId, passAt = 0, arriveAt = 0 } = play?.ball || {};
+  if (motionOff || !holderId || !receiverId || arriveAt <= passAt || time <= 0 || !ballProj) {
+    fx.style.display = 'none';
+    return;
+  }
+  const shadow = fx.querySelector('.ball-ground-shadow');
+  const trail = fx.querySelector('.ball-arc-trail');
+  const releaseGroup = fx.querySelector('.ball-release-pulse');
+  const catchGroup = fx.querySelector('.ball-catch-ripple');
+
+  const releaseAge = time - passAt;
+  const releaseWindow = Math.min(0.36, Math.max(0.14, (arriveAt - passAt) * 0.6));
+  const releaseActive = releaseAge >= 0 && releaseAge < releaseWindow;
+  if (releaseGroup) {
+    if (releaseActive) {
+      const holder = play.players.find(p => p.id === holderId);
+      if (holder) {
+        const at = project(animatedPlayer(play, holder, passAt));
+        const p = releaseAge / releaseWindow;
+        const eased = 1 - (1 - p) ** 2;
+        releaseGroup.style.display = '';
+        releaseGroup.setAttribute('transform', `translate(${n(at.x)} ${n(at.y)})`);
+        releaseGroup.setAttribute('opacity', n((1 - p) * 0.9));
+        releaseGroup.firstElementChild?.setAttribute('r', n(20 + 18 * eased));
+      } else releaseGroup.style.display = 'none';
+    } else releaseGroup.style.display = 'none';
+  }
+
+  if (shadow) {
+    if (pose.inFlight) {
+      shadow.setAttribute('cx', n(ballProj.x + 23));
+      shadow.setAttribute('cy', n(ballProj.y - 11 + 5 * pose.arc));
+      shadow.setAttribute('rx', n(9 * (1 - 0.28 * pose.arc)));
+      shadow.setAttribute('ry', n(4.2 * (1 - 0.28 * pose.arc)));
+      shadow.setAttribute('opacity', n(0.36 * pose.arc));
+    } else shadow.setAttribute('opacity', '0');
+  }
+
+  if (trail) {
+    if (pose.inFlight) {
+      const start = Math.max(passAt, time - 0.16);
+      const span = Math.max(0.01, arriveAt - passAt);
+      let d = '';
+      for (let i = 0; i <= 5; i++) {
+        const st = start + (time - start) * (i / 5);
+        const sb = animatedBall(play, st);
+        if (!sb) break;
+        const sp = project(sb);
+        const su = Math.max(0, Math.min(1, (st - passAt) / span));
+        const sLift = -20 * 4 * su * (1 - su);
+        d += `${i ? 'L' : 'M'}${n(sp.x + 23)},${n(sp.y - 11 + sLift)} `;
+      }
+      trail.setAttribute('d', d.trim());
+      trail.setAttribute('opacity', n(0.8 * Math.min(1, pose.arc * 2.1 + 0.2)));
+    } else {
+      trail.setAttribute('d', '');
+      trail.setAttribute('opacity', '0');
+    }
+  }
+
+  const catchAge = time - arriveAt;
+  const targetLockActive = pose.inFlight && pose.u >= 0.72;
+  const catchRippleActive = catchAge >= 0 && catchAge < 0.52;
+  if (catchGroup) {
+    const receiver = (targetLockActive || catchRippleActive) ? play.players.find(p => p.id === receiverId) : null;
+    if (receiver) {
+      const at = project(animatedPlayer(play, receiver, arriveAt));
+      const fill = catchGroup.querySelector('.catch-ripple-fill');
+      const outer = catchGroup.querySelector('.catch-ripple-outer');
+      const inner = catchGroup.querySelector('.catch-ripple-inner');
+      catchGroup.style.display = '';
+      catchGroup.setAttribute('transform', `translate(${n(at.x)} ${n(at.y)})`);
+      if (targetLockActive) {
+        const lockP = (pose.u - 0.72) / 0.28;
+        fill?.setAttribute('fill-opacity', n(0.08 * lockP));
+        outer?.setAttribute('r', n(28 - 9 * lockP));
+        outer?.setAttribute('opacity', n(0.55 * lockP));
+        inner?.setAttribute('r', n(22 - 4 * lockP));
+        inner?.setAttribute('opacity', n(0.75 * lockP));
+      } else {
+        const p = catchAge / 0.52;
+        const eased = 1 - (1 - p) ** 3;
+        fill?.setAttribute('r', n(18 + 10 * eased));
+        fill?.setAttribute('fill-opacity', n((1 - p) ** 2 * 0.26));
+        outer?.setAttribute('r', n(17 + 26 * eased));
+        outer?.setAttribute('opacity', n((1 - p) * 0.95));
+        inner?.setAttribute('r', n(26 - 6 * eased));
+        inner?.setAttribute('opacity', n((1 - p) * 0.85));
+      }
+    } else catchGroup.style.display = 'none';
+  }
+
+  fx.style.display = (releaseActive || pose.inFlight || targetLockActive || catchRippleActive) ? '' : 'none';
 }
 
 export function updateAnimation(svg, play, time, prefix = 'pitch') {
@@ -166,7 +299,22 @@ export function updateAnimation(svg, play, time, prefix = 'pitch') {
     }
   }
   const b = animatedBall(play, time), v = b ? project(b) : null;
-  if (v) svg.querySelector(`#${prefix}-ball`)?.setAttribute('transform', `translate(${n(v.x + 23)} ${n(v.y - 11)})`);
+  const ballNode = svg.querySelector(`#${prefix}-ball`);
+  const motionOff = Boolean(svg.ownerDocument?.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+  const pose = ballFlightPose(play, time);
+  if (v && ballNode) {
+    ballNode.setAttribute('transform', `translate(${n(v.x + 23)} ${n(v.y - 11)})`);
+    const [ellipse, laces] = ballNode.children;
+    if (!motionOff && pose.inFlight) {
+      const base = `translate(0 ${n(pose.liftY)}) rotate(${n(pose.angle)}) scale(${n(pose.scale)})`;
+      ellipse?.setAttribute('transform', base);
+      laces?.setAttribute('transform', `${base} translate(0 ${n(pose.laceShift)})`);
+    } else {
+      ellipse?.setAttribute('transform', 'rotate(-35)');
+      laces?.setAttribute('transform', 'rotate(-35)');
+    }
+  }
+  updateBallFlightFX(svg.querySelector(`#${prefix}-ball-fx`), play, v, pose, time, motionOff);
 }
 
 // Bind changing model objects to the current SVG children once per gesture.

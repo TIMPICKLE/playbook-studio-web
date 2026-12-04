@@ -1,5 +1,5 @@
 import { animatedBall, animatedPlayer, blockContact, clamp, dynamicBlockRoute, passFlightRoute } from './model.js';
-import { displayColor, displayZoneColor, motionPath, project, routePath } from './field.js';
+import { ballFlightPose, displayColor, displayZoneColor, motionPath, project, routePath } from './field.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const PITCH_SCALE = { x: 9.64, y: 7.6 };
@@ -135,8 +135,15 @@ function renderBall(layer, play, view, hiddenPlayers) {
   attributes(layer.trail, { d, stroke: colors.release });
   const ball = layer.svg.querySelector(`#${layer.prefix}-ball`);
   if (ball) {
-    const rotation = animated && inFlight ? 1260 * (time - passAt) / Math.max(.01, arriveAt - passAt) : 0;
-    for (const child of ball.children) attributes(child, { transform: `rotate(${-35 + rotation})` });
+    const pose = animated && inFlight ? ballFlightPose(play, time) : null;
+    if (pose?.inFlight) {
+      const base = `translate(0 ${pose.liftY.toFixed(2)}) rotate(${pose.angle.toFixed(2)}) scale(${pose.scale.toFixed(2)})`;
+      const [ellipse, laces] = ball.children;
+      if (ellipse) attributes(ellipse, { transform: base });
+      if (laces) attributes(laces, { transform: `${base} translate(0 ${pose.laceShift.toFixed(2)})` });
+    } else {
+      for (const child of ball.children) attributes(child, { transform: 'rotate(-35)' });
+    }
   }
 }
 

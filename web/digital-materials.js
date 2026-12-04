@@ -143,7 +143,7 @@ export function createDigitalMaterials(doc=document,{invalidate=()=>{}}={}) {
   function refreshBackground(){
     if(!svg||disposed)return;if(pendingImage){backgroundDirty=true;return;}backgroundDirty=false;
     const generation=++snapshotGeneration,playId=mountedPlayId,palette=digitalFieldPalette(lastTheme),clone=svg.cloneNode(true);
-    clone.querySelectorAll('.digital-scene-canvas,[data-player],#pitch-ball,.point-handle,.draft-layer').forEach(n=>n.remove());
+    clone.querySelectorAll('.digital-scene-canvas,[data-player],#pitch-ball,.ball-flight-fx,.point-handle,.draft-layer').forEach(n=>n.remove());
     clone.removeAttribute('class');clone.removeAttribute('style');clone.setAttribute('width','2000');clone.setAttribute('height','1600');
     const url=URL.createObjectURL(new Blob([new win.XMLSerializer().serializeToString(clone)],{type:'image/svg+xml'})),image=new win.Image(),job={url,image};pendingImage=job;
     const finish=()=>{

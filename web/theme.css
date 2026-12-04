@@ -1057,5 +1057,21 @@ html[data-visual-mode] select optgroup { background: var(--night-2, #1c2026); co
 }
 @media (prefers-reduced-motion: reduce) {
   .category-chip, .formation-card-btn { transition: none; }
+  .starter-pulse-layer, .ball-flight-fx { display: none !important; }
 }
+
+/* M2 & M6 · Pass flight arc cues and starter lineup activation overlay */
+.starter-pulse-ring-wrap,
+.starter-pulse-item > rect {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.starter-name-pill text {
+  font-family: var(--font-ui, system-ui, -apple-system, sans-serif);
+  letter-spacing: .01em;
+}
+.ball-flight-fx .ball-ground-shadow {
+  filter: blur(1.2px);
+}
+
 

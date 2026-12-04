@@ -78,11 +78,17 @@ export async function editor(t, {seed = starterWorkspace(), locale, reduced = fa
   const waitFor = selector => {
     if (q(selector)) return Promise.resolve(q(selector));
     return new Promise((resolve,reject)=>{
-      const timer = setTimeout(()=>{observer.disconnect();reject(Error('Did not open '+selector));},3500);
-      const observer = new win.MutationObserver(()=>{
+      // Happy DOM 20.x keeps MutationObserver listener callbacks behind a WeakRef only,
+      // so a GC pass (more likely with full motion enabled) can silently drop them.
+      // Poll as a fallback so the wait stays deterministic.
+      const done = () => {clearTimeout(timer);clearInterval(poll);observer.disconnect();};
+      const check = () => {
         const target = q(selector);
-        if (target) {clearTimeout(timer);observer.disconnect();resolve(target);}
-      });
+        if (target) {done();resolve(target);}
+      };
+      const timer = setTimeout(()=>{done();reject(Error('Did not open '+selector));},3500);
+      const poll = setInterval(check,20);
+      const observer = new win.MutationObserver(check);
       observer.observe(doc.body,{subtree:true,childList:true,attributes:true});
     });
   };
