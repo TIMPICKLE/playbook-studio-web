@@ -260,3 +260,158 @@ export function pulseStarterLineup(field, assignments = [], { showNames = false,
   };
 }
 
+/**
+ * M5 · Magnetic snap pulse when a Madden play card is dropped onto a target.
+ */
+export function snapMaddenDropTarget(target) {
+  const doc = target?.ownerDocument;
+  const win = doc?.defaultView;
+  if (!target || reducedMotion(win) || doc?.hidden) return null;
+  if (target._dropSnapTimer != null) win?.clearTimeout?.(target._dropSnapTimer);
+  target.classList.add('is-drop-snap');
+  animate(target, [
+    { transform: 'scale(1.032)' },
+    { transform: 'scale(0.985)', offset: 0.44 },
+    { transform: 'scale(1)' }
+  ], { duration: 280, easing: 'cubic-bezier(.22,1,.36,1)' });
+  target._dropSnapTimer = win?.setTimeout?.(() => {
+    target.classList.remove('is-drop-snap');
+    target._dropSnapTimer = null;
+  }, 440);
+  return target;
+}
+
+/**
+ * M5 · Scroll a newly imported play card into view in .play-list and sweep a
+ * golden landing highlight across it.
+ */
+export function landImportedPlayCard(playList, playId) {
+  if (!playList || !playId) return null;
+  const actionKey = `choose:${playId}`;
+  const card = [...playList.querySelectorAll('.play-card')].find(node => node.dataset.action === actionKey);
+  if (!card) return null;
+  const doc = card.ownerDocument;
+  const win = doc?.defaultView;
+  const reduced = reducedMotion(win);
+  card.scrollIntoView?.({ block: 'nearest', behavior: reduced ? 'instant' : 'smooth' });
+  if (reduced || doc?.hidden) return { card, animated: false };
+
+  for (const sibling of playList.querySelectorAll('.play-card-landed')) {
+    if (sibling._landTimer != null) win?.clearTimeout?.(sibling._landTimer);
+    sibling._landTimer = null;
+    sibling.classList.remove('play-card-landed');
+  }
+  card.classList.add('play-card-landed');
+  animate(card, [
+    { opacity: 0.38, transform: 'translateY(-8px) scale(0.968)' },
+    { opacity: 1, transform: 'translateY(0px) scale(1.014)', offset: 0.62 },
+    { opacity: 1, transform: 'translateY(0px) scale(1)' }
+  ], { duration: 320, easing: 'cubic-bezier(.22,1,.36,1)' });
+  card._landTimer = win?.setTimeout?.(() => {
+    card.classList.remove('play-card-landed');
+    card._landTimer = null;
+  }, 720);
+  return { card, animated: true };
+}
+
+/**
+ * M8 · Snapshot visible play card/row bounding boxes in #print-preview prior
+ * to a layout or scope switch so shared plays can FLIP-morph smoothly.
+ */
+export function capturePrintPreviewState(previewEl) {
+  const doc = previewEl?.ownerDocument;
+  const win = doc?.defaultView;
+  if (!previewEl || reducedMotion(win) || doc?.hidden) return null;
+  const firstPage = previewEl.querySelector('.print-page');
+  if (!firstPage) return null;
+  const prevLayout = previewEl.dataset.layout || firstPage.dataset.printLayout || '';
+  const items = new Map();
+  for (const el of firstPage.querySelectorAll('[data-print-play]')) {
+    const id = el.dataset.printPlay;
+    if (!id || items.has(id)) continue;
+    const rect = el.getBoundingClientRect?.() || { left: 0, top: 0, width: 0, height: 0 };
+    items.set(id, {
+      rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+      isRow: el.tagName === 'TR',
+    });
+  }
+  return { prevLayout, items, hadPages: true };
+}
+
+/**
+ * M8 · Morph #print-preview paper and FLIP/cascade its playbook cards,
+ * wristband 3x3 cells, or call-sheet table rows (~280ms).
+ */
+export function morphPrintPreview(previewEl, beforeSnap, { layout = '' } = {}) {
+  const doc = previewEl?.ownerDocument;
+  const win = doc?.defaultView;
+  if (!previewEl || !beforeSnap?.hadPages || reducedMotion(win) || doc?.hidden) return null;
+  const pages = [...previewEl.querySelectorAll('.print-page')];
+  if (!pages.length) return null;
+
+  if (beforeSnap.prevLayout && beforeSnap.prevLayout !== layout) previewEl.scrollTop = 0;
+
+  const firstPage = pages[0];
+  animate(firstPage, [
+    { transform: 'scale(0.968)', opacity: 0.78 },
+    { transform: 'scale(1)', opacity: 1 }
+  ], { duration: 240, easing: 'cubic-bezier(.22,1,.36,1)' });
+
+  const stamp = firstPage.querySelector('.print-heading span');
+  if (stamp && beforeSnap.prevLayout && beforeSnap.prevLayout !== layout) {
+    animate(stamp, [
+      { opacity: 0, transform: 'translateY(-5px)' },
+      { opacity: 1, transform: 'translateY(0px)' }
+    ], { duration: 220, easing: 'cubic-bezier(.22,1,.36,1)' });
+  }
+
+  let morphedCount = 0;
+  let enteredCount = 0;
+  const targets = [...firstPage.querySelectorAll('[data-print-play]')].slice(0, 18);
+
+  targets.forEach((el, idx) => {
+    const id = el.dataset.printPlay;
+    const prior = id ? beforeSnap.items.get(id) : null;
+    const nextRect = el.getBoundingClientRect?.() || { left: 0, top: 0, width: 0, height: 0 };
+    const hasGeometry = Boolean(prior && prior.rect.width > 0 && nextRect.width > 0);
+    const isRow = el.tagName === 'TR';
+
+    if (hasGeometry && !isRow && !prior.isRow) {
+      const dx = prior.rect.left - nextRect.left;
+      const dy = prior.rect.top - nextRect.top;
+      const sx = Math.max(0.28, Math.min(2.8, prior.rect.width / nextRect.width));
+      const sy = Math.max(0.24, Math.min(2.8, prior.rect.height / nextRect.height));
+      if (Math.hypot(dx, dy) > 1 || Math.abs(sx - 1) > 0.03 || Math.abs(sy - 1) > 0.03) {
+        el.style.transformOrigin = '0 0';
+        const anim = animate(el, [
+          { transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`, opacity: 0.86 },
+          { transform: 'translate(0px, 0px) scale(1, 1)', opacity: 1 }
+        ], { duration: 280, easing: 'cubic-bezier(.22,1,.36,1)' });
+        anim?.finished?.then?.(() => { el.style.transformOrigin = ''; }, () => { el.style.transformOrigin = ''; });
+        morphedCount++;
+        return;
+      }
+    }
+
+    if (hasGeometry && isRow !== prior.isRow) {
+      const dy = Math.max(-72, Math.min(72, prior.rect.top - nextRect.top));
+      animate(el, [
+        { opacity: 0.35, transform: isRow ? `translateY(${dy.toFixed(1)}px)` : `translateY(${dy.toFixed(1)}px) scale(0.92)` },
+        { opacity: 1, transform: isRow ? 'translateY(0px)' : 'translateY(0px) scale(1)' }
+      ], { duration: 250, delay: Math.min(idx, 10) * 14, fill: 'backwards', easing: 'cubic-bezier(.22,1,.36,1)' });
+      morphedCount++;
+      return;
+    }
+
+    const delay = Math.min(idx, 12) * 18;
+    animate(el, [
+      { opacity: 0, transform: isRow ? 'translateX(-8px)' : 'translateY(8px) scale(0.92)' },
+      { opacity: 1, transform: isRow ? 'translateX(0px)' : 'translateY(0px) scale(1)' }
+    ], { duration: 220, delay, fill: 'backwards', easing: 'cubic-bezier(.22,1,.36,1)' });
+    enteredCount++;
+  });
+
+  return { pages: pages.length, morphedCount, enteredCount, layout };
+}
+
+

@@ -31,7 +31,7 @@ import { fieldSVG, updateAnimation, bindGestureGeometry, previewDraft, displayCo
 import { fieldCoordinates } from './field-coordinates.js';
 import { createScrubPresentation } from './scrub-presentation.js';
 import { createPlaybackClock } from './playback-clock.js';
-import { enterContext, enterPlayers, revealPlay, enterWorkbench, reducedMotion, morphPreviewField, pulseStarterLineup } from './motion.js';
+import { enterContext, enterPlayers, revealPlay, enterWorkbench, reducedMotion, morphPreviewField, pulseStarterLineup, landImportedPlayCard, capturePrintPreviewState, morphPrintPreview } from './motion.js';
 import { effectsControl, initEffects, syncPageDecoration, burstAt, setEffectsMode, visualMode } from './effects.js';
 import { createBoardLayout, boardSizeControls, boardHeightHandle, boardWidthHandle } from './board-layout.js';
 import { initViewportLayout, captureEditorScroll } from './viewport-layout.js';
@@ -205,7 +205,7 @@ async function importMadden(entry, {adoptScope = false,signal} = {}) {
   const checkpoint = history.past.at(-1);
   return { ok: true,transactionId:transaction?.id, canUndo: () => canEdit() && history.past.at(-1) === checkpoint,
     undo: () => { if (canEdit() && history.past.at(-1) === checkpoint) return restoreHistory('undo');return false; },
-    view: () => { choose(play.id); const card = document.querySelector(`[data-action="choose:${play.id}"]`); card?.scrollIntoView?.({ block: 'nearest' }); $('#main-content')?.focus(); }
+    view: () => { choose(play.id); landImportedPlayCard($('.play-list'), play.id); $('#main-content')?.focus(); }
   };
 }
 async function convertReference({adoptScope = false} = {}) {
@@ -602,6 +602,9 @@ function commitEditorPlan(plan, {adoptScope = false} = {}) {
     book = current().book;
   },{name:plan.summary,source:adoptScope?'assistant':'manual'});
   if (receipt&&plan.actions?.some(action=>action.kind==='play_create')) markFirstTask('createdPlay');
+  if (receipt && plan.actions?.some(action => action.kind === 'catalog_import') && !existing.has(plan.selectedId)) {
+    landImportedPlayCard($('.play-list'), plan.selectedId);
+  }
   return receipt;
 }
 function applyWorkspaceActions(commands) {
@@ -2110,24 +2113,39 @@ function helpModal() {
 }
 
 function printModal() {
-  openModal(t("modal.print_playbook"), `<div class="form-row"><label class="form-field"><span>${t("modal.scope")}</span><select id="print-scope"><option value="current">${t("modal.current_play")}</option><option value="filtered">${t("editorExtra.current_filter")}${filtered().length}${t("editorExtra.plays")}</option><option value="all">${t("editorExtra.all_plays")}${state.data.plays.length}${t("editorExtra.plays")}</option></select></label><label class="form-field"><span>${t("modal.print_layout")}</span><select id="print-layout"><option value="playbook">${t("modal.playbook_2_per_page")}</option><option value="wristband">${t("modal.wristband_9_per_page")}</option><option value="callsheet">${t("modal.call_sheet_play_list")}</option></select></label></div><div id="print-preview" class="print-preview"></div><p class="muted small">${t("modal.use_a4_paper_and_disable_headers_and_footers_you_c")}</p>`, `<button class="button subtle" data-action="close-modal">${t("modal.close")}</button><button class="button primary" data-action="do-print">${t("modal.open_print_dialog")}</button>`, true);
+  openModal(t("modal.print_playbook"), `<div class="form-row"><label class="form-field"><span>${t("modal.scope")}</span><select id="print-scope"><option value="current">${t("modal.current_play")}</option><option value="filtered">${t("editorExtra.current_filter")}${filtered().length}${t("editorExtra.plays")}</option><option value="all">${t("editorExtra.all_plays")}${state.data.plays.length}${t("editorExtra.plays")}</option></select></label><label class="form-field"><span>${t("modal.print_layout")}</span><select id="print-layout"><option value="playbook">${t("modal.playbook_2_per_page")}</option><option value="wristband">${t("modal.wristband_9_per_page")}</option><option value="callsheet">${t("modal.call_sheet_play_list")}</option></select></label></div><div class="print-layout-bar" role="group" aria-label="${t("modal.print_layout")}" data-active-layout="playbook" style="--print-layout-index:0"><span class="print-layout-pill" aria-hidden="true"></span><button type="button" class="print-layout-btn is-active" data-print-layout-pick="playbook" aria-pressed="true">${t("modal.playbook_2_per_page")}</button><button type="button" class="print-layout-btn" data-print-layout-pick="wristband" aria-pressed="false">${t("modal.wristband_9_per_page")}</button><button type="button" class="print-layout-btn" data-print-layout-pick="callsheet" aria-pressed="false">${t("modal.call_sheet_play_list")}</button></div><div id="print-preview" class="print-preview" data-layout="playbook"></div><p class="muted small">${t("modal.use_a4_paper_and_disable_headers_and_footers_you_c")}</p>`, `<button class="button subtle" data-action="close-modal">${t("modal.close")}</button><button class="button primary" data-action="do-print">${t("modal.open_print_dialog")}</button>`, true);
   updatePrint();
 }
-function updatePrint() {
+function updatePrint({ animate: shouldAnimate = false } = {}) {
   const scope = $('#print-scope').value, layout = $('#print-layout').value;
+  const layoutBar = $('.print-layout-bar');
+  if (layoutBar) {
+    const idx = Math.max(0, ['playbook', 'wristband', 'callsheet'].indexOf(layout));
+    layoutBar.dataset.activeLayout = layout;
+    layoutBar.style.setProperty('--print-layout-index', String(idx));
+    for (const btn of layoutBar.querySelectorAll('[data-print-layout-pick]')) {
+      const on = btn.dataset.printLayoutPick === layout;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    }
+  }
+  const previewEl = $('#print-preview');
+  const beforeSnap = shouldAnimate ? capturePrintPreviewState(previewEl) : null;
   const plays = scope === 'current' ? [current()] : scope === 'all' ? state.data.plays : filtered();
   const count = layout === 'wristband' ? 9 : layout === 'callsheet' ? 24 : 2;
   let html = '';
   for (let offset = 0; offset < plays.length; offset += count) {
     const group = plays.slice(offset, offset + count);
     const header = `<div class="print-heading"><strong>${e(state.data.team.name)}</strong><span>${layout === 'wristband' ? 'WRISTBAND' : layout === 'callsheet' ? 'CALL SHEET' : 'PLAYBOOK'} · ${e(state.data.team.subtitle)}</span></div>`;
-    html += `<article class="print-page ${layout}">${header}${layout === 'callsheet' ? `<table><thead><tr><th>#</th><th>${t("editorExtra.play")}</th><th>${t("modal.formation")}</th><th>${t("editorExtra.category")}</th><th>${t("editorExtra.personnel")}</th></tr></thead><tbody>${group.map((p, i) => `<tr><td>${offset + i + 1}</td><td>${e(p.title)}</td><td>${e(p.formation)}</td><td>${e(p.category)}</td><td>${e(p.personnel)}</td></tr>`).join('')}</tbody></table>` : `<div class="print-cards">${group.map((p, i) => `<section class="print-card"><h3><b>${String(offset + i + 1).padStart(2, '0')}</b> ${e(p.title)}</h3>${fieldSVG(p, { ...state.data.settings, showNames: false }, { print: true, prefix: `print-${offset + i}` })}${layout === 'playbook' ? `<div class="print-meta">${e(p.formation)} · ${e(p.category)} · ${e(p.personnel)}</div><p class="print-notes">${e(p.notes)}</p>` : ''}</section>`).join('')}</div>`}<div class="print-foot">Playbook Studio <span>${Math.floor(offset / count) + 1}</span></div></article>`;
+    html += `<article class="print-page ${layout}" data-print-layout="${e(layout)}">${header}${layout === 'callsheet' ? `<table><thead><tr><th>#</th><th>${t("editorExtra.play")}</th><th>${t("modal.formation")}</th><th>${t("editorExtra.category")}</th><th>${t("editorExtra.personnel")}</th></tr></thead><tbody>${group.map((p, i) => `<tr data-print-play="${e(p.id)}"><td>${offset + i + 1}</td><td>${e(p.title)}</td><td>${e(p.formation)}</td><td>${e(p.category)}</td><td>${e(p.personnel)}</td></tr>`).join('')}</tbody></table>` : `<div class="print-cards">${group.map((p, i) => `<section class="print-card" data-print-play="${e(p.id)}"><h3><b>${String(offset + i + 1).padStart(2, '0')}</b> ${e(p.title)}</h3>${fieldSVG(p, { ...state.data.settings, showNames: false }, { print: true, prefix: `print-${offset + i}` })}${layout === 'playbook' ? `<div class="print-meta">${e(p.formation)} · ${e(p.category)} · ${e(p.personnel)}</div><p class="print-notes">${e(p.notes)}</p>` : ''}</section>`).join('')}</div>`}<div class="print-foot">Playbook Studio <span>${Math.floor(offset / count) + 1}</span></div></article>`;
   }
   $('#print-root').innerHTML = html;
-  $('#print-preview').innerHTML = html || `<p>${t("editorExtra.no_plays_in_the_current_filter_to_print")}</p>`;
-  if (html) $('#print-preview').querySelectorAll('[id]').forEach(n => n.id = `preview-${n.id}`);
+  previewEl.dataset.layout = layout;
+  previewEl.innerHTML = html || `<p>${t("editorExtra.no_plays_in_the_current_filter_to_print")}</p>`;
+  if (html) previewEl.querySelectorAll('[id]').forEach(n => n.id = `preview-${n.id}`);
   // Prefix SVG reference IDs in the preview to avoid duplicate marker bindings.
-  $('#print-preview').innerHTML = $('#print-preview').innerHTML.replace(/url\(#print-/g, 'url(#preview-print-');
+  previewEl.innerHTML = previewEl.innerHTML.replace(/url\(#print-/g, 'url(#preview-print-');
+  if (beforeSnap && html) morphPrintPreview(previewEl, beforeSnap, { layout });
 }
 function download(content, filename, mime) {
   const url = URL.createObjectURL(new Blob([content], { type: mime }));
@@ -2388,6 +2406,12 @@ document.addEventListener('click', event => {
   if (newCategoryBtn && !newCategoryBtn.disabled) { applyNewModalCategory(newCategoryBtn.dataset.newCategory); return; }
   const newFormationBtn = event.target.closest('[data-new-formation-pick]');
   if (newFormationBtn && !newFormationBtn.disabled) { applyNewModalFormation(newFormationBtn.dataset.newFormationPick); return; }
+  const printLayoutBtn = event.target.closest('[data-print-layout-pick]');
+  if (printLayoutBtn && !printLayoutBtn.disabled) {
+    const select = $('#print-layout'), next = printLayoutBtn.dataset.printLayoutPick;
+    if (select && next && select.value !== next) { select.value = next; updatePrint({ animate: true }); }
+    return;
+  }
   const node = event.target.closest('[data-action]'); if (!node || node.disabled) return;
   const [name, ...parts] = node.dataset.action.split(':'), value = parts.join(':');
   if (current().reference && ['mirror','rehearse-mode','add-player','add-defense-43','opponents','save-formation'].includes(name)) { toast(t("editorExtra.the_original_diagram_has_no_editable_player_c"), { type: 'info' }); return; }
@@ -2475,7 +2499,7 @@ document.addEventListener('change', event => {
   else if(input.id==='draft-mode' && draft)executeEditorLocal([{kind:'draft_action',action:'set_mode',mode:input.value}]);
   else if (input.id === 'speed') executeEditorLocal([{kind:'playback_set',speed:Number(input.value)}]);
   else if (input.id === 'show-names') executeEditorLocal([{kind:'view_set',names:input.checked}]);
-  else if (input.id === 'print-scope' || input.id === 'print-layout') updatePrint();
+  else if (input.id === 'print-scope' || input.id === 'print-layout') updatePrint({ animate: true });
   else if (input.id === 'apply-formation' && input.value) {
     const [kind, ...rest] = input.value.split(':'), value = rest.join(':');
     const custom = kind === 'custom' ? state.data.formations.find(f => f.id === value) : null;

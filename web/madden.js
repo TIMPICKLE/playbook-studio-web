@@ -5,6 +5,7 @@ import { loadMaddenCatalog } from './madden-catalog.js';
 import { reconcileHTML } from './reconcile.js';
 import { escapeHTML as e } from './model.js';
 import { filterCatalog, MADDEN_DRAG_TYPE, hasEditableTrace, retainedReason, teamDisplayName } from './madden-model.js';
+import { snapMaddenDropTarget } from './motion.js';
 
 const TEAM_CODES = {
   eagles: 'PHI',
@@ -131,6 +132,7 @@ export function createMaddenLibrary({ canEdit, getPlays, onImport }) {
       if (!card || !canEdit() || imported().has(card.dataset.maddenCard)) { event.preventDefault(); return; }
       event.dataTransfer.setData(MADDEN_DRAG_TYPE, card.dataset.maddenCard);
       event.dataTransfer.effectAllowed = 'copy';
+      card.classList.add('is-dragging');
       document.body.classList.add('madden-dragging');
     });
     document.addEventListener('dragend', clearDrag);
@@ -144,7 +146,11 @@ export function createMaddenLibrary({ canEdit, getPlays, onImport }) {
       if (!event.dataTransfer?.types.includes(MADDEN_DRAG_TYPE)) return;
       event.preventDefault();
       const target = event.target.closest('[data-madden-drop]'), id = event.dataTransfer.getData(MADDEN_DRAG_TYPE);
-      clearDrag(); if (target) add(id);
+      clearDrag();
+      if (target) {
+        if (canEdit() && !imported().has(id)) snapMaddenDropTarget(target);
+        add(id);
+      }
     });
     root.addEventListener('keydown', event => {
       // Keep editor shortcuts from operating on the play behind the library.
@@ -170,7 +176,11 @@ export function createMaddenLibrary({ canEdit, getPlays, onImport }) {
     if (results) results.scrollTop = listScrollTop;
     root.querySelector(`[data-madden="preview"][data-id="${prior}"]`)?.focus({ preventScroll: true });
   }
-  function clearDrag() { document.body.classList.remove('madden-dragging'); document.querySelectorAll('.madden-drop-hover').forEach(n => n.classList.remove('madden-drop-hover')); }
+  function clearDrag() {
+    document.body.classList.remove('madden-dragging');
+    document.querySelectorAll('.madden-drop-hover').forEach(n => n.classList.remove('madden-drop-hover'));
+    root?.querySelectorAll('.madden-card.is-dragging').forEach(n => n.classList.remove('is-dragging'));
+  }
   async function add(id) {
     if (importing) return;
     const play = entry(id);

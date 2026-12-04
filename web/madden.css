@@ -114,15 +114,34 @@
 .madden-open #app .madden-drop-target {
   display: block;
 }
+@keyframes madden-magnet-breathe {
+  0%, 100% {
+    border-color: rgba(143, 224, 178, 0.68);
+    background: linear-gradient(135deg, rgba(62, 155, 88, 0.14) 0%, rgba(255, 220, 66, 0.06) 100%);
+    box-shadow: 0 0 0 2px rgba(143, 224, 178, 0.12), 0 8px 22px rgba(0, 0, 0, 0.34);
+  }
+  50% {
+    border-color: rgba(255, 220, 66, 0.78);
+    background: linear-gradient(135deg, rgba(62, 155, 88, 0.20) 0%, rgba(255, 220, 66, 0.14) 100%);
+    box-shadow: 0 0 0 4px rgba(255, 220, 66, 0.16), 0 10px 26px rgba(0, 0, 0, 0.40);
+  }
+}
 .madden-dragging .madden-drop-target,
 .madden-dragging #app .madden-drop-target,
-.madden-drop-hover,
-#app .madden-drop-hover {
+.madden-drop-target.madden-drop-hover,
+#app .madden-drop-target.madden-drop-hover {
   padding: 16px 10px;
-  background: rgba(143, 224, 178, 0.11);
+  background: rgba(143, 224, 178, 0.12);
   border-color: rgba(143, 224, 178, 0.72);
   color: #ecfaf2;
   box-shadow: 0 0 0 3px rgba(143, 224, 178, 0.12), 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.madden-dragging .madden-drop-target:not(.madden-drop-hover),
+.madden-dragging #app .madden-drop-target:not(.madden-drop-hover) {
+  animation: madden-magnet-breathe 1.3s ease-in-out infinite;
+}
+.madden-dragging .book-nav [data-madden-drop] {
+  box-shadow: inset 0 0 0 1px rgba(255, 220, 66, 0.42);
 }
 .madden-dragging .madden-drop-target small,
 .madden-dragging #app .madden-drop-target small,
@@ -132,9 +151,19 @@
 }
 .madden-drop-hover,
 #app .madden-drop-hover {
-  transform: scale(1.015);
-  background: rgba(143, 224, 178, 0.17);
-  border-color: #8fe0b2;
+  animation: none;
+  transform: scale(1.024);
+  border-style: solid;
+  border-color: #ffdc42;
+  background: linear-gradient(135deg, rgba(62, 155, 88, 0.25) 0%, rgba(255, 220, 66, 0.16) 100%);
+  box-shadow: 0 0 0 3px rgba(255, 220, 66, 0.22), 0 10px 28px rgba(0, 0, 0, 0.42);
+}
+.madden-drop-target.is-drop-snap,
+#app .madden-drop-target.is-drop-snap {
+  border-style: solid;
+  border-color: #ffdc42;
+  background: linear-gradient(135deg, rgba(62, 155, 88, 0.28) 0%, rgba(255, 220, 66, 0.20) 100%);
+  box-shadow: 0 0 0 4px rgba(255, 220, 66, 0.26), 0 10px 24px rgba(0, 0, 0, 0.36);
 }
 
 /* --------------------------------------------------------------------------
@@ -978,11 +1007,20 @@
   opacity: 0.9;
 }
 
+#madden-root .madden-card.is-dragging {
+  opacity: 0.56;
+  transform: scale(0.975);
+  border-color: rgba(255, 220, 66, 0.55);
+}
+
 #madden-root .madden-card.just-added {
-  animation: card-added 600ms ease-out;
+  animation: card-added 650ms cubic-bezier(.22, 1, .36, 1);
 }
 @keyframes card-added {
-  50% { box-shadow: 0 0 0 2px #8fe0b2; }
+  0% { box-shadow: 0 0 0 0 rgba(255, 220, 66, 0.65); }
+  38% { box-shadow: 0 0 0 2.5px #ffdc42, 0 10px 24px -10px rgba(255, 220, 66, 0.45); }
+  75% { box-shadow: 0 0 0 2px #8fe0b2; }
+  100% { box-shadow: 0 0 0 0 rgba(143, 224, 178, 0); }
 }
 
 #madden-root .madden-pagination {
@@ -1566,7 +1604,9 @@
 @media (prefers-reduced-motion: reduce) {
   #madden-root:not([hidden])::before,
   #madden-root .madden-panel,
-  #madden-root .madden-card.just-added {
+  #madden-root .madden-card.just-added,
+  .madden-dragging .madden-drop-target,
+  .madden-dragging #app .madden-drop-target {
     animation: none;
   }
   #madden-root .madden-card,
@@ -1575,7 +1615,9 @@
     transition: none;
   }
   #madden-root .madden-card:hover,
-  #madden-root .madden-card:hover .madden-art img {
+  #madden-root .madden-card:hover .madden-art img,
+  .madden-drop-hover,
+  #app .madden-drop-hover {
     transform: none;
   }
 }

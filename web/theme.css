@@ -1056,7 +1056,8 @@ html[data-visual-mode] select optgroup { background: var(--night-2, #1c2026); co
   .new-formation-cards { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .category-chip, .formation-card-btn { transition: none; }
+  .category-chip, .formation-card-btn, .print-layout-pill, .print-layout-btn { transition: none; }
+  .play-card.play-card-landed, html[data-visual-mode] .play-card.play-card-landed { animation: none !important; }
   .starter-pulse-layer, .ball-flight-fx { display: none !important; }
 }
 
@@ -1074,4 +1075,108 @@ html[data-visual-mode] select optgroup { background: var(--night-2, #1c2026); co
   filter: blur(1.2px);
 }
 
+/* M5 · Newly imported Madden play card golden landing sweep */
+@keyframes play-card-land-sheen {
+  0% {
+    background-position: 185% 0;
+    box-shadow: inset 0 0 0 1.2px rgba(255, 220, 66, 0.78), 0 8px 22px -10px rgba(255, 220, 66, 0.42);
+  }
+  72% {
+    box-shadow: inset 0 0 0 1px rgba(143, 224, 178, 0.48), 0 6px 16px -12px rgba(143, 224, 178, 0.28);
+  }
+  100% {
+    background-position: -85% 0;
+    box-shadow: none;
+  }
+}
+.play-card.play-card-landed,
+html[data-visual-mode] .play-card.play-card-landed {
+  background-color: var(--night-3, #242933);
+  background-image: linear-gradient(
+    112deg,
+    transparent 28%,
+    rgba(255, 220, 66, 0.28) 47%,
+    rgba(143, 224, 178, 0.20) 54%,
+    transparent 72%
+  );
+  background-size: 240% 100%;
+  background-repeat: no-repeat;
+  animation: play-card-land-sheen 700ms cubic-bezier(.22, 1, .36, 1) forwards;
+}
 
+/* M8 · Print layout segmented quick-switch bar & studio paper preview stage */
+.print-layout-bar {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  padding: 4px;
+  margin-top: 10px;
+  border-radius: 12px;
+  background: var(--night-0, #111317);
+  border: 1px solid var(--hairline-strong, #ffffff22);
+  overflow: hidden;
+}
+.print-layout-pill {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc((100% - 8px) / 3);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent-main, #ffdc42) 15%, var(--night-3, #252a33));
+  border: 1px solid color-mix(in srgb, var(--accent-main, #ffdc42) 55%, transparent);
+  box-shadow: 0 4px 12px -6px rgba(0, 0, 0, 0.55);
+  transform: translateX(calc(var(--print-layout-index, 0) * 100%));
+  transition: transform 220ms cubic-bezier(.22, 1, .36, 1);
+  pointer-events: none;
+}
+.print-layout-btn {
+  position: relative;
+  z-index: 1;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-2, #c3c9d2);
+  font: 600 12.5px/1.2 var(--font-ui, system-ui, sans-serif);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 150ms ease;
+}
+.print-layout-btn:hover:not(.is-active) {
+  color: var(--text-1, #f3f4f6);
+}
+.print-layout-btn.is-active,
+.print-layout-btn[aria-pressed="true"] {
+  color: var(--accent-main, #ffdc42);
+  font-weight: 700;
+}
+html[data-visual-mode] #print-preview {
+  margin-top: 12px;
+  background: var(--night-0, #111317);
+  border: 1px solid var(--hairline, #ffffff16);
+  border-radius: 12px;
+}
+html[data-visual-mode] #print-preview .print-page {
+  border-radius: 8px;
+  box-shadow: 0 18px 40px -20px rgba(0, 0, 0, 0.72);
+  transform-origin: 50% 18%;
+}
+@media screen and ((max-width:1180px) or ((max-width:1400px) and (any-pointer:coarse))) {
+  .print-layout-btn { min-height: 44px; font-size: 12px; }
+}
+@media screen and (max-width: 560px) {
+  .print-layout-bar { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .print-layout-pill { display: none; }
+  .print-layout-btn.is-active {
+    background: color-mix(in srgb, var(--accent-main, #ffdc42) 15%, var(--night-3, #252a33));
+    border: 1px solid color-mix(in srgb, var(--accent-main, #ffdc42) 55%, transparent);
+  }
+}
+@media print {
+  .print-layout-bar { display: none !important; }
+}
