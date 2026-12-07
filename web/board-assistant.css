@@ -330,3 +330,176 @@ body:is(.compact-panel-open,.madden-open,.modal-open) > .board-ai.ba-floating { 
   outline: 2px solid var(--ui-focus, #a9c1ff);
   outline-offset: 3px;
 }
+
+/* Vision Image/PDF Attachments & Multi-Play Preview */
+.board-ai .ba-panel.ba-drop-active {
+  border-color: var(--accent-main, #ffdc42);
+  box-shadow: 0 0 0 2px rgba(255, 220, 66, 0.28), 0 18px 42px rgba(0, 0, 0, 0.54);
+}
+.board-ai .ba-attachments {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 0 7px;
+  scrollbar-width: thin;
+}
+.board-ai .ba-att-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 176px;
+  padding: 3px 6px 3px 4px;
+  border-radius: 8px;
+  border: 1px solid var(--ui-border-strong, #ffffff24);
+  background: var(--ui-surface-raised, #222731);
+  color: var(--ui-text, #f3f4f6);
+  font-size: 11.5px;
+}
+.board-ai .ba-att-chip img {
+  width: 26px;
+  height: 26px;
+  object-fit: cover;
+  border-radius: 5px;
+  background: #0f1217;
+  flex: none;
+}
+.board-ai .ba-att-chip span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.board-ai .ba-att-remove {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ui-text-muted, #c3c9d2);
+  font-size: 14px;
+  line-height: 1;
+}
+.board-ai .ba-att-remove:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+.board-ai .ba-import-stepper {
+  margin: 8px 0 10px;
+  padding: 10px 11px;
+  border-radius: var(--r-control, 8px);
+  border: 1px solid var(--ui-border-strong, #ffffff24);
+  background: var(--ui-bg, #12151a);
+  display: grid;
+  gap: 7px;
+}
+.board-ai .ba-import-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.board-ai .ba-import-nav strong,
+.board-ai .ba-import-single-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--ui-text, #f3f4f6);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.board-ai .ba-import-nav .ba-pill {
+  flex: none;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0 8px;
+  font-size: 15px;
+  line-height: 1;
+}
+.board-ai .ba-import-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--ui-text-muted, #c3c9d2);
+}
+.board-ai .ba-import-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 220, 66, 0.14);
+  border: 1px solid rgba(255, 220, 66, 0.45);
+  color: #ffdc42;
+  font-weight: 650;
+}
+.board-ai .ba-import-warnings {
+  margin: 2px 0 0;
+  padding-left: 16px;
+  font-size: 11.5px;
+  color: var(--ui-warning, #f2cf89);
+}
+.board-ai .ba-import-warn {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--ui-warning, #f2cf89);
+}
+.board-ai .ba-import-list {
+  display: grid;
+  gap: 4px;
+}
+.board-ai .ba-import-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+}
+.board-ai .ba-import-row.is-active {
+  background: var(--ui-surface-raised, #252a32);
+  border-color: rgba(255, 220, 66, 0.45);
+}
+.board-ai .ba-import-pick {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+  text-align: left;
+  padding: 4px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--ui-text, #f3f4f6);
+}
+.board-ai .ba-import-pick strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.board-ai .ba-import-pick small {
+  font-size: 11px;
+  color: var(--ui-text-subtle, #9aa3b2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pitch-stage > .assistant-compare-source {
+  display: grid;
+  place-items: center;
+  background: #10141a;
+  overflow: hidden;
+}
+.pitch-stage > .assistant-compare-source img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+

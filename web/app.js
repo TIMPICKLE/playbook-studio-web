@@ -350,7 +350,7 @@ function showAssistantHighlights(ids) {
   prepareAssistantOverlay(svg,'assistant-highlights');
   stage.append(svg);
 }
-function showAssistantPreview(play, original, {reuse, refresh = true} = {}) {
+function showAssistantPreview(play, original, {reuse, refresh = true, isolated = false, compareImageUrl = ''} = {}) {
   clearHistoryTransition();
   const source = document.createElement('template');
   source.innerHTML = fieldSVG(original, viewSettings(), {prefix:'assistant-before'});
@@ -359,15 +359,17 @@ function showAssistantPreview(play, original, {reuse, refresh = true} = {}) {
   const oldPaths = routePaths(source.content);
   const oldBall = source.content.querySelector('#assistant-before-ball');
   const oldBallPosition = oldBall?.getAttribute('transform');
-  // A rebased proposal starts at the currently displayed shape if it is still on screen.
-  for (const type of ['route','player','zone','annotation']) {
-    for (const shown of assistantPreview?.svg.querySelectorAll(`[data-${type}]`) || []) {
-      const old = [...source.content.querySelectorAll(`[data-${type}]`)].find(node => node.dataset[type] === shown.dataset[type]);
-      old?.replaceWith(shown.cloneNode(true));
+  if (!isolated) {
+    // A rebased proposal starts at the currently displayed shape if it is still on screen.
+    for (const type of ['route','player','zone','annotation']) {
+      for (const shown of assistantPreview?.svg.querySelectorAll(`[data-${type}]`) || []) {
+        const old = [...source.content.querySelectorAll(`[data-${type}]`)].find(node => node.dataset[type] === shown.dataset[type]);
+        old?.replaceWith(shown.cloneNode(true));
+      }
     }
+    const shownBall = assistantPreview?.svg.querySelector('#assistant-preview-ball');
+    if (oldBall && shownBall && shownBall.style.visibility !== 'hidden') oldBall.replaceWith(shownBall.cloneNode(true));
   }
-  const shownBall = assistantPreview?.svg.querySelector('#assistant-preview-ball');
-  if (oldBall && shownBall && shownBall.style.visibility !== 'hidden') oldBall.replaceWith(shownBall.cloneNode(true));
   clearAssistantPreview({refresh:false, notify:false});
   const stage = document.querySelector('#field .pitch-stage');
   if (!stage) return;
@@ -375,68 +377,97 @@ function showAssistantPreview(play, original, {reuse, refresh = true} = {}) {
   template.innerHTML = fieldSVG(play, viewSettings(), { prefix: 'assistant-preview' });
   const svg = template.content.firstElementChild;
   const main = stage.querySelector(':scope > .pitch-svg');
-  svg.querySelectorAll(':scope > rect, :scope > .yard-lines, :scope > text').forEach(node => node.remove());
-  const changed = (type, value) => {
-    const prior = original[type].find(item => item.id === value.id);
-    return !prior || JSON.stringify(prior) !== JSON.stringify(value);
-  };
-  const newPaths = routePaths(svg);
-  // Moving a defender or receiver can change a linked block or pass even when
-  // the stored route object is identical.
-  const changedRoutes = play.routes.filter(route => changed('routes', route) || oldPaths.get(route.id) !== newPaths.get(route.id));
-  const changedRouteIds = new Set(changedRoutes.map(route => route.id));
-  const movingPlayerIds = new Set(changedRoutes.map(route => route.playerId));
-  const changedPlayerIds = new Set(play.players.filter(player => changed('players', player)).map(player => player.id));
-  const removedPlayerIds = original.players.filter(player => !play.players.some(item => item.id === player.id)).map(player => player.id);
-  const maskedPlayerIds = new Set([...changedPlayerIds, ...removedPlayerIds]);
-  svg.querySelectorAll('[data-route]').forEach(node => { if (!changedRouteIds.has(node.dataset.route)) node.remove(); });
-  svg.querySelectorAll('[data-player]').forEach(node => { if (!changedPlayerIds.has(node.dataset.player) && !movingPlayerIds.has(node.dataset.player)) node.remove(); });
-  const changedObjectIds = {route:changedRouteIds,player:maskedPlayerIds};
-  for (const [type, attribute] of [['zones', 'zone'], ['annotations', 'annotation']]) {
-    const ids = new Set(play[type].filter(value => changed(type, value)).map(value => value.id));
-    for (const item of original[type]) if (!play[type].some(next=>next.id===item.id)) ids.add(item.id);
-    changedObjectIds[attribute] = ids;
-    svg.querySelectorAll(`[data-${attribute}]`).forEach(node => { if (!ids.has(node.dataset[attribute])) node.remove(); });
-  }
-  const previewBall = svg.querySelector('#assistant-preview-ball');
-  const ballChanged = JSON.stringify(play.ball) !== JSON.stringify(original.ball) || oldBallPosition !== previewBall?.getAttribute('transform');
-  if (!ballChanged && !movingPlayerIds.has(play.ball.holderId)) previewBall?.remove();
-  const removedRoutes = original.routes.filter(route => !play.routes.some(item => item.id === route.id));
-  if (removedRoutes.length) {
-    const old = document.createElement('template');
-    old.innerHTML = fieldSVG(original, viewSettings(), { prefix: 'assistant-preview-removed' });
-    for (const route of removedRoutes) {
-      const node = [...old.content.querySelectorAll('[data-route]')].find(item => item.dataset.route === route.id);
-      if (!node) continue;
-      node.dataset.removing = '';
-      changedRouteIds.add(route.id);
-      node.querySelectorAll('.route-hit').forEach(shape => shape.remove());
-      node.querySelectorAll('path, line').forEach(shape => { shape.setAttribute('stroke', '#ff7777'); shape.setAttribute('stroke-dasharray', '8 6'); shape.removeAttribute('marker-end'); shape.removeAttribute('marker-mid'); });
-      svg.append(node);
+  let changedObjectIds, changedRouteIds, movingPlayerIds, changedPlayerIds, maskedPlayerIds, ballChanged, previewBall;
+  if (isolated) {
+    if (stage.classList.contains('is-three')) {
+      svg.querySelectorAll(':scope > rect, :scope > .yard-lines, :scope > text').forEach(node => node.remove());
+    }
+    changedPlayerIds = new Set(play.players.map(p => p.id));
+    maskedPlayerIds = new Set((original.players || []).map(p => p.id));
+    changedRouteIds = new Set((original.routes || []).map(r => r.id));
+    movingPlayerIds = new Set(play.routes.map(r => r.playerId));
+    changedObjectIds = {
+      route: changedRouteIds,
+      player: maskedPlayerIds,
+      zone: new Set((original.zones || []).map(z => z.id)),
+      annotation: new Set((original.annotations || []).map(a => a.id)),
+    };
+    previewBall = svg.querySelector('#assistant-preview-ball');
+    ballChanged = true;
+  } else {
+    svg.querySelectorAll(':scope > rect, :scope > .yard-lines, :scope > text').forEach(node => node.remove());
+    const changed = (type, value) => {
+      const prior = original[type].find(item => item.id === value.id);
+      return !prior || JSON.stringify(prior) !== JSON.stringify(value);
+    };
+    const newPaths = routePaths(svg);
+    // Moving a defender or receiver can change a linked block or pass even when
+    // the stored route object is identical.
+    const changedRoutes = play.routes.filter(route => changed('routes', route) || oldPaths.get(route.id) !== newPaths.get(route.id));
+    changedRouteIds = new Set(changedRoutes.map(route => route.id));
+    movingPlayerIds = new Set(changedRoutes.map(route => route.playerId));
+    changedPlayerIds = new Set(play.players.filter(player => changed('players', player)).map(player => player.id));
+    const removedPlayerIds = original.players.filter(player => !play.players.some(item => item.id === player.id)).map(player => player.id);
+    maskedPlayerIds = new Set([...changedPlayerIds, ...removedPlayerIds]);
+    svg.querySelectorAll('[data-route]').forEach(node => { if (!changedRouteIds.has(node.dataset.route)) node.remove(); });
+    svg.querySelectorAll('[data-player]').forEach(node => { if (!changedPlayerIds.has(node.dataset.player) && !movingPlayerIds.has(node.dataset.player)) node.remove(); });
+    changedObjectIds = {route:changedRouteIds,player:maskedPlayerIds};
+    for (const [type, attribute] of [['zones', 'zone'], ['annotations', 'annotation']]) {
+      const ids = new Set(play[type].filter(value => changed(type, value)).map(value => value.id));
+      for (const item of original[type]) if (!play[type].some(next=>next.id===item.id)) ids.add(item.id);
+      changedObjectIds[attribute] = ids;
+      svg.querySelectorAll(`[data-${attribute}]`).forEach(node => { if (!ids.has(node.dataset[attribute])) node.remove(); });
+    }
+    previewBall = svg.querySelector('#assistant-preview-ball');
+    ballChanged = JSON.stringify(play.ball) !== JSON.stringify(original.ball) || oldBallPosition !== previewBall?.getAttribute('transform');
+    if (!ballChanged && !movingPlayerIds.has(play.ball.holderId)) previewBall?.remove();
+    const removedRoutes = original.routes.filter(route => !play.routes.some(item => item.id === route.id));
+    if (removedRoutes.length) {
+      const old = document.createElement('template');
+      old.innerHTML = fieldSVG(original, viewSettings(), { prefix: 'assistant-preview-removed' });
+      for (const route of removedRoutes) {
+        const node = [...old.content.querySelectorAll('[data-route]')].find(item => item.dataset.route === route.id);
+        if (!node) continue;
+        node.dataset.removing = '';
+        changedRouteIds.add(route.id);
+        node.querySelectorAll('.route-hit').forEach(shape => shape.remove());
+        node.querySelectorAll('path, line').forEach(shape => { shape.setAttribute('stroke', '#ff7777'); shape.setAttribute('stroke-dasharray', '8 6'); shape.removeAttribute('marker-end'); shape.removeAttribute('marker-mid'); });
+        svg.append(node);
+      }
     }
   }
   prepareAssistantOverlay(svg,'assistant-preview');
-  svg.style.opacity = stage.classList.contains('is-perspective') ? '.85' : '.6';
+  svg.style.opacity = isolated ? '1' : (stage.classList.contains('is-perspective') ? '.85' : '.6');
   stage.append(svg);
   const hidden = [], masked = new Set(), rehearsalOnly = [];
   const hide = node => {
     if (node && !masked.has(node)) { hidden.push([node,node.style.opacity]); masked.add(node); node.style.opacity = '0'; }
   };
-  for (const [type,ids] of Object.entries(changedObjectIds)) {
-    for (const node of main.querySelectorAll(`[data-${type}]`)) if (ids.has(node.dataset[type])) hide(node);
+  if (main) {
+    if (isolated) {
+      for (const node of main.querySelectorAll('[data-player],[data-route],[data-zone],[data-annotation],.point-handle,#pitch-ball,image')) hide(node);
+    } else {
+      for (const [type,ids] of Object.entries(changedObjectIds)) {
+        for (const node of main.querySelectorAll(`[data-${type}]`)) if (ids.has(node.dataset[type])) hide(node);
+      }
+      for (const node of main.querySelectorAll('.point-handle')) if (changedRouteIds.has(node.dataset.routeId)) hide(node);
+      if (ballChanged) hide(main.querySelector('#pitch-ball'));
+    }
   }
-  for (const node of main.querySelectorAll('.point-handle')) if (changedRouteIds.has(node.dataset.routeId)) hide(node);
-  if (ballChanged) hide(main.querySelector('#pitch-ball'));
-  for (const node of svg.querySelectorAll('[data-player]')) if (!changedPlayerIds.has(node.dataset.player)) rehearsalOnly.push(node);
-  if (!ballChanged && previewBall?.isConnected) rehearsalOnly.push(previewBall);
-  for (const node of rehearsalOnly) node.style.visibility = 'hidden';
+  if (!isolated) {
+    for (const node of svg.querySelectorAll('[data-player]')) if (!changedPlayerIds.has(node.dataset.player)) rehearsalOnly.push(node);
+    if (!ballChanged && previewBall?.isConnected) rehearsalOnly.push(previewBall);
+    for (const node of rehearsalOnly) node.style.visibility = 'hidden';
+  }
   const mask = {playerIds:[...maskedPlayerIds],routeIds:[...changedRouteIds],zoneIds:[...changedObjectIds.zone],ball:ballChanged};
   const rehearse = () => {
     for (const node of rehearsalOnly) node.style.visibility = '';
     mask.playerIds = [...new Set([...maskedPlayerIds,...movingPlayerIds])];
     mask.ball = !!svg.querySelector('#assistant-preview-ball');
-    for (const node of main.querySelectorAll('[data-player]')) if (mask.playerIds.includes(node.dataset.player)) hide(node);
-    if (mask.ball) hide(main.querySelector('#pitch-ball'));
+    if (main) {
+      for (const node of main.querySelectorAll('[data-player]')) if (mask.playerIds.includes(node.dataset.player)) hide(node);
+      if (mask.ball) hide(main.querySelector('#pitch-ball'));
+    }
     digitalBoard?.refreshBackground();
   };
   const resetRehearsal = () => {
@@ -477,12 +508,24 @@ function showAssistantPreview(play, original, {reuse, refresh = true} = {}) {
       node.querySelectorAll('[tabindex]').forEach(el => el.removeAttribute('tabindex'));
       return node;
     };
-    const before = makeLayer(original, 'assistant-cmp-before', 'assistant-compare-before');
+    let before;
+    if (compareImageUrl && /^data:image\//i.test(compareImageUrl)) {
+      before = document.createElement('div');
+      before.className = 'assistant-compare-layer assistant-compare-before assistant-compare-source';
+      before.setAttribute('aria-hidden', 'true');
+      const img = document.createElement('img');
+      img.src = compareImageUrl;
+      img.alt = '';
+      img.draggable = false;
+      before.append(img);
+    } else {
+      before = makeLayer(original, 'assistant-cmp-before', 'assistant-compare-before');
+    }
     const after = makeLayer(play, 'assistant-cmp-after', 'assistant-compare-after');
     const hud = document.createElement('div');
     hud.className = 'assistant-compare-hud';
-    const beforeLabel = uxCopy('Before', '原图');
-    const afterLabel = uxCopy('Proposal', 'AI 提案');
+    const beforeLabel = compareImageUrl ? uxCopy('Source', '原图') : uxCopy('Before', '原图');
+    const afterLabel = compareImageUrl ? uxCopy('Extracted', 'AI 重建') : uxCopy('Proposal', 'AI 提案');
     const sliderLabel = uxCopy('Drag to compare original play and AI proposal', '拖动对比原图与 AI 提案');
     hud.innerHTML = `<span class="assistant-compare-tag is-before">${e(beforeLabel)}</span><span class="assistant-compare-tag is-after">${e(afterLabel)}</span><input type="range" class="assistant-compare-range" min="0" max="100" value="50" aria-label="${e(sliderLabel)}"><div class="assistant-compare-divider" aria-hidden="true"><span class="assistant-compare-handle">↔</span></div>`;
     const range = hud.querySelector('.assistant-compare-range');
@@ -495,7 +538,9 @@ function showAssistantPreview(play, original, {reuse, refresh = true} = {}) {
     return true;
   };
   const ready = () => !stage.classList.contains('is-three') || digitalBoard?.backgroundReady !== false;
-  const transition = animateAssistantLayer({layer:svg,beforeSvg:source.content.firstElementChild,ready,reducedMotion:!!reuse || assistantMotionReduced()});
+  const transition = isolated
+    ? { finished: Promise.resolve(), finish() {}, cancel() {} }
+    : animateAssistantLayer({layer:svg,beforeSvg:source.content.firstElementChild,ready,reducedMotion:!!reuse || assistantMotionReduced()});
   assistantPreview = Object.assign(reuse || {}, {
     play, original, svg, restore, transition, mask, rehearse, resetRehearsal,
     toggleCompare, stopCompare, setCompare, isComparing: () => !!compareState,
@@ -780,7 +825,7 @@ function mountBoardAssistant() {
         };
         // A conversation keeps editing its staged working copy: the next turn
         // reads the pending result, not the committed play it is waiting on.
-        const pendingEdit = stagedEdit?.scope === scope ? stagedEdit : null;
+        const pendingEdit = stagedEdit?.scope === scope && stagedEdit.edit ? stagedEdit : null;
         if (!pendingEdit) { stagedEdit = null; clearAssistantPreview(); }
         else if (workspace) await shared.sync.refreshForProposal();
         const committedContent = JSON.stringify(current());
@@ -956,6 +1001,144 @@ function mountBoardAssistant() {
         if (pendingEdit && stagedEdit !== pendingEdit) throw Error(t('assistant.boardChanged'));
         onTool?.('build_preview');
         return present(restage([...(carried?.steps || []), requested]));
+      },
+      async onVisionImport({ pages, prompt, provider, protocol, baseUrl, model, apiKey, signal, locale, onEvent }) {
+        if (!canEdit()) throw Error(editBlockedMessage());
+        if (draft || drag) throw Error(t('assistant.finishDrawing'));
+        const scope = assistantScope();
+        if (stagedEdit?.scope === scope) throw Error(t('assistant.commitStagedFirst'));
+        const workspace = cloudMode() ? shared?.current : null;
+        const baseline = JSON.stringify(state.data);
+        const checkScope = () => {
+          if (assistantScope() !== scope || $('#app').hidden || (workspace && shared?.current?.id !== workspace.id)) {
+            throw Error(t('assistant.boardChanged'));
+          }
+        };
+        const [{ requestVisionDiagrams }, { cropVisionPage, releaseVisionPages }] = await Promise.all([
+          import('./vision-agent.js'),
+          import('./vision-media.js'),
+        ]);
+        const outcome = await requestVisionDiagrams({
+          pages,
+          instruction: prompt,
+          locale,
+          currentBook: book,
+          currentLeague: getPlayLeague(current()),
+          model: { provider, protocol, baseUrl, model, apiKey },
+          workspace: workspace ? { id: workspace.id, revision: workspace.revision } : undefined,
+          request,
+          signal,
+          onEvent,
+          cropPageDiagram: (page, bbox, opts) => cropVisionPage(page, bbox, { doc: document, ...opts }),
+        });
+        releaseVisionPages(pages);
+        checkScope();
+        if (!outcome.items.length) {
+          const fallbackMsg = outcome.errors.length
+            ? outcome.errors[0].message
+            : uxCopy('No football play diagrams were detected in the uploaded image(s).', '未在附件中检测到清晰的橄榄球战术图，请尝试更清晰或放大的截图。');
+          return { kind: 'answer', scope, message: fallbackMsg };
+        }
+        if (JSON.stringify(state.data) !== baseline) throw Error(t('assistant.boardChanged'));
+        if (!canEdit()) throw Error(editBlockedMessage());
+        if (draft || drag) throw Error(t('assistant.finishDrawing'));
+
+        const items = outcome.items;
+        let activeIndex = 0;
+        let active = true;
+        let shown = showAssistantPreview(items[0].play, current(), { isolated: true, compareImageUrl: items[0].cropDataUrl });
+        const focusPlay = idx => {
+          if (!active || !items[idx]) return;
+          activeIndex = idx;
+          shown = showAssistantPreview(items[idx].play, current(), { isolated: true, compareImageUrl: items[idx].cropDataUrl });
+        };
+        const reidentify = sourcePlay => {
+          const next = clone(sourcePlay), map = new Map();
+          for (const type of ['players', 'routes', 'zones', 'annotations']) {
+            for (const item of next[type]) {
+              const oldId = item.id;
+              item.id = uid();
+              map.set(oldId, item.id);
+            }
+          }
+          next.id = uid();
+          for (const route of next.routes) {
+            route.playerId = map.get(route.playerId) || route.playerId;
+            if (route.blockTargets) route.blockTargets = route.blockTargets.map(target => map.get(target) || target);
+          }
+          for (const k of ['holderId', 'receiverId']) next.ball[k] = map.get(next.ball[k]) || next.ball[k];
+          next.createdAt = new Date().toISOString();
+          return validatePlay(next);
+        };
+        const baseMsg = uxCopy(
+          `Extracted ${items.length} play(s) from your attachment. Preview on the board, rehearse or compare with source crops, then apply selected plays.`,
+          `已从附件识别 ${items.length} 套战术，可在球场逐张预览、演练或对比原图后勾选加入战术本。`
+        );
+        const truncNote = outcome.truncatedCount
+          ? uxCopy(' (First 12 diagrams included.)', '（单次优先提取前 12 套。）')
+          : '';
+        const handle = {
+          kind: 'preview',
+          stackable: false,
+          importPlays: items,
+          importErrors: outcome.errors,
+          activeIndex: 0,
+          message: baseMsg + truncNote,
+          summary: items.map(item => item.play.title).join(' · ').slice(0, 240),
+          focusPlay,
+          isVisible: () => active && assistantPreview === shown && !!shown?.svg?.isConnected,
+          discard() {
+            active = false;
+            if (stagedEdit?.handle === handle) stagedEdit = null;
+            clearAssistantPreview({ notify: false });
+          },
+          rehearse: rehearseAssistantPreview,
+          compare: () => assistantPreview === shown ? shown.toggleCompare?.() : false,
+          isComparing: () => assistantPreview === shown && !!shown.isComparing?.(),
+          async apply(selectedIndices) {
+            if (workspace) await shared.sync.refreshForProposal();
+            checkScope();
+            if (!active || JSON.stringify(state.data) !== baseline) throw Error(t('assistant.boardChanged'));
+            if (!canEdit()) throw Error(editBlockedMessage());
+            if (draft || drag) throw Error(t('assistant.finishDrawing'));
+            const indices = Array.isArray(selectedIndices) && selectedIndices.length
+              ? selectedIndices.filter(i => Number.isInteger(i) && i >= 0 && i < items.length)
+              : items.map((_, i) => i);
+            if (!indices.length) throw Error(uxCopy('Select at least one play to apply.', '请至少勾选 1 套战术。'));
+            if (state.data.plays.length + indices.length > 500) {
+              throw Error(t('feedback.a_playbook_can_hold_at_most_500_plays_remove_some_befor'));
+            }
+            const chosen = indices.map(i => reidentify(items[i].play));
+            const txSummary = chosen.length === 1
+              ? uxCopy(`Import vision play · ${chosen[0].title}`, `识图导入战术 · ${chosen[0].title}`)
+              : uxCopy(`Import ${chosen.length} vision plays`, `识图批量导入 ${chosen.length} 套战术`);
+            active = false;
+            if (stagedEdit?.handle === handle) stagedEdit = null;
+            clearAssistantPreview({ notify: false });
+            boardAssistant?.adoptScope(scopeFor(chosen[0].id));
+            selection = null; tool = 'select'; query = ''; filter = ''; formationFilter = '';
+            const transaction = edit((_play, data) => {
+              data.plays.push(...chosen);
+              state.selectedId = chosen[0].id;
+              book = chosen[0].book;
+            }, { name: txSummary, source: 'assistant' });
+            landImportedPlayCard($('.play-list'), chosen[0].id);
+            const checkpoint = history.past.at(-1), appliedScope = assistantScope();
+            return {
+              kind: 'edit',
+              scope: appliedScope,
+              transactionId: transaction?.id,
+              message: txSummary,
+              summary: txSummary,
+              undo() {
+                if (!canEdit() || assistantScope() !== appliedScope || history.past.at(-1) !== checkpoint) return false;
+                return restoreHistory('undo');
+              },
+            };
+          },
+        };
+        stagedEdit = { scope, edit: null, handle };
+        return handle;
       },
       onHighlight: showAssistantHighlights,
       async onHandoff(result) {

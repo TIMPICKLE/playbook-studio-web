@@ -5,19 +5,57 @@
 export const PROTOCOL_OPTIONS = Object.freeze({
   openai: 'OpenAI Chat Completions', anthropic: 'Anthropic Messages', responses: 'OpenAI Responses',
 });
+export const VISION_MEDIA_TYPES = Object.freeze(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 export const MODEL_PROVIDER_PRESETS = Object.freeze({
-  openai: {label:'OpenAI', protocols:['openai','responses'], defaultProtocol:'openai', defaultModel:'gpt-6.1-terra', endpoints:{openai:'https://api.openai.com/v1/chat/completions',responses:'https://api.openai.com/v1/responses'}},
-  deepseek: {label:'DeepSeek', protocols:['openai','anthropic'], defaultProtocol:'openai', defaultModel:'deepseek-flash', endpoints:{openai:'https://api.deepseek.com/chat/completions',anthropic:'https://api.deepseek.com/anthropic/v1/messages'}},
-  anthropic: {label:'Anthropic / Claude', protocols:['anthropic'], defaultProtocol:'anthropic', defaultModel:'claude-sonnet-4-6', endpoints:{anthropic:'https://api.anthropic.com/v1/messages'}},
-  openrouter: {label:'OpenRouter', protocols:['openai','responses'], defaultProtocol:'openai', defaultModel:'openai/gpt-4o-mini', endpoints:{openai:'https://openrouter.ai/api/v1/chat/completions',responses:'https://openrouter.ai/api/v1/responses'}},
-  custom: {label:'Custom', protocols:['openai','anthropic','responses'], defaultProtocol:'openai', defaultModel:'', endpoints:{}},
+  openai: {label:'OpenAI', protocols:['openai','responses'], defaultProtocol:'openai', defaultModel:'gpt-6.1-terra', supportsVision:true, endpoints:{openai:'https://api.openai.com/v1/chat/completions',responses:'https://api.openai.com/v1/responses'}},
+  deepseek: {label:'DeepSeek', protocols:['openai','anthropic'], defaultProtocol:'openai', defaultModel:'deepseek-flash', supportsVision:false, endpoints:{openai:'https://api.deepseek.com/chat/completions',anthropic:'https://api.deepseek.com/anthropic/v1/messages'}},
+  anthropic: {label:'Anthropic / Claude', protocols:['anthropic'], defaultProtocol:'anthropic', defaultModel:'claude-sonnet-4-6', supportsVision:true, endpoints:{anthropic:'https://api.anthropic.com/v1/messages'}},
+  openrouter: {label:'OpenRouter', protocols:['openai','responses'], defaultProtocol:'openai', defaultModel:'openai/gpt-4o-mini', supportsVision:true, endpoints:{openai:'https://openrouter.ai/api/v1/chat/completions',responses:'https://openrouter.ai/api/v1/responses'}},
+  custom: {label:'Custom', protocols:['openai','anthropic','responses'], defaultProtocol:'openai', defaultModel:'', supportsVision:true, endpoints:{}},
 });
+export function providerSupportsVision(provider = 'openai') {
+  const key = typeof provider === 'string' ? provider.trim().toLowerCase() : 'openai';
+  return Object.hasOwn(MODEL_PROVIDER_PRESETS, key) ? MODEL_PROVIDER_PRESETS[key].supportsVision !== false : false;
+}
 const aliases = {openai:'openai',chat:'openai',chat_completions:'openai','chat-completions':'openai','chat/completions':'openai',anthropic:'anthropic',messages:'anthropic',anthropic_messages:'anthropic','anthropic-messages':'anthropic',response:'responses',responses:'responses'};
 const copy = value => structuredClone(value);
 const error = (code, message) => { throw Object.assign(new Error(message), {code}); };
 const invalid = message => error('MODEL_INVALID_RESPONSE', message || 'The model returned an invalid response.');
 const toolError = () => error('MODEL_INVALID_TOOL','The model returned an invalid tool call.');
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
+const IMAGE_DETAILS = new Set(['low', 'high', 'auto']);
+
+function checkedImageBlock(block) {
+  if (!object(block) || !VISION_MEDIA_TYPES.includes(block.mediaType)) error('MODEL_INVALID_MEDIA', 'Unsupported image format. Use PNG, JPEG, WebP or GIF.');
+  if (typeof block.data !== 'string' || !block.data.length || block.data.length > 8_000_000 || !/^[A-Za-z0-9+/]+=*$/.test(block.data))
+    error('MODEL_INVALID_MEDIA', 'Image payload must be valid inline base64 data.');
+  const detail = block.detail == null ? undefined : IMAGE_DETAILS.has(block.detail) ? block.detail : error('MODEL_INVALID_MEDIA', 'Invalid image detail level.');
+  return {mediaType:block.mediaType, data:block.data, ...(detail ? {detail} : {})};
+}
+
+function serializeUserContent(content, protocol) {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content) || !content.length) invalid('Invalid user message content.');
+  return content.map(block => {
+    if (!object(block)) invalid('Invalid content block.');
+    if (block.type === 'text') {
+      if (typeof block.text !== 'string') invalid('Invalid text content block.');
+      return protocol === 'responses' ? {type:'input_text',text:block.text} : {type:'text',text:block.text};
+    }
+    if (block.type === 'image') {
+      const {mediaType, data, detail} = checkedImageBlock(block);
+      if (protocol === 'anthropic') return {type:'image',source:{type:'base64',media_type:mediaType,data}};
+      const dataUrl = `data:${mediaType};base64,${data}`;
+      if (protocol === 'responses') return {type:'input_image',image_url:dataUrl,detail:detail || 'auto'};
+      return {type:'image_url',image_url:{url:dataUrl,...(detail ? {detail} : {})}};
+    }
+    invalid('Unsupported user content block type.');
+  });
+}
+
+function hasImageBlocks(messages) {
+  return messages.some(message => message?.role === 'user' && Array.isArray(message.content) && message.content.some(block => block?.type === 'image'));
+}
 
 export function normalizeModelProtocol(value, provider = 'openai') {
   const preset = Object.hasOwn(MODEL_PROVIDER_PRESETS,provider) && MODEL_PROVIDER_PRESETS[provider];
@@ -71,7 +109,8 @@ function checkedCalls(calls) {
 }
 function chatMessages(messages) {
   return messages.map(message => {
-    const next = {role:message.role,content:message.content ?? null};
+    const content = message.role === 'user' ? serializeUserContent(message.content, 'openai') : (message.content ?? null);
+    const next = {role:message.role,content};
     if (message.role === 'tool') next.tool_call_id = message.tool_call_id;
     if (message.role === 'assistant') {
       if (message.tool_calls?.length) next.tool_calls = checkedCalls(message.tool_calls);
@@ -105,7 +144,7 @@ function anthropicMessages(messages) {
         }
         out.push({role:'assistant',content:blocks.length ? blocks : [{type:'text',text:' '}]});
       }
-    } else if (message.role === 'user') out.push({role:'user',content:message.content});
+    } else if (message.role === 'user') out.push({role:'user',content:serializeUserContent(message.content, 'anthropic')});
     else invalid('Unsupported message role.');
   }
   return out;
@@ -127,7 +166,7 @@ function responseInput(messages) {
       // output message records (which can require server IDs and annotations).
       if (typeof message.content === 'string' && message.content) out.push({role:'assistant',content:message.content});
       for (const call of checkedCalls(message.tool_calls || [])) out.push({type:'function_call',call_id:call.id,name:call.function.name,arguments:call.function.arguments});
-    } else if (message.role === 'user') out.push({role:'user',content:message.content});
+    } else if (message.role === 'user') out.push({role:'user',content:serializeUserContent(message.content, 'responses')});
     else invalid('Unsupported message role.');
   }
   return out;
@@ -136,6 +175,9 @@ function responseInput(messages) {
 export function buildModelRequest(config, messages, {tools = [], toolChoice = 'auto', maxTokens = 1800, browser = false, jsonOnly = false} = {}) {
   const protocol = normalizeModelProtocol(config.protocol,config.provider);
   if (!Array.isArray(messages) || !messages.length || !Number.isSafeInteger(maxTokens) || maxTokens < 1) invalid('Invalid model request.');
+  if (hasImageBlocks(messages) && !providerSupportsVision(config.provider)) {
+    error('MODEL_NO_VISION', 'The selected provider does not support image input. Switch to a vision-capable model such as OpenAI, Anthropic / Claude, or OpenRouter.');
+  }
   const headers = {'Content-Type':'application/json'};
   const system = messages.filter(message => ['system','developer'].includes(message.role)).map(message => message.content).filter(Boolean).join('\n');
   const named = toolName(toolChoice);

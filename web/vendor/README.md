@@ -49,3 +49,11 @@ The static board assistant lazy-loads the ESM browser graph from `assistant-lang
 - License: BSD-3-Clause; see `d3-interpolate-path-2.3.0.LICENSE.txt`.
 - Rebuild: `node scripts/bundle-route-morph.mjs` (verifies pinned source and license SHA-256 before writing).
 - Design and upgrade checks: `docs/AI_ROUTE_MOTION.md`.
+
+## PDF.js 4.10.38
+
+`pdfjs-4.10.38/` contains the unmodified browser ESM build (`pdf.min.js` and `pdf.worker.min.js`, renamed from `.mjs` to `.js` so every static server serves `text/javascript`) and Apache-2.0 `LICENSE` extracted from `pdfjs-dist@4.10.38`. Loaded lazily only when a user attaches a `.pdf` file in the Board AI Assistant; zero startup byte cost and no external CDN dependency.
+
+- Upstream: https://github.com/mozilla/pdf.js
+- License: Apache-2.0; see `pdfjs-4.10.38/LICENSE`.
+

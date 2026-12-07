@@ -101,6 +101,17 @@ The edit and Madden search examples express a preference, not a capability switc
 | Navigation and filtering | “Switch to the defense playbook.” “Filter for Mesh.” “Open properties.” | Play list, active diagram and panel |
 | Catalog search and import | “Find Madden concepts against Cover 3.” | Actual catalog candidates, editability and conditional recommendations |
 | Files and printing | “Export SVG.” “Print this play as a wristband.” “Import a local playbook.” | **Continue**, followed by the real browser workflow |
+| Image / PDF to editable plays | Attach, drag-and-drop, or paste (`Ctrl+V`) a Madden/broadcast screenshot, whiteboard photo, or PDF playbook sheet | Multi-diagram `1 / N` preview, **Compare source** slider, selective import, and single-step undo |
+
+### Convert images & PDFs into editable plays
+
+Attach, drag-and-drop, or paste (`Ctrl+V`) **PNG / JPG / WebP / GIF images** or **PDF playbook files** (up to 6 pages per batch) directly in the Board **AI** composer to reconstruct editable vector plays:
+
+- **Three visual sources**: Automatically detects **2D playbook/PDF diagrams**, **hand-drawn whiteboard photos**, and **Madden / TV broadcast screenshots**, normalizing attack direction and line of scrimmage (LOS).
+- **Factual broadcast reconstruction**: When a TV broadcast or All-22 frame contains no drawn telestrator lines, only visible player alignments are reconstructed (`routes: []`, no fabricated routes); drawn telestrator lines are extracted when present.
+- **Automatic multi-diagram extraction**: When a PDF page or screenshot contains multiple play diagrams, the pipeline locates every diagram region, slices full-resolution crops locally, and extracts them in parallel with a `1 / N` preview stepper, per-play checkboxes, and an interactive **Compare source** curtain slider on the canvas.
+- **Atomic undoable import**: Selecting **Apply selected** commits all checked plays in one undoable editor transaction; raw image pixels are never persisted into chat history or D1 storage.
+- **Vision-capable model required**: Configure a vision-capable model (such as OpenAI `gpt-4o`, Anthropic `claude-sonnet-4-6`, OpenRouter vision models, or a compatible custom gateway). Text-only DeepSeek models are rejected before sending.
 
 Identify players by role, name, number or relative alignment: `X`, `#12`, `Alex`, or “the left wide receiver.” Add side or name when several markers match. The assistant can use temporary references for newly created objects in the same group; you do not need to copy internal IDs.
 
@@ -185,7 +196,7 @@ Use the references area of **AI matchup analysis**. Imported packs support match
 | Markdown / TXT | Text cards created from headings and paragraphs, splitting long passages; coverage and rules are not automatically certified |
 | JSON | A validated project knowledge pack, preserving sources, conditions, exceptions, pages, regions and explicit figure associations |
 | Selectable-text PDF | Generate JSON with the [local preprocessing tool](ai-analysis/pdf-ingestion.md), then import it |
-| Scanned PDF, photo or diagram-only page | Separate OCR or manual description is needed; automatic visual football-diagram understanding is not implemented |
+| Scanned PDF, photo or diagram-only page | Knowledge-pack retrieval does not include automatic OCR; to convert images or PDFs into editable plays, attach them directly in the **Board AI assistant** |
 
 You can structure a simple `.md` file like this:
 
@@ -219,7 +230,7 @@ Pages and figure regions preserve provenance. **Being on the same page does not 
 
 | Entry point | Possible request data |
 |---|---|
-| Board assistant | Current diagram and notes, player names or numbers, and tool-read outlines of plays, roster, formations and personnel groups used to identify and edit objects |
+| Board assistant | Current diagram and notes, player names or numbers, and tool-read outlines of plays, roster, formations and personnel groups; when attaching images or PDFs for vision import, resized/cropped image pixels are sent for that request only and are not stored in chat history or D1 |
 | Separate matchup analysis | Selected offensive and defensive diagram objects, coverage assumptions, game context and selected reference excerpts; follow-ups also carry the previous valid report, scenario and question. Complete roster, player names, image pixels and coach notes are excluded by default |
 | Opt-in coach notes in analysis | Up to the first 3,000 characters per play in cloud analysis, or 2,000 per play in the no-sign-in demo |
 

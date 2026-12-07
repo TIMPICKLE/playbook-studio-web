@@ -2,7 +2,7 @@ import { getLocale } from './i18n.js';
 import { escapeHTML as e } from './model.js';
 import en from './locales/board-assistant.en.js';
 import zh from './locales/board-assistant.zh-CN.js';
-import { MODEL_PROVIDER_PRESETS, PROTOCOL_OPTIONS } from './model-protocol.js';
+import { MODEL_PROVIDER_PRESETS, PROTOCOL_OPTIONS, providerSupportsVision } from './model-protocol.js';
 import { getModelConnection, setModelConnection, subscribeModelConnection } from './model-connection.js';
 import { createConversation, conversationRecords, TURN_STATUS } from './assistant-session.js';
 
@@ -11,12 +11,14 @@ const symbols = {
   settings: '<path d="M3 7h6m4 0h8M3 17h11m4 0h3"/><circle cx="11" cy="7" r="2"/><circle cx="16" cy="17" r="2"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>', send: '<path d="M12 19V5m-6 6 6-6 6 6"/>',
   mic: '<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v3m-3 0h6"/>',
+  image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 15-4.5-4.5L7 20"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>'
 };
 const glyph = name => '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + symbols[name] + '</svg>';
 const copy = () => getLocale() === 'en' ? en : zh;
+const fmt = (template, vars = {}) => String(template || '').replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''));
 
-export function createBoardAssistant({host, getContext, onRequest, onAdd, onHighlight, onHandoff, onPanelChange, onSelectTarget}) {
+export function createBoardAssistant({host, getContext, onRequest, onVisionImport, onAdd, onHighlight, onHandoff, onPanelChange, onSelectTarget}) {
   const doc = host.ownerDocument, win = doc.defaultView;
   const root = doc.createElement('div');
   root.className = 'board-ai';
@@ -36,8 +38,10 @@ export function createBoardAssistant({host, getContext, onRequest, onAdd, onHigh
         <button class="ba-pill" type="button" data-ba="search" data-text="search"></button></div></div>
         <details class="ba-trace" hidden><summary data-ba-trace-title></summary><ol class="ba-trace-list"></ol></details></div>
       <footer class="ba-footer"><button type="button" class="ba-mode ba-pill" data-ba="clear-mode" hidden></button><div class="ba-status" role="status" aria-live="polite"></div>
+        <div class="ba-attachments" data-ba-attachments hidden></div>
+        <input type="file" class="ba-file-input" data-ba-files accept="image/png,image/jpeg,image/webp,image/gif,application/pdf,.pdf" multiple hidden>
         <div class="ba-compose"><textarea rows="2" maxlength="1600" data-ba-prompt></textarea><input type="password" class="ba-covered-prompt" maxlength="1600" autocomplete="off" spellcheck="false" hidden>
-        <div class="ba-controls"><button type="button" class="ba-icon" data-ba="mic">${glyph('mic')}</button>
+        <div class="ba-controls"><button type="button" class="ba-icon" data-ba="attach">${glyph('image')}</button><button type="button" class="ba-icon" data-ba="mic">${glyph('mic')}</button>
         <button type="button" class="ba-icon ba-send" data-ba="send">${glyph('send')}</button></div></div></footer></section>`;
   const q = selector => root.querySelector(selector);
   const button = name => q('[data-ba="' + name + '"]');
@@ -77,6 +81,7 @@ export function createBoardAssistant({host, getContext, onRequest, onAdd, onHigh
   let targetCandidates = [];
   let runState = 'idle', activeInstruction = '', lastError = null, lastAppliedTurns = [], floatingRequested = false;
   let staged = null, stagedTurns = [], selectedGroups = new Set(), groupError = '';
+  let attachments = [], attachingFiles = false, selectedImportPlays = new Set(), activeImportIndex = 0;
   loadConnection(getModelConnection());
   const serverReady = () => !!getContext().serverConfigured;
   function updateReadyBanner() {
@@ -107,6 +112,13 @@ export function createBoardAssistant({host, getContext, onRequest, onAdd, onHigh
       : thread.add({instruction:turn.instruction || instruction || '', kind:'edit', status:TURN_STATUS.pending, ...describe(turn)}));
     if (staged && reply === staged) reply = handle;
     staged = handle; selectedGroups = new Set(turns.map((_,index)=>index)); groupError = '';
+    if (Array.isArray(handle.importPlays)) {
+      selectedImportPlays = new Set(handle.importPlays.map((_, index) => index));
+      activeImportIndex = Number.isInteger(handle.activeIndex) ? handle.activeIndex : 0;
+    } else {
+      selectedImportPlays = new Set();
+      activeImportIndex = 0;
+    }
   }
   function settleStaged(status, result) {
     const turns = result ? turnsOf(result) : [];
@@ -118,18 +130,21 @@ export function createBoardAssistant({host, getContext, onRequest, onAdd, onHigh
     if (keepRecord) settleStaged(status); else stagedTurns = [];
     const handle = staged;
     staged = null;
+    selectedImportPlays = new Set();
+    activeImportIndex = 0;
     if (reply === handle) reply = null;
     handle.discard?.();
   }
   function safeTraceValue(value, depth = 0) {
     if (depth > 5) return '…';
     if (typeof value === 'string') {
+      if (/^data:image\//i.test(value)) return '[image-data]';
       const credential = key.value.trim();
       return (credential ? value.split(credential).join('[redacted]') : value).slice(0, 2400);
     }
     if (Array.isArray(value)) return value.slice(0, 32).map(item => safeTraceValue(item, depth + 1));
     if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).slice(0, 40)
-      .filter(([name]) => !/api.?key|authorization|password|secret|token|reasoning|thinking/i.test(name))
+      .filter(([name]) => !/api.?key|authorization|password|secret|token|reasoning|thinking|cropDataUrl|^data$/i.test(name))
       .map(([name, item]) => [name, safeTraceValue(item, depth + 1)]));
     return ['number','boolean'].includes(typeof value) || value === null ? value : undefined;
   }
@@ -183,6 +198,83 @@ export function createBoardAssistant({host, getContext, onRequest, onAdd, onHigh
     element.title = value;
     element.setAttribute('aria-label', value);
   }
+  function clearAttachments({ release = true } = {}) {
+    if (release && attachments.length) {
+      for (const page of attachments) {
+        if (page?.canvas) { page.canvas.width = 0; page.canvas.height = 0; page.canvas = null; }
+      }
+    }
+    attachments = [];
+    attachmentsView();
+    updateButtons();
+  }
+  function attachmentsView() {
+    const strip = q('[data-ba-attachments]');
+    if (!strip) return;
+    const lang = copy();
+    strip.hidden = sharedLesson || !attachments.length;
+    strip.replaceChildren();
+    if (strip.hidden) return;
+    attachments.forEach((item, index) => {
+      const chip = doc.createElement('div');
+      chip.className = 'ba-att-chip';
+      if (item.thumbUrl) {
+        const img = doc.createElement('img');
+        img.src = item.thumbUrl;
+        img.alt = '';
+        img.draggable = false;
+        chip.append(img);
+      }
+      const name = doc.createElement('span');
+      name.textContent = item.label || `#${index + 1}`;
+      name.title = item.label || '';
+      const remove = doc.createElement('button');
+      remove.type = 'button';
+      remove.className = 'ba-att-remove';
+      remove.dataset.ba = 'remove-attachment';
+      remove.dataset.index = String(index);
+      remove.textContent = '×';
+      remove.disabled = !!pending || attachingFiles;
+      label(remove, lang.attachRemove);
+      chip.append(name, remove);
+      strip.append(chip);
+    });
+  }
+  async function attachFiles(fileList) {
+    const lang = copy();
+    if (!onVisionImport || sharedLesson || pending || applying || attachingFiles) return;
+    if (getContext().readOnly) { announce(lang.readonly, true); return; }
+    const incoming = [...(fileList || [])].filter(Boolean);
+    if (!incoming.length) return;
+    attachingFiles = true;
+    updateButtons();
+    announce(lang.attachReadingPdf);
+    try {
+      const { loadVisionAttachments } = await import('./vision-media.js');
+      const outcome = await loadVisionAttachments(incoming, {
+        doc,
+        existingCount: attachments.length,
+        onProgress({ page, total }) {
+          if (!destroyed) announce(`${lang.attachReadingPdf} (${page}/${total})`);
+        },
+      });
+      if (destroyed) return;
+      if (outcome.pages.length) {
+        attachments = [...attachments, ...outcome.pages].map((p, idx) => ({ ...p, pageIndex: idx }));
+        attachmentsView();
+      }
+      if (outcome.rejectedFiles && !outcome.pages.length) announce(lang.attachRejectedFiles, true);
+      else if (outcome.skippedPages) announce(lang.attachSkippedPages);
+      else if (outcome.rejectedFiles) announce(lang.attachRejectedFiles);
+      else announce(outcome.pages.length ? lang.attachHint : '');
+      prompt.focus();
+    } catch (error) {
+      announce(String(error?.message || lang.error).slice(0, 300), true);
+    } finally {
+      attachingFiles = false;
+      if (!destroyed) { attachmentsView(); updateButtons(); }
+    }
+  }
   function updateButtons() {
     const lang = copy(), running = !!pending;
     const mode = button('clear-mode'); mode.hidden = selectedMode === 'auto';
@@ -190,7 +282,13 @@ export function createBoardAssistant({host, getContext, onRequest, onAdd, onHigh
     mode.setAttribute('aria-label', lang.clearMode);
     label(button('send'), running ? lang.cancel : lang.send);
     button('send').innerHTML = glyph(running ? 'stop' : 'send');
-    button('send').disabled = !!continuing || !!applying || (!running && (!prompt.value.trim() || !!recognition));
+    button('send').disabled = !!continuing || !!applying || attachingFiles || (!running && ((!prompt.value.trim() && !attachments.length) || !!recognition));
+    const attachBtn = button('attach');
+    if (attachBtn) {
+      attachBtn.hidden = sharedLesson || !onVisionImport;
+      attachBtn.disabled = running || attachingFiles || !!applying || !!continuing || !!getContext().readOnly;
+      label(attachBtn, lang.attach);
+    }
     button('mic').disabled = running || !Speech;
     button('mic').setAttribute('aria-pressed', String(!!recognition));
     label(button('mic'), Speech ? (recognition ? lang.micStop : lang.mic) : lang.micUnavailable);
@@ -208,6 +306,116 @@ export function createBoardAssistant({host, getContext, onRequest, onAdd, onHigh
   }
   function stagedView(lang) {
     const visible = staged.isVisible?.() !== false, busy = !!pending || applying === staged;
+    if (Array.isArray(staged.importPlays) && staged.importPlays.length) {
+      const items = staged.importPlays;
+      activeImportIndex = Math.max(0, Math.min(activeImportIndex, items.length - 1));
+      const active = items[activeImportIndex];
+      const message = doc.createElement('p');
+      message.textContent = staged.message || fmt(lang.visionPreviewSummary, { count: items.length });
+      output.append(message);
+
+      if (staged.importErrors?.length) {
+        const warn = doc.createElement('p');
+        warn.className = 'ba-import-warn';
+        warn.textContent = fmt(lang.visionFailedSome, { count: staged.importErrors.length });
+        output.append(warn);
+      }
+
+      const stepper = doc.createElement('div');
+      stepper.className = 'ba-import-stepper';
+      if (items.length > 1) {
+        const prevBtn = pill('import-prev', '‹', busy);
+        label(prevBtn, lang.visionPrev);
+        const nextBtn = pill('import-next', '›', busy);
+        label(nextBtn, lang.visionNext);
+        const nav = doc.createElement('div');
+        nav.className = 'ba-import-nav';
+        const pos = doc.createElement('strong');
+        pos.textContent = `${activeImportIndex + 1} / ${items.length} · ${active.play.title}`;
+        nav.append(prevBtn, pos, nextBtn);
+        stepper.append(nav);
+      } else {
+        const heading = doc.createElement('strong');
+        heading.className = 'ba-import-single-title';
+        heading.textContent = active.play.title;
+        stepper.append(heading);
+      }
+
+      const meta = doc.createElement('div');
+      meta.className = 'ba-import-meta';
+      const sourceBadge = doc.createElement('span');
+      sourceBadge.className = 'ba-import-badge';
+      sourceBadge.textContent = lang.visionSources?.[active.sourceType] || active.sourceType;
+      const formBadge = doc.createElement('span');
+      formBadge.textContent = active.play.formation;
+      const statBadge = doc.createElement('span');
+      statBadge.textContent = fmt(lang.visionStats, { players: active.play.players.length, routes: active.play.routes.length });
+      meta.append(sourceBadge, formBadge, statBadge);
+      stepper.append(meta);
+
+      if (active.warnings?.length) {
+        const wlist = doc.createElement('ul');
+        wlist.className = 'ba-import-warnings';
+        for (const text of active.warnings.slice(0, 3)) {
+          const li = doc.createElement('li');
+          li.textContent = text;
+          wlist.append(li);
+        }
+        stepper.append(wlist);
+      }
+      output.append(stepper);
+
+      if (items.length > 1) {
+        const fieldset = doc.createElement('fieldset');
+        fieldset.className = 'ba-proposal-groups ba-import-list';
+        const legend = doc.createElement('legend');
+        legend.textContent = fmt(lang.visionApplySelected, { count: selectedImportPlays.size });
+        fieldset.append(legend);
+        items.forEach((item, index) => {
+          const row = doc.createElement('div');
+          row.className = `ba-import-row${index === activeImportIndex ? ' is-active' : ''}`;
+          const check = doc.createElement('input');
+          check.type = 'checkbox';
+          check.dataset.baImportPlay = String(index);
+          check.checked = selectedImportPlays.has(index);
+          check.disabled = busy;
+          check.setAttribute('aria-label', item.play.title);
+          const pick = doc.createElement('button');
+          pick.type = 'button';
+          pick.className = 'ba-import-pick';
+          pick.dataset.ba = 'import-focus';
+          pick.dataset.index = String(index);
+          pick.disabled = busy;
+          pick.innerHTML = `<strong>${index + 1}. ${e(item.play.title)}</strong><small>${e(item.play.formation)} · ${e(fmt(lang.visionStats, { players: item.play.players.length, routes: item.play.routes.length }))}</small>`;
+          row.append(check, pick);
+          fieldset.append(row);
+        });
+        const err = doc.createElement('p');
+        err.className = 'ba-group-error';
+        err.setAttribute('role', 'alert');
+        err.textContent = !selectedImportPlays.size ? lang.visionSelectAtLeastOne : '';
+        err.hidden = !err.textContent;
+        fieldset.append(err);
+        output.append(fieldset);
+      }
+
+      const applyLabel = items.length > 1
+        ? fmt(lang.visionApplySelected, { count: selectedImportPlays.size })
+        : (visible ? lang.apply : lang.repreview);
+      output.append(
+        pill('apply', applyLabel, busy || !selectedImportPlays.size),
+        pill('discard', lang.discard, busy),
+      );
+      if (visible && staged.rehearse) output.append(pill('rehearse', lang.rehearse));
+      if (visible && staged.compare) {
+        const comparing = !!staged.isComparing?.();
+        const compareBtn = pill('compare', comparing ? lang.exitCompare : lang.compare);
+        compareBtn.setAttribute('aria-pressed', String(comparing));
+        output.append(compareBtn);
+      }
+      return;
+    }
+
     const groups = turnsOf(staged), selectable = typeof staged.selectTurns === 'function' && groups.length > 1;
     const selectionChanged = selectable && selectedGroups.size !== groups.length;
     const message = doc.createElement('p');
@@ -339,7 +547,7 @@ export function createBoardAssistant({host, getContext, onRequest, onAdd, onHigh
     activeInstruction = ''; stopSpeech(); updateButtons(); announce(); outputView();
   }
   function reset() {
-    cancel({record:false}); continuing = null; discardStaged(false); clarification = ''; selectedMode = 'auto'; reply = null; thread.clear(); sessions.clear(); trace = []; runNumber = 0; runState = 'idle'; lastError = null; lastAppliedTurns = []; targetCandidates = [];
+    cancel({record:false}); continuing = null; discardStaged(false); clearAttachments(); clarification = ''; selectedMode = 'auto'; reply = null; thread.clear(); sessions.clear(); trace = []; runNumber = 0; runState = 'idle'; lastError = null; lastAppliedTurns = []; targetCandidates = [];
     q('.ba-trace').open = false;
     prompt.value = ''; prompt.placeholder = copy().prompt;
     outputView(); updateButtons();
@@ -360,6 +568,7 @@ export function createBoardAssistant({host, getContext, onRequest, onAdd, onHigh
     if (sharedLesson === active) return;
     const draft = promptText(), hadFocus = doc.activeElement === prompt;
     stopSpeech();
+    if (active) clearAttachments();
     prompt.hidden = true; prompt.removeAttribute('data-ba-prompt'); prompt.value = '';
     sharedLesson = active;
     panel.toggleAttribute('data-ba-shared-lesson', active);
@@ -368,7 +577,7 @@ export function createBoardAssistant({host, getContext, onRequest, onAdd, onHigh
     setPrompt(draft);
     label(prompt, active ? copy().sharedPrompt : copy().prompt);
     prompt.placeholder = active ? copy().sharedPrompt : clarification ? copy().clarified : copy().prompt;
-    announce(); updateButtons(); outputView();
+    attachmentsView(); announce(); updateButtons(); outputView();
     if (hadFocus) prompt.focus({preventScroll:true});
   }
   // An open panel is a window of the whole page, not of the pitch: it lives in a
@@ -487,39 +696,88 @@ export function createBoardAssistant({host, getContext, onRequest, onAdd, onHigh
   async function send() {
     if (pending) { cancel(); prompt.focus(); return; }
     const lang = copy(), text = promptText().trim();
-    if (!text || recognition || applying || continuing) return;
+    const hasVision = attachments.length > 0 && typeof onVisionImport === 'function';
+    if ((!text && !hasVision) || recognition || applying || continuing || attachingFiles) return;
+    if (hasVision && getContext().readOnly) { announce(lang.readonly, true); return; }
     if (!key.value.trim() || !model.value.trim()) { showConfig(true); announce(lang.configure); return; }
     if (provider.value === 'custom' && !baseUrl.value.trim()) { showConfig(true); announce(lang.customUrlRequired,true); baseUrl.focus(); return; }
+    if (hasVision && !providerSupportsVision(provider.value)) { showConfig(true); announce(lang.visionUnsupported, true); provider.focus(); return; }
     // A playbook transaction cannot be built upon; it is confirmed or dropped first.
-    if (staged && !staged.stackable) { announce(lang.resolveFirst, true); return; }
+    if (staged && (!staged.stackable || hasVision)) { announce(lang.resolveFirst, true); return; }
     if (staged?.selectTurns && selectedGroups.size !== turnsOf(staged).length) { announce(lang.updateGroupsFirst,true); return; }
     setModelConnection(readConnection());
     const requestScope = getContext().scope;
     const control = new AbortController();
     pending = control;
-    const instruction = text; activeInstruction = instruction; lastError = null; targetCandidates = []; runState = 'running';
+    const visionPages = hasVision ? attachments.slice() : null;
+    if (hasVision) { attachments = []; attachmentsView(); }
+    const instruction = text || lang.visionDefaultPrompt;
+    activeInstruction = instruction; lastError = null; targetCandidates = []; runState = 'running';
     runNumber++;
     const progress = [];
-    config.hidden = true; reply = null; outputView(); updateButtons(); announce(lang.loading);
+    config.hidden = true; reply = null; outputView(); updateButtons();
+    announce(hasVision ? lang.visionScouting : lang.loading);
     try {
-      const result = await onRequest({prompt:instruction, mode:selectedMode, provider:provider.value, protocol:protocol.value, baseUrl:provider.value === 'custom' ? baseUrl.value.trim() : '', model:model.value.trim(),
-        apiKey:key.value.trim(), signal:control.signal, locale:getLocale(), previous:conversationRecords(thread.records()),
-        onEvent(event) { if (pending === control && !control.signal.aborted && requestScope === getContext().scope) recordEvent(event); },
-        onTool(name, args) {
-          if (pending !== control || control.signal.aborted) return;
-          const selectors = name === 'resolve_players' ? args?.selectors : name === 'resolve_player' ? [args] : [];
-          const subjects = (Array.isArray(selectors) ? selectors : []).map(item => [item?.role, item?.name, item?.number && '#' + item.number].filter(Boolean).join(' ')).filter(Boolean);
-          const label = (lang.toolProgress[name] || lang.loading).replace(/[…\s]+$/, '');
-          progress.push(subjects.length ? `${label} ${subjects.join(', ').slice(0, 160)}` : label);
-          announce(progress.slice(-10).join(' → '));
-        }});
-      if (pending !== control || destroyed || (requestScope !== getContext().scope && result.scope !== getContext().scope)) return;
+      const result = hasVision
+        ? await onVisionImport({
+            pages: visionPages,
+            prompt: instruction,
+            provider: provider.value,
+            protocol: protocol.value,
+            baseUrl: provider.value === 'custom' ? baseUrl.value.trim() : '',
+            model: model.value.trim(),
+            apiKey: key.value.trim(),
+            signal: control.signal,
+            locale: getLocale(),
+            onEvent(event) {
+              if (pending !== control || control.signal.aborted || requestScope !== getContext().scope) return;
+              if (event.type === 'scout_start') {
+                announce(lang.visionScouting);
+                recordEvent({ type: 'tool', name: 'vision_scout', args: { pages: event.pageCount }, summary: lang.visionScouting });
+              } else if (event.type === 'scout_done') {
+                const msg = event.diagramCount
+                  ? fmt(lang.visionFound, { count: event.diagramCount })
+                  : lang.visionNone;
+                announce(msg);
+                recordEvent({ type: 'tool', name: 'vision_scout', summary: msg });
+              } else if (event.type === 'diagram_start') {
+                const msg = fmt(lang.visionExtracting, { current: (event.index ?? 0) + 1, total: event.total ?? 1, title: event.title || '' });
+                announce(msg);
+              } else if (event.type === 'diagram_ready') {
+                recordEvent({
+                  type: 'tool',
+                  name: 'vision_extract',
+                  summary: `${event.title} (${event.playerCount}p / ${event.routeCount}r · ${event.sourceType})`,
+                });
+              } else if (event.type === 'diagram_error') {
+                recordEvent({ type: 'validation_error', error: `${event.title || ''}: ${event.message || ''}` });
+              } else {
+                recordEvent(event);
+              }
+            },
+          })
+        : await onRequest({prompt:instruction, mode:selectedMode, provider:provider.value, protocol:protocol.value, baseUrl:provider.value === 'custom' ? baseUrl.value.trim() : '', model:model.value.trim(),
+            apiKey:key.value.trim(), signal:control.signal, locale:getLocale(), previous:conversationRecords(thread.records()),
+            onEvent(event) { if (pending === control && !control.signal.aborted && requestScope === getContext().scope) recordEvent(event); },
+            onTool(name, args) {
+              if (pending !== control || control.signal.aborted) return;
+              const selectors = name === 'resolve_players' ? args?.selectors : name === 'resolve_player' ? [args] : [];
+              const subjects = (Array.isArray(selectors) ? selectors : []).map(item => [item?.role, item?.name, item?.number && '#' + item.number].filter(Boolean).join(' ')).filter(Boolean);
+              const label = (lang.toolProgress[name] || lang.loading).replace(/[…\s]+$/, '');
+              progress.push(subjects.length ? `${label} ${subjects.join(', ').slice(0, 160)}` : label);
+              announce(progress.slice(-10).join(' → '));
+            }});
+      if (pending !== control || destroyed || (requestScope !== getContext().scope && result.scope !== getContext().scope)) {
+        if (visionPages) for (const page of visionPages) { if (page?.canvas) { page.canvas.width = 0; page.canvas.height = 0; page.canvas = null; } }
+        return;
+      }
       clarification = result.kind === 'clarify' ? result.message : '';
       if (result.kind === 'clarify' && Array.isArray(result.candidates)) targetCandidates = result.candidates.filter(candidate=>typeof candidate?.id==='string'&&typeof candidate?.label==='string').slice(0,40);
       if (result.kind === 'preview') {
         if (staged && !result.stackable) discardStaged();
         stage(result, instruction);
       } else {
+        if (visionPages) for (const page of visionPages) { if (page?.canvas) { page.canvas.width = 0; page.canvas.height = 0; page.canvas = null; } }
         const record = thread.add({instruction, kind:result.kind, summary:result.summary || result.message || '', message:result.message, operations:result.operations,
           ...(result.transactionId ? {transactionId:result.transactionId} : {}), ...(result.kind === 'edit' ? {status:TURN_STATUS.applied} : {})});
         if (result.kind === 'edit') lastAppliedTurns = [record];
@@ -533,6 +791,12 @@ export function createBoardAssistant({host, getContext, onRequest, onAdd, onHigh
       announce(result.kind === 'search' ? lang.matches + ' · ' + result.items.length : result.message || lang.change, false, true);
       if (clarification) prompt.focus();
     } catch (error) {
+      if (visionPages && !destroyed && requestScope === getContext().scope) {
+        attachments = [...visionPages, ...attachments];
+        attachmentsView();
+      } else if (visionPages) {
+        for (const page of visionPages) { if (page?.canvas) { page.canvas.width = 0; page.canvas.height = 0; page.canvas = null; } }
+      }
       if (pending === control && !control.signal.aborted) {
         // A failed turn stays in the thread: the next message usually completes it.
         thread.add({instruction, kind:'error', status:TURN_STATUS.failed, message:String(error?.message || lang.error).slice(0, 400)});
@@ -579,6 +843,23 @@ export function createBoardAssistant({host, getContext, onRequest, onAdd, onHigh
     if (action === 'open') open();
     else if (action === 'close' || action === 'properties') close();
     else if (action === 'float') { floatingRequested = !floatingRequested; syncPanelLayout(); }
+    else if (action === 'attach') { q('[data-ba-files]')?.click(); }
+    else if (action === 'remove-attachment') {
+      const idx = Number(b.dataset.index);
+      const removed = attachments[idx];
+      if (removed?.canvas) { removed.canvas.width = 0; removed.canvas.height = 0; removed.canvas = null; }
+      attachments = attachments.filter((_, i) => i !== idx).map((p, i) => ({ ...p, pageIndex: i }));
+      attachmentsView();
+      updateButtons();
+    }
+    else if ((action === 'import-prev' || action === 'import-next' || action === 'import-focus') && Array.isArray(staged?.importPlays) && staged.importPlays.length) {
+      const count = staged.importPlays.length;
+      if (action === 'import-prev') activeImportIndex = (activeImportIndex - 1 + count) % count;
+      else if (action === 'import-next') activeImportIndex = (activeImportIndex + 1) % count;
+      else activeImportIndex = Math.max(0, Math.min(count - 1, Number(b.dataset.index) || 0));
+      staged.focusPlay?.(activeImportIndex);
+      outputView();
+    }
     else if (action === 'retry' && lastError) {
       if (lastError.action === 'apply' && staged) { lastError = null; button('apply')?.click(); }
       else { prompt.value = lastError.instruction; void send(); }
@@ -643,13 +924,16 @@ export function createBoardAssistant({host, getContext, onRequest, onAdd, onHigh
       catch (error) { announce(error?.message || copy().error, true); }
     }
     else if (action === 'apply' && staged && applying !== staged && !pending) {
-      const preview = staged; applying = preview; b.disabled = true; runState = 'applying'; updateButtons(); historyView();
-      Promise.resolve().then(() => preview.apply()).then(result => {
+      const preview = staged;
+      const chosenImports = Array.isArray(preview.importPlays) ? [...selectedImportPlays].sort((a, b) => a - b) : undefined;
+      if (chosenImports && !chosenImports.length) { announce(copy().visionSelectAtLeastOne, true); return; }
+      applying = preview; b.disabled = true; runState = 'applying'; updateButtons(); historyView();
+      Promise.resolve().then(() => preview.apply(chosenImports)).then(result => {
         if (staged !== preview) return;
         panel.classList.remove('ba-collapsed');
         // A rebased proposal comes back as a fresh preview and waits for another confirmation.
         if (result.kind === 'preview') { stage(result); runState = 'preview'; }
-        else { lastAppliedTurns = stagedTurns.slice(); settleStaged(TURN_STATUS.applied, result); staged = null; reply = result; runState = 'applied'; }
+        else { lastAppliedTurns = stagedTurns.slice(); settleStaged(TURN_STATUS.applied, result); staged = null; selectedImportPlays = new Set(); activeImportIndex = 0; reply = result; runState = 'applied'; }
         announce(result.message || copy().change);
       }).catch(error => { if (staged === preview) {
         lastError = {action:'apply',instruction:stagedTurns.at(-1)?.instruction || '',message:String(error?.message || copy().error).slice(0,400)};
@@ -674,6 +958,29 @@ export function createBoardAssistant({host, getContext, onRequest, onAdd, onHigh
     }
   });
   root.addEventListener('change',event=>{
+    const fileInput = event.target.closest('[data-ba-files]');
+    if (fileInput) {
+      const picked = [...(fileInput.files || [])];
+      fileInput.value = '';
+      if (picked.length) void attachFiles(picked);
+      return;
+    }
+    const importCheck = event.target.closest('[data-ba-import-play]');
+    if (importCheck && Array.isArray(staged?.importPlays) && !pending && !applying) {
+      const index = Number(importCheck.dataset.baImportPlay);
+      if (importCheck.checked) selectedImportPlays.add(index); else selectedImportPlays.delete(index);
+      const lang = copy();
+      const apply = button('apply');
+      if (apply) {
+        apply.disabled = !selectedImportPlays.size;
+        if (staged.importPlays.length > 1) apply.textContent = fmt(lang.visionApplySelected, { count: selectedImportPlays.size });
+      }
+      const legend = q('.ba-import-list legend');
+      if (legend) legend.textContent = fmt(lang.visionApplySelected, { count: selectedImportPlays.size });
+      const error = q('.ba-import-list .ba-group-error');
+      if (error) { error.textContent = !selectedImportPlays.size ? lang.visionSelectAtLeastOne : ''; error.hidden = !error.textContent; }
+      return;
+    }
     const input = event.target.closest('[data-ba-group]');
     if (!input || !staged?.selectTurns || pending || applying) return;
     const index = Number(input.dataset.baGroup);
@@ -685,6 +992,46 @@ export function createBoardAssistant({host, getContext, onRequest, onAdd, onHigh
     if (revert) revert.disabled = changed;
     if (update) update.disabled = !changed || !selectedGroups.size;
     const error = q('.ba-group-error'); if(error){error.textContent=!selectedGroups.size?copy().groupRequired:'';error.hidden=!error.textContent;}
+  });
+  panel.addEventListener('paste', event => {
+    if (!onVisionImport || sharedLesson || pending || applying || getContext().readOnly) return;
+    const items = [...(event.clipboardData?.items || [])];
+    const imageFiles = items
+      .filter(item => item.kind === 'file' && /^image\//i.test(item.type || ''))
+      .map(item => item.getAsFile?.())
+      .filter(Boolean);
+    if (!imageFiles.length) return;
+    if (!event.clipboardData?.getData?.('text/plain')) event.preventDefault();
+    void attachFiles(imageFiles);
+  });
+  let dropDepth = 0;
+  panel.addEventListener('dragenter', event => {
+    if (!onVisionImport || sharedLesson || pending || applying || getContext().readOnly) return;
+    if (!event.dataTransfer?.types?.includes('Files')) return;
+    event.preventDefault();
+    dropDepth++;
+    panel.classList.add('ba-drop-active');
+  });
+  panel.addEventListener('dragover', event => {
+    if (!onVisionImport || sharedLesson || pending || applying || getContext().readOnly) return;
+    if (!event.dataTransfer?.types?.includes('Files')) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+  });
+  panel.addEventListener('dragleave', event => {
+    if (!panel.classList.contains('ba-drop-active')) return;
+    dropDepth = Math.max(0, dropDepth - 1);
+    if (dropDepth === 0) panel.classList.remove('ba-drop-active');
+  });
+  panel.addEventListener('drop', event => {
+    if (!panel.classList.contains('ba-drop-active') && !event.dataTransfer?.files?.length) return;
+    dropDepth = 0;
+    panel.classList.remove('ba-drop-active');
+    if (!onVisionImport || sharedLesson || pending || applying || getContext().readOnly) return;
+    const dropped = [...(event.dataTransfer?.files || [])];
+    if (!dropped.length) return;
+    event.preventDefault();
+    void attachFiles(dropped);
   });
   ordinaryPrompt.addEventListener('input', updateButtons);
   coveredPrompt.addEventListener('input', () => { coveredDraft = ''; updateButtons(); });
@@ -728,7 +1075,7 @@ export function createBoardAssistant({host, getContext, onRequest, onAdd, onHigh
   });
   resize?.observe(root); resize?.observe(panel);
   win.addEventListener('resize', syncPanelLayout);
-  function destroy() { destroyed = true; unsubscribeConnection(); resize?.disconnect(); win.removeEventListener('resize', syncPanelLayout); close({clear:true}); root.remove(); }
+  function destroy() { destroyed = true; clearAttachments(); unsubscribeConnection(); resize?.disconnect(); win.removeEventListener('resize', syncPanelLayout); close({clear:true}); root.remove(); }
   mount(host);
   function refreshPreview() { if (staged) outputView(); }
   function saveSession() {
@@ -740,7 +1087,7 @@ export function createBoardAssistant({host, getContext, onRequest, onAdd, onHigh
     const movingTransaction = adopting && applying && applying === staged;
     // Trusted host navigation may be the result of this very request. Keep its
     // signal alive so the acknowledged navigation result can settle in the new scope.
-    if (!adopting) { continuing = null; cancel(); }
+    if (!adopting) { continuing = null; cancel(); clearAttachments(); }
     if (staged && !movingTransaction) discardStaged(true,TURN_STATUS.stale);
     saveSession();
     const saved = sessions.get(next);

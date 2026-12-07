@@ -12,7 +12,10 @@ import { proposalConflicts } from '../web/assistant-conflicts.js';
 import { runMatchupAgent, assertPrivateRuntime } from './matchup-agent.mjs';
 import { localizeMatchupAnnotations } from './matchup-locale.mjs';
 import { ANALYSIS_COVERAGES, authorizedKnowledgePack } from '../web/analysis-evidence.js';
+import { providerSupportsVision } from '../web/model-protocol.js';
+import { scoutVisionPages, extractVisionDiagrams } from '../web/vision-agent.js';
 export { MAX_BODY } from './http.mjs';
+const VISION_MAX_BODY = 6_000_000;
 const ROLES = ['editor', 'viewer'];
 const normalizeEmail = value => typeof value === 'string' ? value.trim().toLowerCase() : '';
 const validId = value => /^[A-Za-z0-9_-]{1,100}$/.test(value);
@@ -211,6 +214,63 @@ export async function handleApi(request, env, user) {
       });
       return new Response(stream, {headers: {'Content-Type':'application/x-ndjson; charset=utf-8', 'Cache-Control':'no-store, private', 'X-Content-Type-Options':'nosniff'}});
 
+    }
+    if (path[2] === 'vision-diagrams' && path.length === 3 && request.method === 'POST') {
+      await access(db, workspaceId, user.userId, 'write');
+      const body = await readJson(request, VISION_MAX_BODY);
+      const stage = body.stage;
+      if (!['scout', 'extract'].includes(stage)) fail(400, '不支持的识图阶段参数');
+      const config = modelEndpoint(body.model, env);
+      if (!providerSupportsVision(config.provider)) fail(400, '当前所选服务商不支持图片输入，请切换至支持视觉的模型（如 OpenAI、Claude 或 OpenRouter）');
+      assertPrivateRuntime(env);
+      await checkModelBudget(db, user.userId);
+      const reauthorize = async () => {
+        const identity = await resolveIdentity(request, env, platformUser);
+        if (identity?.userId !== user.userId) fail(401, '登录状态已失效，请重新登录');
+        await access(db, workspaceId, user.userId, 'write');
+      };
+      const runVision = async (onEvent, signal = request.signal) => {
+        try {
+          if (stage === 'scout') {
+            return await scoutVisionPages(config, {
+              pages: body.pages,
+              instruction: body.instruction,
+              locale: body.locale,
+              currentBook: body.currentBook,
+              currentLeague: body.currentLeague,
+            }, { signal, onEvent, reauthorize, readResponse: res => limitedResponse(res, 400_000) });
+          }
+          return await extractVisionDiagrams(config, {
+            diagrams: body.diagrams,
+            instruction: body.instruction,
+            locale: body.locale,
+          }, { signal, onEvent, reauthorize, readResponse: res => limitedResponse(res, 400_000) });
+        } catch (error) {
+          if (error instanceof ApiError) throw error;
+          if (error?.status === 400 || error?.code === 'MODEL_NO_VISION' || error?.code === 'MODEL_INVALID_MEDIA') fail(400, error.message);
+          fail(error?.status || 502, error.message);
+        }
+      };
+      if (!body.stream) return json(await runVision());
+      const encoder = new TextEncoder();
+      let cancelled = false;
+      const streamAbort = new AbortController();
+      const abortStream = () => streamAbort.abort();
+      request.signal.addEventListener('abort', abortStream, { once: true });
+      if (request.signal.aborted) abortStream();
+      const stream = new ReadableStream({
+        cancel() { cancelled = true; abortStream(); },
+        async start(controller) {
+          const send = event => { if (!cancelled) controller.enqueue(encoder.encode(JSON.stringify(event) + '\n')); };
+          try {
+            const result = await runVision(event => send(event), streamAbort.signal);
+            send({ type: 'result', result });
+          } catch (error) {
+            send({ type: 'error', error: error.message, status: error.status || 502 });
+          } finally { request.signal.removeEventListener('abort', abortStream); if (!cancelled) controller.close(); }
+        },
+      });
+      return new Response(stream, { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store, private', 'X-Content-Type-Options': 'nosniff' } });
     }
     if (path[2] === 'matchup-analysis' && path.length === 3 && request.method === 'POST') {
       const record = await access(db, workspaceId, user.userId);

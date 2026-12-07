@@ -1,7 +1,7 @@
-const CACHE = 'playbook-studio-v24-m5-m8-motion';
-// Heavy graph and Madden geometry modules are fetched and cached on first use.
+const CACHE = 'playbook-studio-v25-vision-agent';
+// Heavy graph, PDF.js, and Madden geometry modules are fetched and cached on first use.
 const FILES = [
-  './login-transition.js',
+  './login-transition.js', './vision-compiler.js', './vision-agent.js', './vision-media.js',
   './editor-history.js', './workspace-merge.js', './player-group.js', './editor-selection.js', './model-connection.js', './workspace-ui.js', './locales/madden-workflow.js',
   './playback-clock.js', './scrub-presentation.js', './field-metrics.js', './coach-film-model.js', './coach-film-room.js', './coach-film-view.js', './coach-film-field.js',
   './coach-film-players-gl.js', './coach-film.css', './coach-film-field.css', './locales/coach-film.zh-CN.js', './locales/coach-film.en.js',

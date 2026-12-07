@@ -86,13 +86,13 @@ export function parseModelResult(raw, evidence) {
   return { summary: text(result.summary, 1000), scenarios, missingInfo: Array.isArray(result.missingInfo) ? result.missingInfo.filter(v => typeof v === 'string').map(v => text(v, 300)).filter(Boolean).slice(0, 8) : [] };
 }
 
-export async function limitedResponse(response) {
+export async function limitedResponse(response, maxBytes = 200000) {
   if (!response.body) fail(502, '模型服务未返回内容');
   const reader = response.body.getReader(), chunks = []; let size = 0;
   while (true) {
     const { done, value } = await reader.read(); if (done) break;
     size += value.byteLength;
-    if (size > 200000) { await reader.cancel(); fail(502, '模型回复过长，请缩小分析范围'); }
+    if (size > maxBytes) { await reader.cancel(); fail(502, '模型回复过长，请缩小分析范围'); }
     chunks.push(value);
   }
   const bytes = new Uint8Array(size); let offset = 0;
