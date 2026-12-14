@@ -1,0 +1,77 @@
+dialog.coach-share {
+  color-scheme: dark;
+  --sc-line: #383b40;
+  --sc-soft: #25282c;
+  --sc-focus: #89e5c2;
+  background: #17191c;
+  color: #fafafa;
+  width: min(744px, calc(100vw - 28px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 22px 26px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--sc-line);
+  border-radius: 16px;
+  box-shadow: 0 24px 80px #0006;
+  font: 14px/1.5 system-ui, 'Microsoft YaHei', sans-serif;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.coach-share::backdrop { background: rgb(4 6 8 / 72%); }
+.coach-share, .coach-share * { box-sizing: border-box; min-width: 0; letter-spacing: 0; }
+.coach-share :is(h2,h3,figure,form) { margin: 0; padding: 0; }
+.coach-share h2 { font-size: 22px; }
+.coach-share :is(h3,strong) { font-size: 16px; font-weight: 600; }
+.coach-share p { margin: 6px 0 0; color: #b8bec6; font-size: 13px; }
+.coach-share [role=status]:not(:empty) { margin-top: 14px; padding: 10px 14px; background: var(--sc-soft); border-radius: 6px; color: #fff; }
+.coach-share :is(.share-head,.share-row,.share-actions,.share-copy) { display: flex; align-items: center; gap: 10px; }
+.coach-share :is(.share-head,.share-row) { justify-content: space-between; }
+.coach-share > .share-head { margin-bottom: 20px; }
+.coach-share .share-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 26px; }
+.coach-share figure svg { display: block; width: 100%; height: auto; border-radius: 8px; pointer-events: none; }
+.coach-share figcaption { margin-top: 14px; }
+.coach-share .share-notes:not(:empty) { margin-top: 12px; white-space: pre-wrap; max-height: 108px; overflow: auto; }
+.coach-share label { display: block; color: inherit; font: inherit; font-weight: 550; }
+.coach-share .share-access { margin-bottom: 16px; }
+.coach-share .share-check { display: flex; align-items: center; gap: 10px; min-height: 48px; margin: 6px 0; cursor: pointer; }
+.coach-share input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(--sc-focus); }
+.coach-share :is(button,select,input[readonly],a) {
+  min-height: 40px;
+  padding: 8px 13px;
+  color: inherit;
+  background: var(--sc-soft);
+  border: 1px solid var(--sc-line);
+  border-radius: 7px;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: none;
+}
+.coach-share select { display: block; width: 100%; margin-top: 7px; font-weight: 400; }
+.coach-share :is(button,a) { display: inline-flex; justify-content: center; align-items: center; flex: none; font-weight: 600; }
+.coach-share :is([data-share=close],[data-share=back],[data-share=manage],a) { background: transparent; border-color: transparent; }
+.coach-share [data-share=manage] { margin-top: 18px; border-top: 1px solid var(--sc-line); border-radius: 0; padding: 16px 0 0; width: 100%; color: #d3d9df; }
+.coach-share :is([data-share=create],[data-share=copy]) { color: #092b20; background: var(--sc-focus); border-color: transparent; }
+.coach-share [data-share=create] { width: 100%; }
+.coach-share :is([data-share=revoke],[data-share=confirm]) { color: #ffa29e; }
+.coach-share :is(button,a,select):enabled:hover, .coach-share a:hover { border-color: #91979e; filter: brightness(1.08); }
+.coach-share :focus-visible { outline: 2px solid var(--sc-focus); outline-offset: 3px; }
+.coach-share :disabled { opacity: .65; cursor: not-allowed; }
+.coach-share .share-ready { grid-template-columns: 2fr 3fr; align-items: center; }
+.coach-share .share-code { text-align: center; }
+.coach-share .share-qr { display: block; width: min(100%, 245px); height: auto; margin: auto; border-radius: 8px; }
+.coach-share .share-copy { margin: 16px 0 8px; gap: 0; }
+.coach-share .share-copy input { flex: 1; width: 0; border-radius: 7px 0 0 7px; cursor: text; }
+.coach-share .share-copy button { border-radius: 0 7px 7px 0; }
+.coach-share .share-row { padding: 16px 0; border-top: 1px solid var(--sc-line); }
+.coach-share .share-list { margin-top: 12px; }
+.coach-share .share-actions { flex-wrap: wrap; flex-shrink: 0; }
+@media (max-width: 640px) {
+  dialog.coach-share { padding: 16px; }
+  .coach-share .share-grid { grid-template-columns: 1fr; gap: 18px; }
+  .coach-share .share-row { align-items: start; flex-direction: column; }
+  .coach-share :is(button,select,input[readonly],a) { min-height: 44px; }
+  .coach-share figure svg { max-height: 160px; }
+  .coach-share .share-qr { width: min(100%, 210px); }
+}

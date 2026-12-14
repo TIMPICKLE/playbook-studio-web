@@ -4,6 +4,7 @@ import { digitalFieldPalette, digitalFieldChrome } from './digital-field-palette
 import { pngFrameSVG, pngExportDescription } from './digital-export.js';
 import { createMaddenLibrary } from './madden.js';
 import { createBoardAssistant } from './board-assistant.js';
+import { prepareBatch } from './import-batch.js';
 import { animateAssistantLayer } from './assistant-transition.js';
 import { captureHistoryFrame, presentHistoryFrame } from './history-transition.js';
 import { withDefense43 } from './defense-formation.js';
@@ -760,7 +761,7 @@ function editorInteractionReply(plan, checkFilmVersion) {
       let awaitingUser=false, exported=false;
       for (const action of plan.actions) {
         if (action.kind === 'export_request') { actions[{'png':'download-png','svg':'download-svg','play_json':'download-play','workspace_json':'download-json'}[action.format]]();exported=true; }
-        else if (action.kind === 'import_request') {actions.import();awaitingUser=true;}
+        else if (action.kind === 'import_request') {$('#import-input').click();awaitingUser=true;}
         else if (action.kind === 'print_request') {
           printModal(); $('#print-scope').value=action.scope; $('#print-layout').value=action.layout; updatePrint();
           awaitingUser=true;
@@ -799,7 +800,8 @@ function mountBoardAssistant() {
     let offered = new Map();
     boardAssistant = createBoardAssistant({
       host,
-      getContext: () => ({scope: assistantScope(), title: current().title, readOnly: !canEdit(), serverProxy:cloudMode(),dockHost:boardLayout.getState().expanded||isCompactWorkspace()?null:$('#properties-panel')}),
+      getContext: () => ({scope: assistantScope(), play:current(), selectedPlayerIds:selectedPlayerIds(current(),selection), title: current().title, readOnly: !canEdit(), serverProxy:cloudMode(),dockHost:boardLayout.getState().expanded||isCompactWorkspace()?null:$('#properties-panel')}),
+      onOpenImport: startVisionImport,
       onPanelChange({open,floating}) {
         assistantPanelOpen=!!(open&&!floating);
         const workspace=$('.workspace');
@@ -813,7 +815,7 @@ function mountBoardAssistant() {
         if (!current().players.some(player=>player.id===id)) return;
         selection={type:'player',id};refreshSelection();showAssistantHighlights([id]);
       },
-      async onRequest({prompt, mode, previous, onTool, onEvent, provider, protocol, baseUrl, model, apiKey, signal, locale}) {
+      async onRequest({prompt, mode, previous, onTool, onEvent, provider, protocol, baseUrl, model, apiKey, signal, locale, localMirror}) {
         document.querySelector('#field .assistant-highlights')?.remove();
         const scope = assistantScope();
         const workspace = cloudMode() ? shared?.current : null;
@@ -872,7 +874,7 @@ function mountBoardAssistant() {
           }));
           return filmBridge;
         };
-        const result = await requestBoardAssistant({
+        const result = localMirror ? {kind:'edit',operations:[{kind:'play_mirror'}]} : await requestBoardAssistant({
           instruction: prompt, mode, previous, onTool, onEvent, locale, signal, model: {provider, protocol, baseUrl, model, apiKey},
           board: {...play, play: clone(play), playId: play.id, source, players: assistantPlayers(play, state.data.roster),
             selectedPlayerId: selection?.type === 'player' ? selection.id : null,
@@ -1002,144 +1004,6 @@ function mountBoardAssistant() {
         onTool?.('build_preview');
         return present(restage([...(carried?.steps || []), requested]));
       },
-      async onVisionImport({ pages, prompt, provider, protocol, baseUrl, model, apiKey, signal, locale, onEvent }) {
-        if (!canEdit()) throw Error(editBlockedMessage());
-        if (draft || drag) throw Error(t('assistant.finishDrawing'));
-        const scope = assistantScope();
-        if (stagedEdit?.scope === scope) throw Error(t('assistant.commitStagedFirst'));
-        const workspace = cloudMode() ? shared?.current : null;
-        const baseline = JSON.stringify(state.data);
-        const checkScope = () => {
-          if (assistantScope() !== scope || $('#app').hidden || (workspace && shared?.current?.id !== workspace.id)) {
-            throw Error(t('assistant.boardChanged'));
-          }
-        };
-        const [{ requestVisionDiagrams }, { cropVisionPage, releaseVisionPages }] = await Promise.all([
-          import('./vision-agent.js'),
-          import('./vision-media.js'),
-        ]);
-        const outcome = await requestVisionDiagrams({
-          pages,
-          instruction: prompt,
-          locale,
-          currentBook: book,
-          currentLeague: getPlayLeague(current()),
-          model: { provider, protocol, baseUrl, model, apiKey },
-          workspace: workspace ? { id: workspace.id, revision: workspace.revision } : undefined,
-          request,
-          signal,
-          onEvent,
-          cropPageDiagram: (page, bbox, opts) => cropVisionPage(page, bbox, { doc: document, ...opts }),
-        });
-        releaseVisionPages(pages);
-        checkScope();
-        if (!outcome.items.length) {
-          const fallbackMsg = outcome.errors.length
-            ? outcome.errors[0].message
-            : uxCopy('No football play diagrams were detected in the uploaded image(s).', '未在附件中检测到清晰的橄榄球战术图，请尝试更清晰或放大的截图。');
-          return { kind: 'answer', scope, message: fallbackMsg };
-        }
-        if (JSON.stringify(state.data) !== baseline) throw Error(t('assistant.boardChanged'));
-        if (!canEdit()) throw Error(editBlockedMessage());
-        if (draft || drag) throw Error(t('assistant.finishDrawing'));
-
-        const items = outcome.items;
-        let activeIndex = 0;
-        let active = true;
-        let shown = showAssistantPreview(items[0].play, current(), { isolated: true, compareImageUrl: items[0].cropDataUrl });
-        const focusPlay = idx => {
-          if (!active || !items[idx]) return;
-          activeIndex = idx;
-          shown = showAssistantPreview(items[idx].play, current(), { isolated: true, compareImageUrl: items[idx].cropDataUrl });
-        };
-        const reidentify = sourcePlay => {
-          const next = clone(sourcePlay), map = new Map();
-          for (const type of ['players', 'routes', 'zones', 'annotations']) {
-            for (const item of next[type]) {
-              const oldId = item.id;
-              item.id = uid();
-              map.set(oldId, item.id);
-            }
-          }
-          next.id = uid();
-          for (const route of next.routes) {
-            route.playerId = map.get(route.playerId) || route.playerId;
-            if (route.blockTargets) route.blockTargets = route.blockTargets.map(target => map.get(target) || target);
-          }
-          for (const k of ['holderId', 'receiverId']) next.ball[k] = map.get(next.ball[k]) || next.ball[k];
-          next.createdAt = new Date().toISOString();
-          return validatePlay(next);
-        };
-        const baseMsg = uxCopy(
-          `Extracted ${items.length} play(s) from your attachment. Preview on the board, rehearse or compare with source crops, then apply selected plays.`,
-          `已从附件识别 ${items.length} 套战术，可在球场逐张预览、演练或对比原图后勾选加入战术本。`
-        );
-        const truncNote = outcome.truncatedCount
-          ? uxCopy(' (First 12 diagrams included.)', '（单次优先提取前 12 套。）')
-          : '';
-        const handle = {
-          kind: 'preview',
-          stackable: false,
-          importPlays: items,
-          importErrors: outcome.errors,
-          activeIndex: 0,
-          message: baseMsg + truncNote,
-          summary: items.map(item => item.play.title).join(' · ').slice(0, 240),
-          focusPlay,
-          isVisible: () => active && assistantPreview === shown && !!shown?.svg?.isConnected,
-          discard() {
-            active = false;
-            if (stagedEdit?.handle === handle) stagedEdit = null;
-            clearAssistantPreview({ notify: false });
-          },
-          rehearse: rehearseAssistantPreview,
-          compare: () => assistantPreview === shown ? shown.toggleCompare?.() : false,
-          isComparing: () => assistantPreview === shown && !!shown.isComparing?.(),
-          async apply(selectedIndices) {
-            if (workspace) await shared.sync.refreshForProposal();
-            checkScope();
-            if (!active || JSON.stringify(state.data) !== baseline) throw Error(t('assistant.boardChanged'));
-            if (!canEdit()) throw Error(editBlockedMessage());
-            if (draft || drag) throw Error(t('assistant.finishDrawing'));
-            const indices = Array.isArray(selectedIndices) && selectedIndices.length
-              ? selectedIndices.filter(i => Number.isInteger(i) && i >= 0 && i < items.length)
-              : items.map((_, i) => i);
-            if (!indices.length) throw Error(uxCopy('Select at least one play to apply.', '请至少勾选 1 套战术。'));
-            if (state.data.plays.length + indices.length > 500) {
-              throw Error(t('feedback.a_playbook_can_hold_at_most_500_plays_remove_some_befor'));
-            }
-            const chosen = indices.map(i => reidentify(items[i].play));
-            const txSummary = chosen.length === 1
-              ? uxCopy(`Import vision play · ${chosen[0].title}`, `识图导入战术 · ${chosen[0].title}`)
-              : uxCopy(`Import ${chosen.length} vision plays`, `识图批量导入 ${chosen.length} 套战术`);
-            active = false;
-            if (stagedEdit?.handle === handle) stagedEdit = null;
-            clearAssistantPreview({ notify: false });
-            boardAssistant?.adoptScope(scopeFor(chosen[0].id));
-            selection = null; tool = 'select'; query = ''; filter = ''; formationFilter = '';
-            const transaction = edit((_play, data) => {
-              data.plays.push(...chosen);
-              state.selectedId = chosen[0].id;
-              book = chosen[0].book;
-            }, { name: txSummary, source: 'assistant' });
-            landImportedPlayCard($('.play-list'), chosen[0].id);
-            const checkpoint = history.past.at(-1), appliedScope = assistantScope();
-            return {
-              kind: 'edit',
-              scope: appliedScope,
-              transactionId: transaction?.id,
-              message: txSummary,
-              summary: txSummary,
-              undo() {
-                if (!canEdit() || assistantScope() !== appliedScope || history.past.at(-1) !== checkpoint) return false;
-                return restoreHistory('undo');
-              },
-            };
-          },
-        };
-        stagedEdit = { scope, edit: null, handle };
-        return handle;
-      },
       onHighlight: showAssistantHighlights,
       async onHandoff(result) {
         if(stagedEdit?.scope===assistantScope()){toast(t('assistant.commitStagedFirst'),{type:'info'});return;}
@@ -1161,6 +1025,74 @@ function mountBoardAssistant() {
 
 function filmRoomAvailable() {
   return !deviceIsTraditional() && filmPilotVariant !== 'events' && filmPilotVariant !== 'baseline';
+}
+
+function homeAction(action,id) {
+  if ($('#app').hidden || localRecovery) return;
+  if (action === 'open') {
+    const target = state.data.plays.find(play=>play.id===id);
+    if (!target) return;
+    book = target.book;
+    query = filter = formationFilter = '';
+    if (state.selectedId === id) render(); else choose(id);
+  } else if (canEdit() && action === 'new') newModal();
+  else if (canEdit() && action === 'import') importMenu();
+}
+
+function importMenu() {
+  panels.close({focus:false});
+  openModal(uxCopy('Import plays','导入战术'),`<div class="import-choices">
+    <button data-action="vision-import">${icon('plus')}${uxCopy('Recognize images or PDF','识别图片或 PDF')}</button>
+    <button data-action="json-import">${icon('folder')}${uxCopy('Open JSON backup','打开 JSON 备份')}</button></div>`);
+}
+
+async function startVisionImport() {
+  const workspaceId = () => shared?.current?.id ?? null;
+  const initial = workspaceId();
+  function guard(expected) {
+    if (!canEdit() || $('#app').hidden || expected !== workspaceId()) throw Error(t('assistant.boardChanged'));
+    if (draft || drag) throw Error(t('assistant.finishDrawing'));
+    if (stagedEdit) throw Error(t('assistant.commitStagedFirst'));
+  }
+  try {
+    const {openVisionImport} = await import('./vision-import-controller.js');
+    guard(initial);
+    openVisionImport({getData:()=>state.data, canEdit, workspaceId, request:initial ? request : undefined,
+      openSettings:()=>boardAssistant?.openSettings(),
+      async commit(plays,expected) {
+        guard(expected);
+        if (expected) await shared.sync.refreshForProposal();
+        guard(expected);
+        const copies = prepareBatch(state.data,plays,!!expected);
+        const name = uxCopy(`Import ${copies.length} plays`,`导入 ${copies.length} 套战术`);
+        selection = null; tool = 'select'; query = filter = formationFilter = '';
+        edit((_play,data)=>{
+          data.plays.push(...copies);
+          state.selectedId = copies[0].id;
+          book = copies[0].book;
+        },{name});
+        landImportedPlayCard($('.play-list'),copies[0].id);
+        toast(name,{type:'success',undo:true});
+      }
+    });
+  } catch(error) { toast(error.message,{type:'error'}); }
+}
+
+function shareEntry() {
+  if (!shared?.current || !canEdit() || current().reference) return '';
+  return `<button type="button" class="button share-entry" data-action="share-play" aria-haspopup="dialog">${icon('export')}${uxCopy('Share','分享')}</button>`;
+}
+
+async function sharePlay() {
+  try {
+    const scope = assistantScope();
+    const {openShare} = await import('./share-controller.js');
+    if (shared.dirty) await shared.sync.flush();
+    const {id,role,revision} = shared.current;
+    const isCurrent = () => canEdit() && !shared.dirty && !draft && !drag && !stagedEdit && !$('#app').hidden && assistantScope()===scope && shared.current.revision===revision;
+    if (!isCurrent()) throw Error(uxCopy('Finish editing and sync before sharing.','请先完成编辑并同步战术，再分享。'));
+    openShare({play:current(),settings:state.data.settings,workspace:{id,role,revision},request,isCurrent});
+  } catch(error) { toast(error.message,{type:'error'}); }
 }
 
 function coachFilmEntry() {
@@ -1463,7 +1395,7 @@ function render({restoringHistory = false, historyFrame = null, boardTransition 
     <main class="main" id="main-content" tabindex="-1">
       <header class="topbar"><div class="breadcrumbs">${btn('sidebar', 'menu', t("editor.toggle_play_list"), 'mobile-menu', `aria-expanded="${panels.active==='plays'}"`)}<span>${icon('book')} ${t(p.book === 'offense' ? 'editor.offense' : p.book === 'defense' ? 'editor.defense' : 'editor.special_teams')} ${t("editor.playbook")}</span><span class="crumb-slash">/</span><span>${e(p.formation)}</span></div><div class="top-actions"><button class="button subtle" data-action="madden-library" aria-label="${t("editor.open_madden_play_library")}">${icon('ball')}<span>${t("editor.madden_library")}</span></button>${effectsControl()}<button class="button subtle" data-action="print" aria-label="${t("editor.print_playbook")}">${icon('print')}<span>${t("editor.print")}</span></button><button class="button primary" data-action="export" aria-label="${t("editor.export_playbook")}">${icon('export')}<span>${t("editor.export")}</span></button></div></header>
       <div class="import-notice" data-import-notice="editor" aria-live="polite">${importNotice("editor")}</div>
-      <section class="play-header"><div><div class="eyebrow"><span class="league-badge">${getPlayLeague(p)===5?uxCopy('5v5 Flag','5 人腰旗'):uxCopy(`${getPlayLeague(p)} per side`,`${getPlayLeague(p)} 人制`)}</span> <span>·</span> ${e(p.personnel)} <span>·</span> ${e(p.category)}</div><h1>${e(p.title)} ${btn('favorite', 'star', p.favorite ? t("editor.remove_favorite") : t("editor.favorite_play"), `favorite-button ${p.favorite ? 'is-favorite' : ''}`)}</h1>${editorStatus()}<p>${p.diagramSource ? t("editor.editable_reconstruction_move_players_draw_and_rehearse_") : p.reference ? t("editor.original_madden_diagram_favorite_annotate_export_and_pr") : canEdit() ? t("editor.select_a_player_to_draw_a_route_or_drag_to_adjust_posit") : t("editor.review_team_plays_and_rehearse_routes")}</p></div><div class="play-actions">${coachFilmEntry()}${p.diagramSource ? `<button class="button subtle" data-action="compare-source">${t("editorExtra.compare_source")}</button><button class="button subtle" data-action="space-madden-line">${t("editorExtra.normalize_line_spacing")}</button>` : ''}${btn('undo', 'undo', historyLabel('undo'), 'icon-button', !history.past.length ? 'disabled' : '')}${btn('redo', 'redo', historyLabel('redo'), 'icon-button', !history.future.length ? 'disabled' : '')}<span class="vertical-rule"></span>${btn('mirror', 'flip', t("editor.mirror"), 'icon-button')}${btn('duplicate', 'copy', t("editor.duplicate_play"), 'icon-button')}<details class="play-more-menu compact-only"><summary aria-label="${uxCopy('More actions','更多操作')}" title="${uxCopy('More actions','更多操作')}"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary><div class="play-more-panel"><button type="button" data-action="mirror">${icon('flip')}<span>${t("editor.mirror")}</span></button><button type="button" data-action="duplicate">${icon('copy')}<span>${t("editor.duplicate_play")}</span></button><button type="button" data-action="madden-library">${icon('ball')}<span>${t("editor.madden_library")}</span></button><button type="button" data-action="export">${icon('export')}<span>${t("editor.export")}</span></button><button type="button" data-action="print">${icon('print')}<span>${t("editor.print")}</span></button><button type="button" data-action="help">${icon('help')}<span>${t("editorExtra.shortcuts_and_help")}</span></button><button type="button" data-action="replay-onboarding">${icon('help')}<span>${onboardingLabels(getLocale()).replay}</span></button></div></details></div></section>
+      <section class="play-header"><div><div class="eyebrow"><span class="league-badge">${getPlayLeague(p)===5?uxCopy('5v5 Flag','5 人腰旗'):uxCopy(`${getPlayLeague(p)} per side`,`${getPlayLeague(p)} 人制`)}</span> <span>·</span> ${e(p.personnel)} <span>·</span> ${e(p.category)}</div><h1>${e(p.title)} ${btn('favorite', 'star', p.favorite ? t("editor.remove_favorite") : t("editor.favorite_play"), `favorite-button ${p.favorite ? 'is-favorite' : ''}`)}</h1>${editorStatus()}<p>${p.diagramSource ? t("editor.editable_reconstruction_move_players_draw_and_rehearse_") : p.reference ? t("editor.original_madden_diagram_favorite_annotate_export_and_pr") : canEdit() ? t("editor.select_a_player_to_draw_a_route_or_drag_to_adjust_posit") : t("editor.review_team_plays_and_rehearse_routes")}</p></div><div class="play-actions">${shareEntry()}${coachFilmEntry()}${p.diagramSource ? `<button class="button subtle" data-action="compare-source">${t("editorExtra.compare_source")}</button><button class="button subtle" data-action="space-madden-line">${t("editorExtra.normalize_line_spacing")}</button>` : ''}${btn('undo', 'undo', historyLabel('undo'), 'icon-button', !history.past.length ? 'disabled' : '')}${btn('redo', 'redo', historyLabel('redo'), 'icon-button', !history.future.length ? 'disabled' : '')}<span class="vertical-rule"></span>${btn('mirror', 'flip', t("editor.mirror"), 'icon-button')}${btn('duplicate', 'copy', t("editor.duplicate_play"), 'icon-button')}<details class="play-more-menu compact-only"><summary aria-label="${uxCopy('More actions','更多操作')}" title="${uxCopy('More actions','更多操作')}"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary><div class="play-more-panel"><button type="button" data-action="mirror">${icon('flip')}<span>${t("editor.mirror")}</span></button><button type="button" data-action="duplicate">${icon('copy')}<span>${t("editor.duplicate_play")}</span></button><button type="button" data-action="madden-library">${icon('ball')}<span>${t("editor.madden_library")}</span></button><button type="button" data-action="export">${icon('export')}<span>${t("editor.export")}</span></button><button type="button" data-action="print">${icon('print')}<span>${t("editor.print")}</span></button><button type="button" data-action="help">${icon('help')}<span>${t("editorExtra.shortcuts_and_help")}</span></button><button type="button" data-action="replay-onboarding">${icon('help')}<span>${onboardingLabels(getLocale()).replay}</span></button></div></details></div></section>
       ${!canEdit() ? `<div class="readonly-banner"><strong>${localRecovery ? t("editor.recovery_required") : shared?.sync?.viewError ? t("editor.view_recovery_required") : t("editor.read_only")}</strong><span>${localRecovery || shared?.sync?.viewError ? e(editBlockedMessage()) : t("editor.you_can_view_rehearse_export_and_print_ask_an_administr")}</span>${localRecovery ? `<button class="button subtle" data-action="local-recovery">${t("editor.recovery_options")}</button>` : ''}</div>` : ''}<div class="editor-layout"><section class="canvas-section" aria-label="${t("editor.field_and_rehearsal")}">
         <div class="canvas-heading">${boardSizeControls()}<div class="canvas-actions"><div class="selection-toolbar">${selectionControls()}</div><div class="view-tools" role="group" aria-label="${t("editor.field_display_options")}">${btn('grid', 'grid', t("editor.show_or_hide_yard_lines"), 'tool-button')}${btn('theme', 'sun', t("editor.toggle_field_brightness"), 'tool-button')}</div><details class="add-object-menu"><summary aria-label="${t("editor.add_objects")}">${icon('plus')}<span>${t("editor.add_objects")}</span></summary><div><button data-action="add-player:offense">${icon('plus')}${t("editor.add_offensive_player")}</button><button data-action="add-player:defense">${icon('plus')}${t("editor.add_defensive_player")}</button>${isFlag5Play(p) ? `<button data-action="opponents">${icon('team')}${t(p.players.some(v => v.side === (p.book === 'defense' ? 'offense' : 'defense')) ? 'editor.flag5_remove_opponents' : 'editor.flag5_add_opponents')}<small>${t('editor.flag5')}</small></button>` : `<button data-action="add-defense-43" title="${t('editor.defense43_detail')}">${icon('team')}${t(p.players.some(v => v.side === 'defense') ? 'editor.reset' : 'editor.add')} ${t('editor.defense43')}<small>${t('editor.defense43_detail')}</small></button>`}<button data-action="tool:zone">${icon('zone')}${t("editor.draw_coverage_zone")}</button><button data-action="tool:text">${icon('text')}${t("editor.add_text")}</button></div></details></div></div>
         <div id="field"${chrome} class="field-wrap tool-${tool} ${rehearsal ? 'is-rehearsal' : ''}"><div class="pitch-viewport" aria-label="${t("editor.scalable_play_board")}"><div class="pitch-stage">${patchShell ? '' : fieldSVG(p, settings, { selected: selection, time, drawing: draft })}</div></div><div class="field-tag" title="${t("editor.offense_defense_players")}">${icon('ball')} <span>${t("editor.offense")} ${p.players.filter(v => v.side === 'offense').length} · ${t("editor.defense")} ${p.players.filter(v => v.side === 'defense').length}</span></div><div id="field-context" class="field-context">${fieldContext()}</div><div class="drag-readout" hidden></div></div>
@@ -1726,6 +1658,7 @@ function refreshInspector(animateContext = true) {
   if(animateContext && context!==next)enterContext(inspectorNode);
 }
 function refreshSelection() {
+  boardAssistant?.refresh();
   refreshInspector();
   renderField();updateCanvasHint();protectReadOnly();
 }
@@ -2555,7 +2488,10 @@ const actions = {
   },
   'delete-play': () => { if (state.data.plays.length === 1) { toast(t("editorExtra.keep_at_least_one_play"), { type: 'warning' }); return; } openModal(t("modal.delete_this_play"), `<p>${t("editorExtra.delete")}${e(current().title)}${t("editorExtra.this_change_can_be_undone")}</p>`, `<button class="button subtle" data-action="close-modal">${t("modal.cancel")}</button><button class="button danger" data-action="confirm-delete">${t("modal.delete_play")}</button>`); },
   'confirm-delete': () => { const playId=current().id;closeModal();applyWorkspaceActions([{kind:'play_delete',playId}]); },
-  import: () => $('#import-input').click(),
+  import: importMenu,
+  'vision-import': () => { closeModal(); void startVisionImport(); },
+  'json-import': () => { closeModal(); $('#import-input').click(); },
+  'share-play': sharePlay,
   'review-pending-import': () => {
     if (confirmDraft(reviewPendingImport)) reviewPendingImport();
   },
@@ -2972,7 +2908,7 @@ if (cloudMode()) {
     onAnalysisData(data, record) { matchupView.onData(data, record); },
     onPermissionLost(error) { closeFilmRoom();clearModelCredential();boardAssistant?.close({clear:true}); cancelFieldGesture(); resetAnimation(); draft = null; rosterView.refresh(); toast(error.message || t("editorExtra.access_changed_sign_in_again_or_contact_an_ad"), { type: 'error' }); },
     onModeChange:syncWorkspaceNavigation,
-    getHomeContext:homeContext,
+    getHomeContext:homeContext, getHomeData:()=>state.data, homeAction,
     onLogout() {closeFilmRoom();clearModelCredential();boardAssistant?.close({clear:true});history.clear();syncWorkspaceNavigation('login');},
     showEditor,
     showRoster: visible => {rosterView.show(visible);if(visible)syncWorkspaceNavigation('roster');},
@@ -2990,7 +2926,7 @@ if (cloudMode()) {
   analysisView = demoView;
   guestRouter=startGuestWorkspace({
     showEditor,
-    getHomeContext:homeContext,
+    getHomeContext:homeContext, getHomeData:()=>state.data, homeAction,
     showRoster: visible => {rosterView.show(visible);if(visible)syncWorkspaceNavigation('roster');},
     showAnalysis: visible => {if(visible){demoView.onData(state.data,{...demoRecord,revision:localRevision});syncWorkspaceNavigation('analysis');}demoView.show(visible);},
     canLeave: () => !rosterView.isEditing() && !$('.modal') && (!draft || window.confirm(t('modal.switching_will_discard_the_route_points_being_draw'))),
@@ -3048,7 +2984,7 @@ function onboardingContext() {
     serverAiConfigured: !!boardAssistant?.isServerConfigured?.(),
   } : null;
 }
-const onboarding = createOnboarding({document,getContext:onboardingContext,getSteps:context=>onboardingSteps(context,document),autoStart:context=>context.id!=='home',isBusy:()=>
+const onboarding = createOnboarding({document,getContext:onboardingContext,getSteps:context=>onboardingSteps(context,document),autoStart:()=>false,isBusy:()=>
   !!(draft || drag || playing || localRecovery || panels.active || rosterView.isEditing() ||
     document.querySelector('.modal,dialog[open],.madden-panel,.ba-panel:not([hidden]),.ba-compose textarea[readonly],.login-kickoff-curtain')),
 });

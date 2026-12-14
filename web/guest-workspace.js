@@ -1,10 +1,10 @@
 import { CLOUD_SITE } from './cloud.js';
-import { studioHome } from './studio-home.js';
+import { mountHome } from './studio-home.js';
 import { t } from './i18n.js';
 
 const destinations = { home: 'home', 'enter-editor': 'editor', 'enter-roster': 'roster', 'enter-analysis': 'analysis' };
 
-export function startGuestWorkspace({ showEditor, showRoster, showAnalysis, canLeave, onLeaveEditor, onEnter,getHomeContext }) {
+export function startGuestWorkspace({ showEditor, showRoster, showAnalysis, canLeave, onLeaveEditor, onEnter, getHomeContext, getHomeData, homeAction }) {
   const header = document.querySelector('#cloud-root');
   let current;
   function routeFromURL() {
@@ -25,7 +25,7 @@ export function startGuestWorkspace({ showEditor, showRoster, showAnalysis, canL
     if (push) window.history.pushState(null, '', '#' + mode);
     header.hidden = mode !== 'home';
     if (mode === 'home') {
-      header.innerHTML = studioHome({ cloudUrl: CLOUD_SITE + '/editor/',...getHomeContext?.() });
+      mountHome(header, { cloudUrl: CLOUD_SITE + '/editor/', ...getHomeContext?.(), data: getHomeData?.() });
     } else if (mode === 'editor') {
       header.innerHTML = `<div class="cloud-local-entry"><button type="button" class="button subtle" data-cloud-action="home">${t('cloud.workspaceBack')}</button><span>${t('editor.local_offline_preview_changes_stay_in_this_browser')}</span></div>`;
     } else {
@@ -60,6 +60,7 @@ export function startGuestWorkspace({ showEditor, showRoster, showAnalysis, canL
     const button = event.target.closest('[data-cloud-action]');
     if (!button || !Object.hasOwn(destinations, button.dataset.cloudAction)) return;
     open(destinations[button.dataset.cloudAction], true);
+    if (current === 'editor' && button.dataset.homeAction) homeAction?.(button.dataset.homeAction, button.dataset.playId);
   });
   // Browser back/forward and bookmarked module links use the same view lifecycle.
   window.addEventListener('popstate', () => open(routeFromURL()));

@@ -5,7 +5,6 @@ export function workspaceNavigation(active) {
   const en = getLocale() === 'en';
   return `<nav class="workspace-nav" aria-label="${en ? 'Workspaces' : '工作区'}"><button type="button" data-cloud-action="home" class="workspace-home" aria-label="${en?'Workspace home':'返回工作台'}" title="${en?'Workspace home':'返回工作台'}">←</button>${[
     ['editor', en ? 'Play editor' : '战术编辑'],
-    ['analysis', en ? 'AI analysis' : 'AI 战局分析'],
     ['roster', en ? 'Players · DEPTH CHART' : '球员 · DEPTH CHART'],
   ].map(([id,label]) => `<button type="button" data-workspace-mode="${id}" aria-label="${e(label)}" ${active === id ? 'aria-current="page"' : ''}><span class="workspace-nav-label">${e(label)}</span>${id==='roster'?`<span class="workspace-nav-short" aria-hidden="true">${en?'Players':'球员'}</span>`:''}</button>`).join('')}</nav>`;
 }

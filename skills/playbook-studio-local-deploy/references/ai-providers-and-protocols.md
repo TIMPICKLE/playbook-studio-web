@@ -9,7 +9,7 @@ Exact implementation contract verified against `web/model-protocol.js`, `web/mod
 | Entry Point | UI Location | Works Without API Key? | Cloud Local Mode Execution | Static Mode Execution |
 |---|---|---|---|---|
 | **Board Assistant (`战术板助手`)** + **Coach Film AI (`讲解` AI 助手)** | Editor → `✦ AI` button or right-hand `AI 助手` tab; or Film Room → `AI 助手` | UI welcome card & safety strip visible; sending instructions requires API key | `POST /api/workspaces/:id/board-assistant` (NDJSON streaming + tool loop via `@langchain/langgraph`; encrypted AES-GCM relay for live Coach Film device commands) | Browser direct `fetch` (provider must allow CORS) |
-| **AI Matchup Analysis (`AI分析战局`)** | Top navigation → `AI 战局分析` → left panel `02 连接模型` | **Yes** for overlay diagram, local diagram facts brief, and retrieved knowledge cards; **API key required** for conditional scenario generation & follow-ups | `POST /api/workspaces/:id/matchup-analysis` (read-only LangGraph tool agent: `get_matchup_context`, `inspect_player`, `inspect_route_coverage`, `read_coverage_rule`, `search_knowledge`) | Browser single-shot `fetch` (`web/ai-demo.js`, `maxTokens: 1800`) |
+| **AI Matchup Analysis (`AI分析战局`)** | Editor → AI assistant → `AI 战局分析` → left panel `02 连接模型` | **Yes** for overlay diagram, local diagram facts brief, and retrieved knowledge cards; **API key required** for conditional scenario generation & follow-ups | `POST /api/workspaces/:id/matchup-analysis` (read-only LangGraph tool agent: `get_matchup_context`, `inspect_player`, `inspect_route_coverage`, `read_coverage_rule`, `search_knowledge`) | Browser single-shot `fetch` (`web/ai-demo.js`, `maxTokens: 1800`) |
 
 ### Credential Lifecycle (Strictly BYOK)
 

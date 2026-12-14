@@ -34,7 +34,9 @@ test('first-play progress follows real actions while module navigation preserves
   const raw=win.localStorage.getItem(STORAGE_KEY);
   navigate('roster');assert.equal(win.document.body.dataset.workspaceMode,'roster');
   assert.equal(win.localStorage.getItem(STORAGE_KEY),raw,'module navigation cannot mutate football data');
-  navigate('analysis');assert.equal(win.document.body.dataset.workspaceMode,'analysis');
+  navigate('editor');click('assistant-task');q('[data-ba="analysis"]').click();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(win.document.body.dataset.workspaceMode,'analysis');
   navigate('editor');assert.equal(win.document.body.dataset.workspaceMode,'editor');
   assert.equal(q('#main-content h1').textContent,title);
   const play=decodeWorkspace(win.localStorage.getItem(STORAGE_KEY)).plays.find(item=>item.title==='First Workflow');
@@ -50,7 +52,7 @@ test('first-play progress follows real actions while module navigation preserves
   assert.notEqual(progress().exported,true,'a single-play export is not a full playbook backup');
   click('download-json');assert.equal(progress().exported,true);click('close-modal');
   q('[data-cloud-action="home"]').click();
-  assert.match(q('.studio-choice-editor p').textContent,/First Workflow/);
+  assert.match(q('.studio-choice-editor strong').textContent,/First Workflow/);
   assert.match(q('.home-first-task summary').textContent,/4 \/ 4/);
   assert.equal(q('.home-first-task').open,false);
 });

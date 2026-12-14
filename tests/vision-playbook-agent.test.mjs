@@ -384,7 +384,7 @@ test('Cloud API /vision-diagrams enforces write access, blocks DeepSeek, and str
   assert.doesNotThrow(() => validatePlay(finalResult.items[0].play));
 });
 
-test('Board Assistant UI integration: attach image in chat, preview 1/2 extracted plays with source compare, apply atomically, and undo', async t => {
+test('Independent import: review both extracted plays with source comparison, apply atomically and undo', async t => {
   const win = new Window({ url: 'http://localhost:3000/local.html', width: 1440, height: 960 });
   const doc = win.document;
   doc.body.innerHTML = readFileSync(new URL('../web/index.html', import.meta.url), 'utf8').split('<body>')[1].split('</body>')[0];
@@ -491,35 +491,22 @@ test('Board Assistant UI integration: attach image in chat, preview 1/2 extracte
   // Attach PNG file via hidden file input
   const pngBytes = Buffer.from(TINY_PNG_B64, 'base64');
   const file = new win.File([pngBytes], 'sheet-2up.png', { type: 'image/png' });
-  const fileInput = q('[data-ba-files]');
+  q('[data-ba="attach"]').click();
+  const deadline = Date.now() + 6000;
+  while (!q('.vision-import') && Date.now()<deadline) await new Promise(r=>setTimeout(r,15));
+  const fileInput = q('.vision-import input[type=file]');
   Object.defineProperty(fileInput, 'files', { value: [file], configurable: true });
   fileInput.dispatchEvent(new win.Event('change', { bubbles: true }));
 
-  const deadline = Date.now() + 4000;
-  while (!q('.ba-att-chip') && Date.now() < deadline) await new Promise(r => setTimeout(r, 15));
-  assert.ok(q('.ba-att-chip'), 'attachment chip renders in composer');
-  assert.equal(q('[data-ba="send"]').disabled, false, 'send button enables even with empty textarea');
-
-  // Click send with empty prompt -> triggers 2-stage vision extraction
-  q('[data-ba="send"]').click();
-  while (!q('.ba-import-stepper') && Date.now() < deadline) await new Promise(r => setTimeout(r, 20));
-  assert.ok(q('.ba-import-stepper'), 'multi-play 1/2 stepper renders');
-  assert.match(q('.ba-import-nav strong').textContent, /^1 \/ 2 · PDF Dagger/);
-  assert.ok(q('#field .assistant-preview'), 'isolated board preview mounts on #field');
-  assert.equal(doc.querySelectorAll('#field .assistant-preview [data-removing]').length, 0, 'isolated preview has no red removal ghosts');
-
-  // Toggle compare with cropped source image
-  q('[data-ba="compare"]').click();
-  assert.ok(q('#field .assistant-compare-source img'), 'compare slider displays cropped original source image');
-  q('[data-ba="compare"]').click();
-  assert.equal(q('#field .assistant-compare-source'), null);
-
-  // Step to play 2/2 and verify isolated preview updates
-  q('[data-ba="import-next"]').click();
-  assert.match(q('.ba-import-nav strong').textContent, /^2 \/ 2 · TV Cover 3 Frame/);
-
-  // Apply both plays atomically
-  q('[data-ba="apply"]').click();
+  while (!q('.vi-pages img') && Date.now()<deadline) await new Promise(r=>setTimeout(r,15));
+  q('[data-vi="analyze"]').click();
+  while (!q('.vi-detail') && Date.now()<deadline) await new Promise(r=>setTimeout(r,15));
+  assert.ok(q('.vi-detail figure img') && q('.vi-detail figure svg'));
+  assert.match(q('.vi-detail strong').textContent,/PDF Dagger/);
+  q('[data-preview="1"]').click();
+  assert.match(q('.vi-detail strong').textContent,/TV Cover 3 Frame/);
+  for (const box of doc.querySelectorAll('[data-choice]')) if (!box.checked) box.click();
+  q('[data-vi="commit"]').click();
   while (decodeWorkspace(win.localStorage.getItem(STORAGE_KEY)).plays.length === initialCount && Date.now() < deadline) {
     await new Promise(r => setTimeout(r, 20));
   }
@@ -529,6 +516,6 @@ test('Board Assistant UI integration: attach image in chat, preview 1/2 extracte
   assert.ok(afterApply.plays.some(p => p.title === 'TV Cover 3 Frame' && p.routes.length === 0));
 
   // Single undo atomically removes both imported plays
-  q('[data-ba="undo"]').click();
+  q('[data-action="undo"]').click();
   assert.equal(decodeWorkspace(win.localStorage.getItem(STORAGE_KEY)).plays.length, initialCount, 'one undo removes entire vision import batch');
 });

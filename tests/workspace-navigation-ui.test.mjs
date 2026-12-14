@@ -37,7 +37,10 @@ test('module navigation never intercepts ordinary editor clicks or steals a form
     q('.workspace-nav button[data-workspace-mode="editor"]').click();
     assert.equal(doc.body.dataset.workspaceMode,'editor');
     assert.equal(q('#app').hidden,false); assert.equal(q('#roster-root').hidden,true);
-    q('.workspace-nav button[data-workspace-mode="analysis"]').click();
+    assert.ok(!q('.workspace-nav [data-workspace-mode="analysis"]'));
+    q('[data-action="assistant-task"]').click();
+    q('[data-ba="analysis"]').click();
+    await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(q('#ai-matchup-root').hidden,false);
     q('.workspace-nav button[data-workspace-mode="editor"]').click();
     assert.equal(q('#ai-matchup-root').hidden,true);

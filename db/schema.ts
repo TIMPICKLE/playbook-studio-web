@@ -10,6 +10,12 @@ export const members = sqliteTable("members", {
 export const invites = sqliteTable("invites", {
   id: text("id").primaryKey(), workspaceId: text("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }), tokenHash: text("token_hash").notNull(), email: text("email").notNull(), role: text("role").notNull(), createdBy: text("created_by").notNull(), createdAt: integer("created_at").notNull(), expiresAt: integer("expires_at").notNull(), status: text("status").notNull().default("pending"), acceptedBy: text("accepted_by"),
 }, t => [uniqueIndex("invites_by_hash").on(t.tokenHash), index("invites_by_workspace").on(t.workspaceId)]);
+export const shares = sqliteTable("shares", {
+  id: text("id").primaryKey(), workspaceId: text("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull(), access: text("access", { enum: ["public", "team"] }).notNull(),
+  playId: text("play_id").notNull(), title: text("title").notNull(), play: text("play_json").notNull(),
+  createdBy: text("created_by").notNull(), createdAt: integer("created_at").notNull(), expiresAt: integer("expires_at").notNull(), revokedAt: integer("revoked_at"),
+}, t => [uniqueIndex("shares_by_hash").on(t.tokenHash), index("shares_by_workspace").on(t.workspaceId, t.createdAt)]);
 export const snapshots = sqliteTable("snapshots", {
   workspaceId: text("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }), revision: integer("revision").notNull(), data: text("data_json").notNull(), createdAt: integer("created_at").notNull(), actorId: text("actor_id").notNull(),
 }, t => [primaryKey({ columns: [t.workspaceId, t.revision] })]);

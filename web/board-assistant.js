@@ -1,4 +1,5 @@
 import { getLocale } from './i18n.js';
+import { assistantTasks, isMirrorCommand } from './assistant-tasks.js';
 import { escapeHTML as e } from './model.js';
 import en from './locales/board-assistant.en.js';
 import zh from './locales/board-assistant.zh-CN.js';
@@ -18,7 +19,7 @@ const glyph = name => '<svg viewBox="0 0 24 24" width="18" height="18" fill="non
 const copy = () => getLocale() === 'en' ? en : zh;
 const fmt = (template, vars = {}) => String(template || '').replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''));
 
-export function createBoardAssistant({host, getContext, onRequest, onVisionImport, onAdd, onHighlight, onHandoff, onPanelChange, onSelectTarget}) {
+export function createBoardAssistant({host, getContext, onRequest, onVisionImport, onOpenImport, onAdd, onHighlight, onHandoff, onPanelChange, onSelectTarget}) {
   const doc = host.ownerDocument, win = doc.defaultView;
   const root = doc.createElement('div');
   root.className = 'board-ai';
@@ -32,6 +33,13 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
         <label><span data-text="model"></span><input data-ba-model value="gpt-6.1-terra" maxlength="160" autocomplete="off" spellcheck="false"><small class="ba-model-hint" data-text="modelHint"></small></label>
         <label><span data-text="key"></span><input data-ba-key type="password" autocomplete="off" maxlength="512" spellcheck="false"></label><small data-text="keyHint"></small>
         <button type="button" class="ba-pill" data-ba="done" data-text="done"></button></div>
+        <div class="ba-tasks" hidden>
+          <div class="ba-target"><strong></strong><button type="button" data-ba="facts" aria-expanded="false"></button></div>
+          <div class="ba-facts" hidden></div>
+          <button type="button" data-ba="suggest"></button>
+          <button type="button" data-ba="mirror"></button>
+          <button type="button" data-ba="analysis"></button>
+        </div>
         <details class="ba-history" open hidden><summary data-ba-history-title></summary><ol class="ba-history-list"></ol></details><div class="ba-run-state" role="status" aria-live="polite" hidden></div><div class="ba-output" hidden></div><div class="ba-welcome"><strong data-ba-guide></strong><div class="ba-ready-banner" data-ba-ready><span class="ba-ready-status"><i aria-hidden="true"></i><span data-ba-ready-text></span></span><button type="button" class="ba-ready-action" data-ba="settings" data-ba-ready-btn></button></div><ul class="ba-safety-strip" aria-label="AI safety"><li data-text="safetyPreview"></li><li data-text="safetyIterate"></li><li data-text="safetyUndo"></li></ul><div class="ba-examples">
         <button class="ba-pill" type="button" data-ba="edit" data-text="edit"></button>
         <button class="ba-pill" type="button" data-ba="route-edit" data-text="routeEdit"></button>
@@ -285,9 +293,9 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     button('send').disabled = !!continuing || !!applying || attachingFiles || (!running && ((!prompt.value.trim() && !attachments.length) || !!recognition));
     const attachBtn = button('attach');
     if (attachBtn) {
-      attachBtn.hidden = sharedLesson || !onVisionImport;
-      attachBtn.disabled = running || attachingFiles || !!applying || !!continuing || !!getContext().readOnly;
-      label(attachBtn, lang.attach);
+      attachBtn.hidden = sharedLesson || !(onOpenImport || onVisionImport);
+      attachBtn.disabled = running || attachingFiles || !!applying || !!continuing || !!staged || !!getContext().readOnly;
+      label(attachBtn, onOpenImport ? (getLocale() === 'en' ? 'Import from image or PDF' : '从图片或 PDF 导入') : lang.attach);
     }
     button('mic').disabled = running || !Speech;
     button('mic').setAttribute('aria-pressed', String(!!recognition));
@@ -297,6 +305,24 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     const readyBtn = q('[data-ba-ready-btn]');
     if (readyBtn) readyBtn.disabled = running;
     prompt.readOnly = running || !!applying || !!continuing;
+  }
+  function tasksView() {
+    const ctx = getContext(), tasks = q('.ba-tasks');
+    tasks.hidden = !!presentation || sharedLesson || !config.hidden || !!staged || (!ctx.play && !onHandoff);
+    if (tasks.hidden) return;
+    const data = assistantTasks(ctx,getLocale());
+    q('.ba-target strong').textContent = data.target;
+    q('.ba-facts').textContent = data.facts;
+    button('facts').textContent = data.factsLabel;
+    q('.ba-facts').hidden = !ctx.play || button('facts').getAttribute('aria-expanded') !== 'true';
+    button('facts').hidden = !ctx.play;
+    button('analysis').hidden = !onHandoff;
+    button('suggest').hidden = !ctx.play;
+    button('mirror').hidden = !ctx.play || !!ctx.readOnly || !!ctx.play.reference;
+    for (const name of ['suggest','mirror','analysis']) {
+      button(name).textContent = data[name];
+      button(name).disabled = !!(pending || applying || continuing || attachingFiles || recognition || attachments.length);
+    }
   }
   function pill(action, text, disabled = false) {
     const control = doc.createElement('button');
@@ -475,7 +501,7 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     const content = q('.ba-content'), scrollTop = content.scrollTop;
     const followLatest = content.scrollHeight - content.clientHeight - scrollTop < 48;
     const lang = copy();
-    traceView(); historyView();
+    tasksView(); traceView(); historyView();
     output.replaceChildren();
     if (sharedLesson) {
       output.hidden = !config.hidden;
@@ -651,6 +677,10 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
   function open() {
     refresh(); setOpen(true); prompt.focus();
   }
+  function openSettings() {
+    if (destroyed || pending || applying) return;
+    open(); panel.classList.remove('ba-collapsed'); showConfig(true);
+  }
   // A full-screen view owns its own dialog layer. Move this instance into that
   // layer, keeping its request, draft and staged confirmation in the same session.
   function presentIn(next, {trigger, onOpenChange, guide, examples = []}) {
@@ -674,6 +704,7 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     ordinaryExamples.hidden = true;
     ordinaryExamples.after(localExamples);
     presentation = state;
+    tasksView();
     panel.setAttribute('role', 'region');
     panel.removeAttribute('aria-modal');
     updateGuide();
@@ -682,6 +713,7 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
       if (presentation !== state || destroyed) return;
       setSharedLesson(false);
       presentation = null;
+      tasksView();
       localExamples.remove();
       ordinaryExamples.hidden = false;
       panel.setAttribute('role', 'dialog');
@@ -699,13 +731,17 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     const hasVision = attachments.length > 0 && typeof onVisionImport === 'function';
     if ((!text && !hasVision) || recognition || applying || continuing || attachingFiles) return;
     if (hasVision && getContext().readOnly) { announce(lang.readonly, true); return; }
-    if (!key.value.trim() || !model.value.trim()) { showConfig(true); announce(lang.configure); return; }
-    if (provider.value === 'custom' && !baseUrl.value.trim()) { showConfig(true); announce(lang.customUrlRequired,true); baseUrl.focus(); return; }
+    const ctx = getContext();
+    const localMirror = !hasVision && !presentation && !sharedLesson && selectedMode !== 'search' && !!ctx.play && isMirrorCommand(text);
+    if (localMirror && (ctx.readOnly || ctx.play.reference)) { announce(lang.readonly,true); return; }
+    if (localMirror && staged) { announce(lang.resolveFirst,true); return; }
+    if (!localMirror && (!key.value.trim() || !model.value.trim())) { showConfig(true); announce(lang.configure); return; }
+    if (!localMirror && provider.value === 'custom' && !baseUrl.value.trim()) { showConfig(true); announce(lang.customUrlRequired,true); baseUrl.focus(); return; }
     if (hasVision && !providerSupportsVision(provider.value)) { showConfig(true); announce(lang.visionUnsupported, true); provider.focus(); return; }
     // A playbook transaction cannot be built upon; it is confirmed or dropped first.
     if (staged && (!staged.stackable || hasVision)) { announce(lang.resolveFirst, true); return; }
     if (staged?.selectTurns && selectedGroups.size !== turnsOf(staged).length) { announce(lang.updateGroupsFirst,true); return; }
-    setModelConnection(readConnection());
+    if (!localMirror) setModelConnection(readConnection());
     const requestScope = getContext().scope;
     const control = new AbortController();
     pending = control;
@@ -718,7 +754,9 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     config.hidden = true; reply = null; outputView(); updateButtons();
     announce(hasVision ? lang.visionScouting : lang.loading);
     try {
-      const result = hasVision
+      const result = localMirror
+        ? await onRequest({prompt:instruction,mode:'edit',localMirror:true,signal:control.signal,locale:getLocale()})
+        : hasVision
         ? await onVisionImport({
             pages: visionPages,
             prompt: instruction,
@@ -843,7 +881,19 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     if (action === 'open') open();
     else if (action === 'close' || action === 'properties') close();
     else if (action === 'float') { floatingRequested = !floatingRequested; syncPanelLayout(); }
-    else if (action === 'attach') { q('[data-ba-files]')?.click(); }
+    else if (action === 'facts') {
+      b.setAttribute('aria-expanded',String(q('.ba-facts').hidden)); tasksView();
+    }
+    else if (action === 'suggest' || action === 'mirror') {
+      if (staged || pending || applying || continuing || sharedLesson || presentation || attachments.length) return;
+      const data = assistantTasks(getContext(),getLocale());
+      selectedMode = 'auto'; clarification = '';
+      compose(action === 'mirror' ? data.mirror : data.prompt,{send:action === 'mirror'});
+    }
+    else if (action === 'attach') {
+      if (staged || sharedLesson || getContext().readOnly) return;
+      if (onOpenImport) onOpenImport(); else q('[data-ba-files]')?.click();
+    }
     else if (action === 'remove-attachment') {
       const idx = Number(b.dataset.index);
       const removed = attachments[idx];
@@ -879,7 +929,10 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     else if (action === 'add') void add(Number(b.dataset.index), b);
     else if (action === 'clear-mode') { selectedMode = 'auto'; updateButtons(); }
     else if (action === 'expand') panel.classList.remove('ba-collapsed');
-    else if (action === 'handoff') onHandoff?.(reply);
+    else if (action === 'handoff' || action === 'analysis') {
+      if (staged) { announce(copy().resolveFirst,true); return; }
+      if (!pending && !applying && !continuing && !sharedLesson) onHandoff?.(action === 'handoff' ? reply : {kind:'handoff',scope});
+    }
     else if (action === 'continue' && reply?.action?.run && !continuing) {
       const previousReply = reply, instruction = thread.records().at(-1)?.instruction || '';
       continuing = previousReply; b.disabled = true; updateButtons();
@@ -1113,5 +1166,5 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     open(); setPrompt(String(instruction || '').slice(0,prompt.maxLength)); updateButtons(); prompt.focus();
     if (submit) void send();
   }
-  return {mount, presentIn, setSharedLesson, refresh, refreshLayout:syncPanelLayout, refreshPreview, open, close, destroy, adoptScope, notifyTransaction, compose, isServerConfigured: () => serverReady()};
+  return {mount, presentIn, setSharedLesson, refresh, refreshLayout:syncPanelLayout, refreshPreview, open, openSettings, close, destroy, adoptScope, notifyTransaction, compose, isServerConfigured: () => serverReady()};
 }

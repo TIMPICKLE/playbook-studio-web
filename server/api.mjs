@@ -1,5 +1,6 @@
 import { decodeWorkspace, starterWorkspace } from '../web/model.js';
 import { MAX_BODY, ApiError, fail, json, readJson } from './http.mjs';
+import { readShare, manageShares } from './shares.mjs';
 import { resolveIdentity, handleAuth, createAccountStatements, resetAccount } from './auth.mjs';
 import { buildMatchup, limitedResponse, modelEndpoint } from './matchup.mjs';
 import { boardAssistantInput, invokeBoardModel } from '../web/assistant-provider.js';
@@ -99,6 +100,11 @@ export async function handleApi(request, env, user) {
     if (path[0] === 'health' && request.method === 'GET') { if (!env.DB) return json({ ready: false }, 503); await env.DB.prepare('SELECT id FROM workspaces LIMIT 1').first(); return json({ ready: true, storage: 'cloud', version: '3.1.0' }); }
     if (!['GET', 'HEAD'].includes(request.method) && request.headers.get('origin') !== new URL(request.url).origin) fail(403, '请求来源不正确');
     user = await resolveIdentity(request, env, user);
+    if (path[0] === 'shares' && path.length === 2 && request.method === 'GET') {
+      if (!env.DB) fail(503, '云端数据库暂不可用');
+      if (!/^[\w-]{43}$/.test(path[1])) fail(404, '分享不存在');
+      return await readShare(env.DB, await hash(path[1]), user?.email ? user.userId : null);
+    }
     if (path[0] === 'auth') return await handleAuth(request, env, user);
     if (path[0] === 'session' && request.method === 'GET') return json({ user: user ? { id: user.userId, email: user.email, name: user.displayName, username: user.username, authMode: user.authMode } : null });
     if (!user?.userId || !user.email) fail(401, '请先登录');
@@ -136,6 +142,10 @@ export async function handleApi(request, env, user) {
     }
     if (path[0] !== 'workspaces' || !validId(path[1] || '')) fail(404, '接口不存在');
     const workspaceId = path[1];
+    if (path[2] === 'shares') {
+      const record = await access(db, workspaceId, user.userId, 'write');
+      return await manageShares(request, db, record, user.userId, path, { token, hash, revision });
+    }
     if (path.length === 2) {
       if (request.method === 'GET') { const record = await access(db, workspaceId, user.userId); const after = Number(new URL(request.url).searchParams.get('after')); return json(after === record.revision ? { unchanged: true, revision: record.revision, role: record.role } : document(record)); }
       if (request.method === 'PUT') { const body = await readJson(request); return await writeWorkspace(db, workspaceId, user, body.data, body.revision); }
