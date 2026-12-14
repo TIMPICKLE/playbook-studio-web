@@ -57,7 +57,10 @@ An American football workspace for drawing plays, 3D rehearsal, coach film revie
 |---|---|
 | **Edit plays** | **5v5 flag football** and 6–12 player formats; multi-player selection & group edits; routes, blocks, motion, passes, coverage zones and text; mirroring, templates, undo and redo |
 | **Coach film room** | Desktop full-screen teaching playback: jump to release/arrival markers, compare two players' depth, pin reference frames and author private on-device lessons |
-| **Per-page quick tour** | First-visit contextual highlights on editor, AI analysis and roster pages with per-page **Skip page** memory; replay beside the language selector on desktop or inside `⋯` on mobile |
+| **Home** | Home shows plays from the active playbook. Search by play name or formation, or reopen the most recent play. With edit access, choose **New play** or **Import**. Find **Player management** in the secondary navigation. |
+| **Quick tour** | Start it manually beside the desktop language selector or in the mobile `⋯` menu. It never starts automatically. |
+| **Import plays** | **Import** offers two paths: load playbook JSON without a model, or open the separate image/PDF dialog with a vision model and API key. |
+| **Read-only cloud sharing** | An `owner` can create public or team links, an `editor` can create team links only, and a `viewer` cannot create links. Choose 1, 7 or 30 days, then copy the link or show the QR code. You can revoke the link early. |
 | **Rehearse** | Playback, looping, speed and timeline controls for inspecting route and pass timing |
 | **Playbooks and players** | Offense, defense and special teams; favorites, notes, formations and personnel-group **DEPTH CHARTs** |
 | **Madden library** | Redesigned compact dark studio drawer covering **13 NFL teams and 1,827 entries (1,056 editable)**; filter, preview and click or drag into your playbook |
@@ -134,7 +137,7 @@ Click **✦ AI** on the field or switch to the docked **AI assistant** tab (also
 
 ### 2. AI matchup analysis (zero-key brief + conditional scenarios)
 
-Open **AI matchup analysis** from the top navigation bar and choose one offense and one defense from the same playbook:
+Open **AI assistant → Matchup analysis** in the editor, not the primary navigation. Choose an offense and defense from the same playbook. Without a key, you can inspect local diagram facts and mirror the defense on the overlay without changing the saved play.
 
 - **Works immediately without an API key:** renders the high-contrast Dark Studio overlay diagram, computes the local diagram facts brief, and retrieves matching principles from the 13 built-in bilingual cards or your locally imported team knowledge packs (Markdown / TXT / JSON / local PDF preprocessing).
 - **Conditional model scenarios:** combine coverage assumptions (unknown, Cover 3 spot, Cover 3 Match, Cover 2, Cover 2 Read, man) and an optional player perspective to generate sourced “if… then…” scenarios with clickable diagram and reference highlights, follow-up discussion, and non-destructive edit handoffs to the editor.

@@ -51,14 +51,21 @@ The build prepares the editor and Madden assets, and generates frontend/backend 
 
 ### 3. Initialize the local database, once on an empty database
 
-Run these SQL scripts in order, using the `DB` binding:
+Inspect `DB` read-only first. Run all three creation commands in order only for an empty database.
+
+```bash
+npx --no-install wrangler d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --command "SELECT name FROM sqlite_master WHERE type='table';"
+```
+
+Fresh database:
 
 ```bash
 npx --no-install wrangler d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0000_curved_toad_men.sql
 npx --no-install wrangler d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0001_optimal_turbo.sql
+npx --no-install wrangler d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0002_play_shares.sql
 ```
 
-**Do not rerun both commands against an existing database.** They create tables, so repeating them causes “table already exists” errors. `.wrangler/state/` contains your actual data; deleting it is not a migration fix. See [maintenance](#restart-upgrade-and-back-up) for upgrades.
+**Stop the server and back up before upgrading.** Compare table groups with `drizzle/`. If `0000` and `0001` are complete and only `shares` is missing, run only the third command. After `0000` alone, run `0001` then `0002`. Skip complete schemas and stop to investigate partial groups. `.wrangler/state/` contains your actual data; deleting it is not a migration fix. See [maintenance](#restart-upgrade-and-back-up) for upgrades.
 
 ### 4. Create a one-time setup key and start the server
 
@@ -142,14 +149,14 @@ Open **[http://127.0.0.1:8787/editor/index.html](http://127.0.0.1:8787/editor/in
 
 ## AI configuration
 
-**A working deployment does not automatically connect a model.** Without an API key you can still edit, rehearse, manage players, import/export, use the Madden catalog, and read diagram briefs and retrieved knowledge. Sending AI assistant instructions or generating model analysis requires a model configuration.
+**A working deployment does not automatically connect a model.** Without an API key you can still edit, rehearse, manage players, import/export JSON, use the Madden catalog, and read diagram briefs and retrieved knowledge. Sending AI assistant instructions, recognizing images or PDFs, or generating model analysis requires a model configuration.
 
 ### Shared connection settings for both entries
 
 | Entry | Settings location | Main use |
 |---|---|---|
-| Board assistant | Workbench → **Edit playbook** → field-edge **AI** → settings | Add defenses, edit routes, and operate the board using natural language |
-| Matchup analysis | Workbench → **AI matchup analysis** → left step **02 Connect model** | Analyze diagrams together with knowledge sources |
+| Board assistant | Home → open a play → field-edge **AI** → settings | Add defenses, edit routes, and operate the board using natural language |
+| Matchup analysis | Editor → **AI assistant** → **AI matchup analysis** → left step **02 Connect model** | Analyze diagrams together with knowledge sources |
 
 In either entry, choose **provider → API format → model ID → API key**; the confirmed connection settings are shared by both. Preset providers need no manual URL. Use a model ID actually available from your provider that supports the required tool calls.
 
@@ -189,7 +196,11 @@ The local migration, account provisioning, sign-in, permissions, saving, and res
 | Persistence | Stop with `Ctrl+C`, restart, and sign in again | Accounts and saved plays remain |
 | Common features | Open a Madden image, add an editable play, rehearse, and export JSON | Assets load and the exported data is correct |
 | AI assistant | Configure a model and request “Add a complete 4–3 defense, keeping the offense” | A reviewable preview appears; applying it adds the full defense |
-| AI analysis | Select offense and defense, inspect the brief, and run model analysis | Brief and sources work without a key; model analysis works with one |
+| Home | Search plays or formations, resume a recent play and check New play, Import and secondary roster access | Tour starts manually only |
+| Import | Check JSON and the separate image/PDF dialog | Only image/PDF recognition requires a vision model |
+| Analysis | Open from the AI assistant, select both sides and mirror the defense | Local facts need no key and the original is unchanged |
+
+Verify sharing only with an authorized test play. An `owner` can create public or team links, an `editor` can create team links only, and a `viewer` cannot create links. Choose 1, 7 or 30 days, then copy the link or show the QR code. You can revoke the link early. Check that `share.html#token` is read-only, team links require membership and revoked links cannot reopen. Never record the URL or QR code. A `127.0.0.1` link works only on the host computer.
 
 If you provisioned multiple roles, check `editor` and `viewer` permissions as well. Record the source revision, actual URL, and any checks you did not perform.
 

@@ -1,0 +1,78 @@
+@font-face {
+  font-family: 'Big Shoulders Display';
+  src: url('./vendor/big-shoulders-display-5.3.0/big-shoulders-display-latin-wght-normal.woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+#controls.still > :not(#fullscreen), #controls button:not(.active) svg g, #controls button.active svg > path { display: none }
+:root {
+  color-scheme: dark;
+  --accent: #ffda52;
+  --muted: #b5b6ba;
+  --line: #303135;
+  --surface: #191a1d;
+  background: #0c0d0f;
+  color: #fafafa;
+  font: 15px/1.5 system-ui, sans-serif;
+  accent-color: var(--accent);
+}
+body { width: min(1192px, calc(100% - 56px), max(900px, 125dvh + 128px)); margin: auto; padding-bottom: 28px; overflow-wrap: anywhere }
+header, #controls, button { display: flex; align-items: center; gap: 8px }
+header { height: 64px; border-bottom: 1px solid var(--line); font-weight: 650 }
+button, input { font: inherit; color: inherit; border-radius: 6px; min-height: 44px }
+button { border: none; background: transparent; justify-content: center; cursor: pointer; padding: 0 10px; font-size: 14px; font-weight: 600 }
+button:hover { background: #313236 }
+button:active { opacity: .75 }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+#language, #fullscreen { margin-left: auto }
+#language, h2, footer { color: var(--muted) }
+h1 { font: 800 32px/1.18 'Big Shoulders Display', system-ui, sans-serif; margin: 20px 0 }
+h2 { font-size: 14px; margin: 0 0 12px }
+#viewer { display: grid; grid-template-columns: minmax(0,1fr) 300px; gap: 32px; align-items: start }
+#stage { background: var(--surface); border-radius: 8px; overflow: hidden }
+#field { aspect-ratio: 5/4; background: #1a1c20 }
+.pitch-svg { display: block; width: 100%; height: 100%; user-select: none }
+.player-token { cursor: pointer }
+.dim { opacity: .23 }
+.player-token:hover { opacity: 1 }
+.selection-ring { stroke: var(--accent); stroke-width: 4 }
+#controls { padding: 10px 14px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums }
+#controls button { width: 44px; flex: none }
+#controls svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+#toggle, form button, #retry { background: var(--accent); color: #121212 }
+#toggle { border-radius: 50% }
+#toggle svg { fill: currentColor; stroke: none }
+#seek { flex: 1; min-width: 0; cursor: pointer; margin: 0 8px }
+#time { font-size: 13px; white-space: nowrap }
+#stage:is(:fullscreen,.expanded) { position: fixed; inset: 0; z-index: 1; width: 100%; height: 100dvh; display: flex; flex-direction: column; border-radius: 0 }
+#stage:is(:fullscreen,.expanded) #field { flex: 1; min-height: 0; aspect-ratio: auto }
+body:has(.expanded) { overflow: hidden }
+aside { display: grid; gap: 24px; min-width: 0 }
+#formation { font-size: 18px }
+#positions { display: grid; grid-template-columns: repeat(auto-fit,minmax(66px,1fr)); gap: 8px }
+#positions button { background: var(--surface); border: 1px solid var(--line); padding: 4px; gap: 5px; font-variant-numeric: tabular-nums }
+#positions [data-id]::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--player) }
+#positions button:hover { border-color: var(--muted) }
+#positions [aria-pressed=true] { border-color: var(--accent); background: #2b2619; color: var(--accent) }
+#notes { white-space: pre-wrap; margin: 0 }
+footer { border-top: 1px solid var(--line); padding-top: 18px; font-size: 13px; line-height: 1.9 }
+footer strong { color: white; font-size: 14px }
+main:has(#viewer[hidden]) { max-width: 380px; margin: 14dvh auto 0 }
+#status p { color: #ff9999 }
+form input { display: block; width: 100%; margin: 6px 0 18px; padding: 0 12px; background: var(--surface); border: 1px solid #626366; font-size: 16px }
+form button, #retry { width: 100% }
+@media (max-width: 840px) {
+  body { width: calc(100% - 32px); max-width: 700px }
+  header { height: 56px }
+  h1 { font-size: 26px; margin: 16px 0 }
+  #viewer { grid-template-columns: minmax(0,1fr); gap: 16px }
+  aside { gap: 16px }
+  #positions { grid-template-columns: repeat(4,minmax(0,1fr)) }
+}
+@media (max-width: 480px) {
+  #controls { gap: 2px; padding: 8px 4px }
+  #time { font-size: 12px }
+  #seek { margin: 0 5px }
+}

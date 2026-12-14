@@ -6,6 +6,23 @@
   text-align:start; color:var(--ui-text,#f3f4f6);
 }
 .board-ai [hidden] { display:none!important; }
+.board-ai .ba-tasks {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:2px; margin:12px;
+  padding:6px; background:#18191b; border:1px solid #303236; border-radius:8px;
+}
+.board-ai .ba-target { display:flex; align-items:center; justify-content:space-between; gap:8px; padding-inline-start:10px; }
+.board-ai .ba-target strong { font-size:14px; overflow-wrap:anywhere; }
+.board-ai .ba-facts { padding:2px 10px 8px; color:#bdc3cb; font-size:13px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.board-ai .ba-tasks button {
+  display:flex; justify-content:space-between; align-items:center; gap:8px; min-height:36px;
+  padding:6px 10px; font-size:13px; color:#edf0f4; background:transparent; border:0; border-radius:5px;
+  text-align:start; white-space:normal; cursor:pointer;
+}
+.board-ai .ba-tasks > button::after { content:'›'; color:#b4bac3; font-size:16px; line-height:1; }
+.board-ai .ba-target button { flex:none; color:var(--ui-focus,#a9c1ff); }
+.board-ai .ba-tasks button:is(:hover:not(:disabled),[aria-expanded=true]) { background:#292b2f; }
+.board-ai .ba-tasks button:disabled { color:#a3a6ab; cursor:default; }
+@media (pointer:coarse) { .board-ai .ba-tasks button { min-height:44px; } }
 .board-ai :is(button,input,select,textarea) { font:inherit; }
 .board-ai :is(button,input,select,textarea,summary):focus-visible {
   outline:2px solid var(--ui-focus,#a9c1ff); outline-offset:2px;

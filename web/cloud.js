@@ -1,5 +1,5 @@
 import { t } from './i18n.js';
-import { studioHome } from './studio-home.js';
+import { mountHome } from './studio-home.js';
 import { effectsControl } from './effects.js';
 import { starterWorkspace, decodeWorkspace, escapeHTML as e, encodeWorkspace, STORAGE_KEY } from './model.js';
 import { CloudSync } from './sync.js';
@@ -66,7 +66,11 @@ export class SharedWorkspace {
   renderHome() {
     this.hooks.onModeChange?.('home');
     document.title = t('cloud.workspaceTitle');
-    document.querySelector('#cloud-root').innerHTML = studioHome({ user: this.user, bookCount: this.books.length,...this.hooks.getHomeContext?.() });
+    mountHome(document.querySelector('#cloud-root'), {
+      ...(this.current ? this.hooks.getHomeContext?.() : {}),
+      user: this.user, book: this.current, canEdit: this.canEdit,
+      data: this.current ? this.hooks.getHomeData?.() : null,
+    });
   }
   setMode(mode) {
     if (this.accessError) return this.accessLost(this.accessError);
@@ -229,7 +233,13 @@ export class SharedWorkspace {
   async handleAction(node) {
     const action = node.dataset.cloudAction;
     if (action === 'enter-roster') return this.setMode('roster');
-    if (action === 'enter-editor') return this.setMode('editor');
+    if (action === 'enter-editor') {
+      const { homeAction, playId } = node.dataset;
+      if (homeAction && (!this.current || (homeAction !== 'open' && !this.canEdit))) return;
+      this.setMode('editor');
+      if (homeAction && this.mode === 'editor' && !this.accessError) return this.hooks.homeAction?.(homeAction, playId);
+      return;
+    }
     if (action === 'enter-analysis') return this.setMode('analysis');
     if (action === 'home') return this.setMode('home');
     if (action === 'books') return this.showBooks();

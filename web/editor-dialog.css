@@ -35,3 +35,8 @@ dialog.editor-dialog .modal {min-height:0;max-height:calc(var(--visible-height,1
 .import-notice span { overflow-wrap: anywhere; }
 .import-notice button { min-height: 44px; }
 .import-notice:empty { display: none; }
+.import-choices { display:grid; gap:10px; }
+.import-choices button { display:flex; align-items:center; gap:12px; padding:16px; border:1px solid #80808055; background:transparent; color:inherit; border-radius:8px; font:inherit; cursor:pointer; }
+.import-choices button:is(:hover,:focus-visible) { background:#80808020; }
+.import-choices svg { width:18px; height:18px; }
+#app .play-actions .share-entry { display:inline-flex; align-items:center; gap:6px; flex:none; }

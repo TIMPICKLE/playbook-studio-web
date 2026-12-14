@@ -2,7 +2,7 @@
 
 [简体中文](AI_GUIDE.md) · **English** · [Back to README](../README.en.md)
 
-Playbook Studio has two AI entry points. The board assistant edits and operates the editor. Matchup analysis uses diagrams and coaching references to discuss conditional situations. Both concern **American football** and share model-connection settings, with different inputs and workflows.
+The board assistant edits and operates the editor. Matchup analysis uses diagrams and coaching references to discuss conditional situations. Both concern **American football** and share model-connection settings, with different inputs and workflows.
 
 This guide describes the current repository implementation. The version available online depends on the actual deployment.
 
@@ -16,8 +16,9 @@ For a lesson, ask it to add a freeze-frame question, enter an answer and save th
 
 | Your goal | Where to open it | API key required? |
 |---|---|---|
-| Add defense, edit routes, manage plays, control rehearsal or export | Workspace → **Edit playbook** → **AI** beside the field | Yes, to send assistant instructions |
-| Inspect diagram facts and retrieved coaching references | Workspace → **AI matchup analysis** | No |
+| Add defense, edit routes, manage plays, control rehearsal or export | Home → open a play → **AI** beside the field | Yes, to send assistant instructions |
+| Inspect diagram facts and retrieved coaching references | Editor → **AI assistant** → **AI matchup analysis** | No |
+| Reconstruct plays from images or PDFs | **Import → Choose images or PDF** | Yes, with a vision model |
 | Generate conditional offense-versus-defense scenarios | The same analysis page → model settings → **Analyze matchup** | Yes |
 
 Start with the [no-sign-in demo](https://playbook-studio-tim.kind-wolf-6204.chatgpt.site/editor/local) (or the [GitHub Pages mirror](https://timpickle.github.io/playbook-studio-web/)), which uses browser-local data and sample matchups. Use the [cloud editor](https://playbook-studio-tim.kind-wolf-6204.chatgpt.site/editor/) for shared team playbooks.
@@ -101,16 +102,17 @@ The edit and Madden search examples express a preference, not a capability switc
 | Navigation and filtering | “Switch to the defense playbook.” “Filter for Mesh.” “Open properties.” | Play list, active diagram and panel |
 | Catalog search and import | “Find Madden concepts against Cover 3.” | Actual catalog candidates, editability and conditional recommendations |
 | Files and printing | “Export SVG.” “Print this play as a wristband.” “Import a local playbook.” | **Continue**, followed by the real browser workflow |
-| Image / PDF to editable plays | Attach, drag-and-drop, or paste (`Ctrl+V`) a Madden/broadcast screenshot, whiteboard photo, or PDF playbook sheet | Multi-diagram `1 / N` preview, **Compare source** slider, selective import, and single-step undo |
 
 ### Convert images & PDFs into editable plays
 
-Attach, drag-and-drop, or paste (`Ctrl+V`) **PNG / JPG / WebP / GIF images** or **PDF playbook files** (up to 6 pages per batch) directly in the Board **AI** composer to reconstruct editable vector plays:
+**Import** offers two paths: load playbook JSON without a model, or open the separate image/PDF dialog with a vision model and API key.
+
+From Home or the editor, open **Import → Choose images or PDF**. Pick or drop files (25 MB per file, six pages per batch). No chat attachment is needed. Select game rules or use auto-detection, optionally add instructions, and check **Model settings**. Starting analysis sends page images and crops to the provider and may incur charges.
 
 - **Three visual sources**: Automatically detects **2D playbook/PDF diagrams**, **hand-drawn whiteboard photos**, and **Madden / TV broadcast screenshots**, normalizing attack direction and line of scrimmage (LOS).
 - **Factual broadcast reconstruction**: When a TV broadcast or All-22 frame contains no drawn telestrator lines, only visible player alignments are reconstructed (`routes: []`, no fabricated routes); drawn telestrator lines are extracted when present.
-- **Automatic multi-diagram extraction**: When a PDF page or screenshot contains multiple play diagrams, the pipeline locates every diagram region, slices full-resolution crops locally, and extracts them in parallel with a `1 / N` preview stepper, per-play checkboxes, and an interactive **Compare source** curtain slider on the canvas.
-- **Atomic undoable import**: Selecting **Apply selected** commits all checked plays in one undoable editor transaction; raw image pixels are never persisted into chat history or D1 storage.
+- **Review candidates**: Compare each result with its source and check routes and player counts. Invalid plays are excluded. Select uncertain plays explicitly.
+- **Atomic undoable import**: Selecting **Import selected** commits all checked plays in one undoable editor transaction; raw image pixels are never persisted into chat history or D1 storage.
 - **Vision-capable model required**: Configure a vision-capable model (such as OpenAI `gpt-4o`, Anthropic `claude-sonnet-4-6`, OpenRouter vision models, or a compatible custom gateway). Text-only DeepSeek models are rejected before sending.
 
 Identify players by role, name, number or relative alignment: `X`, `#12`, `Alex`, or “the left wide receiver.” Add side or name when several markers match. The assistant can use temporary references for newly created objects in the same group; you do not need to copy internal IDs.
@@ -153,7 +155,7 @@ Expand **View process** to inspect reads, resolution, previews, summaries and va
 
 ### What works without a key
 
-Open **AI matchup analysis** and select an offense and defense from the same playbook. The no-sign-in demo provides samples. Diagram facts and actually retrieved references are already available. These are local calculations and retrieval, **not a model-generated report**.
+Open **AI assistant → Matchup analysis** in the editor, not the primary navigation. Choose an offense and defense from the same playbook. Without a key, you can inspect local diagram facts and mirror the defense on the overlay without changing the saved play. Retrieved references and local calculations are not a model report.
 
 The brief describes visible markers, paths and zones. Drawn blocking lines do not establish a real protection count. A route intersecting a zone does not establish simultaneous arrival.
 
@@ -196,7 +198,7 @@ Use the references area of **AI matchup analysis**. Imported packs support match
 | Markdown / TXT | Text cards created from headings and paragraphs, splitting long passages; coverage and rules are not automatically certified |
 | JSON | A validated project knowledge pack, preserving sources, conditions, exceptions, pages, regions and explicit figure associations |
 | Selectable-text PDF | Generate JSON with the [local preprocessing tool](ai-analysis/pdf-ingestion.md), then import it |
-| Scanned PDF, photo or diagram-only page | Knowledge-pack retrieval does not include automatic OCR; to convert images or PDFs into editable plays, attach them directly in the **Board AI assistant** |
+| Scanned PDF, photo or diagram-only page | Knowledge-pack retrieval does not include automatic OCR; to convert images or PDFs into editable plays, use **Import → Choose images or PDF** |
 
 You can structure a simple `.md` file like this:
 
@@ -230,7 +232,8 @@ Pages and figure regions preserve provenance. **Being on the same page does not 
 
 | Entry point | Possible request data |
 |---|---|
-| Board assistant | Current diagram and notes, player names or numbers, and tool-read outlines of plays, roster, formations and personnel groups; when attaching images or PDFs for vision import, resized/cropped image pixels are sent for that request only and are not stored in chat history or D1 |
+| Board assistant | Current diagram and notes, player names or numbers, and tool-read outlines of plays, roster, formations and personnel groups |
+| Independent image/PDF import | Resized/cropped image pixels are sent for that request only and are not stored in chat history or D1 |
 | Separate matchup analysis | Selected offensive and defensive diagram objects, coverage assumptions, game context and selected reference excerpts; follow-ups also carry the previous valid report, scenario and question. Complete roster, player names, image pixels and coach notes are excluded by default |
 | Opt-in coach notes in analysis | Up to the first 3,000 characters per play in cloud analysis, or 2,000 per play in the no-sign-in demo |
 

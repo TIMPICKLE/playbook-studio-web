@@ -6,7 +6,7 @@ Detailed instructions for editing, rehearsal, roster management, Madden imports 
 
 ## Quick start
 
-1. Open the [demo workspace](https://playbook-studio-tim.kind-wolf-6204.chatgpt.site/editor/local). Select **Edit playbook**, then choose a sample or select **新建战术** (New play).
+1. Open the [demo workspace](https://playbook-studio-tim.kind-wolf-6204.chatgpt.site/editor/local). Home shows plays from the active playbook. Search by play name or formation, or reopen the most recent play. With edit access, choose **New play** or **Import**. Find **Player management** in the secondary navigation.
 2. Drag players into position. Use **添加对象** (Add objects) to add individual players or a complete **4–3 defensive formation**.
 3. Select a player, choose **跑动** (Route) or press `R`, then click to place route points. Press `Enter` or select **完成** (Finish).
 4. Switch to **战术演练** (Rehearsal) to play, pause, or scrub the timeline. The space bar also toggles playback.
@@ -27,15 +27,26 @@ The default player count affects new plays. Each play retains its own format. Ch
 
 This is a five-player diagram mode using the existing diagram grid, rather than a regulation field or officiating simulator for a particular event. Confirm rush distance, QB running, timing and other competition-specific rules. The non-contact, no-blocking defaults draw on [NFL FLAG rules](https://nflflag.com/coaches/flag-football-rules) and [USA Football's rules overview](https://usafootball.com/national-team/rules).
 
+## Import and analysis
+
+**Import** offers two paths: load playbook JSON without a model, or open the separate image/PDF dialog with a vision model and API key. Compare positions and routes with the source, check the plays to keep and choose **Import selected**. See the [AI guide](AI_GUIDE.en.md).
+
+Open **AI assistant → Matchup analysis** in the editor, not the primary navigation. Choose an offense and defense from the same playbook. Without a key, you can inspect local diagram facts and mirror the defense on the overlay without changing the saved play.
+
 ## Quick tour
 
-On your first visit to the play editor, AI matchup analysis or player management, the tour highlights relevant modules and explains them beside the page (the workspace home page no longer auto-starts a tour). Choose **Next** or **Back** to browse, then **Get started** to finish the current page's tour. Automatic tours wait while you draw, rehearse, enter information or have a panel open.
+The tour starts manually, even on your first visit. Choose **Quick tour** beside the desktop language selector or **⋯ → Quick tour** on mobile.
 
-Choose **Skip page** or press `Esc` to leave at any time; skipping is remembered per page and only stops automatic guidance for the current page, without suppressing first-visit tours on other pages. To revisit a tour, choose **Quick tour** beside the language selector on desktop, or open the **⋯** overflow menu on mobile and choose **Quick tour**.
-
-Completion and skip choices are stored in this browser's `localStorage`, independently of your account or shared playbook. Clearing site data or using another browser brings the tours back. The tour explains controls without changing plays, opening AI conversations or sending requests. On phones and iPads, it highlights visible playbook, properties and overflow menu buttons without opening drawers; try the controls after the tour.
+Use **Back** and **Next** to browse or press `Esc` to exit. The tour does not change plays or send AI requests.
 
 ![The dark studio guided tour highlights the AI assistant entry with per-page skip and replay controls](assets/readme/onboarding-tour.jpg)
+
+## Share one play
+
+1. Save the play in a cloud workspace and choose **Share**. The read-only snapshot excludes coach notes by default. Later edits do not update it.
+2. An `owner` can create public or team links, an `editor` can create team links only, and a `viewer` cannot create links. Anyone with a public link can view it. Team links require sign-in and current workspace membership.
+3. Owners default to public links. Links expire after 24 hours unless you select 7 or 30 days. Copy the entire `share.html#token` link or show the QR code. Public links can be forwarded, so choose **Team members only** for private plays. Recipients can replay the play or highlight a position.
+4. In the share list, owners can revoke any link. Editors can revoke only their own team links. Expired or revoked links no longer open.
 
 ## Keyboard shortcuts
 
@@ -54,7 +65,7 @@ Completion and skip choices are stored in this browser's `localStorage`, indepen
 1. Open **Player management** from the workspace. The **DEPTH CHART** opens in formation view. Choose offense, defense or special teams, then a personnel group. Switch from Spread to Bunch to see the receivers cluster on one side. Other templates include the 4-2-5 defense, kickoff, kickoff return, punt, punt return and field goal.
 2. Select a position on the field to see its starter and backups. Choose your name under **Find player** to highlight each role you fill and its depth order. Use **Depth order** to compare positions or **Starters only** for a sideline roll call. Coaches can select **Adjust** to assign players, or choose **Start** beside a backup and save to swap the two players. Add new players in **Player roster**.
 3. Copy a group for an upcoming opponent to keep its lineup and change just the positions you need. For example, select a returner for this week’s Punt Return group and add game-day instructions about when to make the substitution.
-4. To use a lineup on the field, open **Edit playbook** from the workspace. In the details of an editable play, choose a personnel group from the same unit. Review the position matches and select **Apply matching starters**. For example, the QB on the DEPTH CHART matches a single QB marker on the play. Field positions, routes and rehearsal timing stay intact.
+4. To use a lineup on the field, open a play from Home. In the details of an editable play, choose a personnel group from the same unit. Review the position matches and select **Apply matching starters**. For example, the QB on the DEPTH CHART matches a single QB marker on the play. Field positions, routes and rehearsal timing stay intact.
 
 For a custom personnel group, choose **Group options → Edit group details → Field diagram template**. Matching positions appear on the field. Other positions are listed separately with their starters and backups.
 

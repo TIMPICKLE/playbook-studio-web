@@ -85,7 +85,7 @@ Important notes:
 
 ## Phase 2 · Idempotent-Safe D1 Database Inspection & Migration
 
-The two migration files under `drizzle/` do **not** use `IF NOT EXISTS`. Never run them blindly against an existing database.
+The three migrations under `drizzle/` do **not** use `IF NOT EXISTS`. Stop the server and back up existing state before upgrading. Compare each table group against its SQL file. Stop on partial or inconsistent schemas.
 
 ### Step 2.1 — Inspect existing tables (read-only)
 
@@ -97,16 +97,20 @@ npx --no-install wrangler d1 execute DB --local --config dist/server/wrangler.js
 
 | Inspection Result | Action |
 |---|---|
-| Neither `workspaces` nor `accounts` exists (fresh DB) | Run **both** `0000_curved_toad_men.sql` and `0001_optimal_turbo.sql` in order |
-| `workspaces` exists, `accounts` missing (legacy v1 DB) | Run **only** `0001_optimal_turbo.sql` |
-| Both `workspaces` and `accounts` exist | **Skip both migrations** (if future versions add `0002_*.sql`, inspect and apply only unapplied files) |
+| Fresh DB, no application tables | Run `0000`, `0001`, then `0002` |
+| Only `0000` complete (`workspaces` group) | Run `0001` then `0002` |
+| `0000` and `0001` complete (`workspaces` and `accounts` groups), no `shares` | Run only `0002_play_shares.sql` |
+| All three complete, including `shares` and its indexes | Skip SQL migration |
 
 Commands (run only what the table above calls for):
 
 ```bash
 npx --no-install wrangler d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0000_curved_toad_men.sql
 npx --no-install wrangler d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0001_optimal_turbo.sql
+npx --no-install wrangler d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0002_play_shares.sql
 ```
+
+Verify `shares`, `shares_by_hash` and `shares_by_workspace` with the same read-only command using `SELECT type, name FROM sqlite_master WHERE tbl_name='shares';`. Do not query share contents.
 
 ### Step 2.3 — Check whether team accounts are already bootstrapped
 
@@ -232,7 +236,8 @@ Key facts to communicate and apply accurately:
 
 1. **Both AI entry points share one browser model configuration**:
    - **Board Assistant (`战术板助手`)**: Editor → `✦ AI` button or right-hand `AI 助手` tab → Settings (also powers **Coach Film Room** `讲解` AI commands).
-   - **AI Matchup Analysis (`AI分析战局`)**: Top nav `AI 战局分析` → left panel `02 连接模型`. (Diagram overlay + local diagram brief + retrieved knowledge work **without an API key**.)
+   - **Matchup analysis**: Editor → AI assistant → `AI 战局分析` → `02 连接模型`, not primary navigation. Local facts, references and mirroring the defense need no key and leave the play unchanged.
+   - **Import**: JSON needs no model. The independent image/PDF dialog requires a vision model and key. Obtain authorization before sending pages to a provider.
 2. **Strictly BYOK (page-memory credentials)**:
    - Non-secret settings (`provider`, `protocol`, `model`, `baseUrl`) persist in `localStorage` (`playbook-studio:model-connection:v1`).
    - The `API Key` stays **only in current page memory** and must be re-entered after a page reload, provider switch, or sign-out.

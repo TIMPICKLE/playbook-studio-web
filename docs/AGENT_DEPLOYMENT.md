@@ -51,14 +51,21 @@ npm run build
 
 ### 3. 初始化本机数据库，仅首次空库执行
 
-按顺序执行两份数据库脚本，绑定名为 `DB`：
+先用只读查询检查 `DB`；仅空库按顺序执行下面三条建表命令。
+
+```bash
+npx --no-install wrangler d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --command "SELECT name FROM sqlite_master WHERE type='table';"
+```
+
+空库初始化：
 
 ```bash
 npx --no-install wrangler d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0000_curved_toad_men.sql
 npx --no-install wrangler d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0001_optimal_turbo.sql
+npx --no-install wrangler d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0002_play_shares.sql
 ```
 
-**已有数据库不要重复执行这两条命令。**它们包含建表语句，重复执行会提示表已存在。`.wrangler/state/` 是实际的数据目录，不能通过删除它来解决迁移报错；升级方式见[日常维护](#重启升级与备份)。
+**升级前停服并备份。** 对照 `drizzle/` 检查各组表。已完成 `0000` 和 `0001` 且仅缺 `shares` 时，只执行第三条命令；若仅完成 `0000`，依次执行 `0001`、`0002`。三组都完整则跳过，部分建表则停止排查。`.wrangler/state/` 是实际的数据目录，不能通过删除它来解决迁移报错；升级方式见[日常维护](#重启升级与备份)。
 
 ### 4. 创建一次性初始化密钥，启动服务
 
@@ -142,14 +149,14 @@ console.log('账号已创建，请登录：' + origin + '/editor/index.html');
 
 ## AI 功能配置
 
-**部署成功不等于已经连接模型。**没有 API Key 时，仍可编辑战术、演练、管理球员、导入导出、使用 Madden 目录，以及查看攻防图面简报和检索资料；发送 AI 助手指令或生成模型分析时才需要配置模型。
+**部署成功不等于已经连接模型。**没有 API Key 时，仍可编辑战术、演练、管理球员、JSON 导入导出、使用 Madden 目录，以及查看攻防图面简报和检索资料；发送 AI 助手指令、识图或生成模型分析时需要配置模型。
 
 ### 两个入口共享连接设置
 
 | 入口 | 设置位置 | 主要用途 |
 |---|---|---|
-| 战术板助手 | 工作台 → **编辑战术本** → 球场边缘 **AI** → 设置 | 用自然语言添加防守、改路线、操作战术板 |
-| 攻防对位分析 | 工作台 → **AI分析战局** → 左侧 **02 连接模型** | 结合图面和知识资料生成分析 |
+| 战术板助手 | 首页 → 打开战术 → 球场边缘 **AI** → 设置 | 用自然语言添加防守、改路线、操作战术板 |
+| 攻防对位分析 | 编辑器 → **AI 助手** → **AI分析战局** → 左侧 **02 连接模型** | 结合图面和知识资料生成分析 |
 
 在任一入口依次选择**服务商 → API 格式 → 模型 ID → API Key**，确认后的连接配置供两个入口共用。预设服务商无需手填 URL；使用服务商实际开放、且支持所需工具调用的模型 ID。
 
@@ -189,7 +196,11 @@ API 路径拼接、工具调用、知识库与资料导入的完整说明见 **[
 | 数据持久化 | `Ctrl+C` 后重新启动，再登录 | 账号和已保存战术仍存在 |
 | 常用功能 | 打开 Madden 图、添加可编辑战术、演练、导出 JSON | 资源能加载，导出文件内容正确 |
 | AI 助手 | 配置模型，发送「添加完整 4–3 防守，保留进攻」 | 生成可检查的预览；应用后新增完整防守 |
-| AI 分析 | 选一攻一守，检查图面简报，再连接模型分析 | 无 Key 可读图面与资料；有 Key 可生成分析 |
+| 首页 | 搜索战术或阵型，打开最近战术，检查新建、导入与次级球员管理入口 | 引导仅手动启动 |
+| 导入 | 分别检查 JSON 与独立图片/PDF 窗口 | JSON 无需模型，识图需视觉模型 |
+| AI 分析 | 从 AI 助手进入，选一攻一守并镜像防守 | 无 Key 可读本地事实，原战术不变 |
+
+仅用获准的测试战术验证分享。`owner` 可创建公开或团队链接，`editor` 只能创建团队链接，`viewer` 不能创建链接。 选择 1、7 或 30 天有效期，复制链接或展示二维码。可提前撤销链接。 确认 `share.html#token` 只读、团队链接要求成员登录，撤销后无法重新打开。不要记录链接或二维码。`127.0.0.1` 链接只能在本机使用。
 
 如初始化了多个角色，再用 `editor`、`viewer` 账号核对权限。验收记录应注明源码版本、实际访问地址和未验证项目。
 

@@ -1,0 +1,69 @@
+dialog.vision-import {
+  --vi-edge: var(--ui-border-strong,#d5dbda);
+  --vi-soft: var(--surface-soft,#f3f6f5);
+  --vi-pad: 22px;
+  width: 570px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 32px);
+  padding: 0; margin: auto; overflow: hidden; border: none; border-radius: 16px;
+  background: var(--surface,white); color: var(--ink,#142420);
+  box-shadow: 0 18px 68px #071a2140; font: 14px/1.5 var(--font,system-ui,sans-serif);
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.vision-import::backdrop { background: rgb(8 18 20 / 54%); }
+dialog.vision-import[open] { display: flex; flex-direction: column; }
+dialog.vision-import.vi-wide { width: 1160px; }
+.vision-import [hidden] { display: none !important; }
+.vision-import *, .vision-import { box-sizing: border-box; min-width: 0; }
+.vision-import .vi-row, .vision-import figcaption { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.vision-import .vi-head, .vision-import .vi-foot { flex: none; padding: 14px var(--vi-pad); }
+.vision-import .vi-head h2 { margin: 0; color: inherit; font: 650 20px/1.3 var(--font,system-ui,sans-serif); letter-spacing: 0; }
+.vision-import .vi-foot { border-top: 1px solid var(--vi-edge); justify-content: flex-end; flex-wrap: wrap; }
+.vision-import .vi-foot > :first-child:not(:only-child) { margin-right: auto; }
+.vision-import .vi-body { overflow: auto; overscroll-behavior: contain; padding: 4px var(--vi-pad) 20px; }
+.vision-import small { display: block; font-size: 13px; color: var(--muted,#50635f); }
+.vision-import :is(button,select,input) {
+  font: inherit; color: inherit; letter-spacing: 0; padding: 8px 12px; border: 1px solid var(--vi-edge);
+  border-radius: 8px; background: transparent; min-height: 38px; height: auto; box-shadow: none;
+}
+.vision-import button { width: auto; font-weight: 550; cursor: pointer; white-space: normal; }
+.vision-import button:disabled { opacity: .55; cursor: not-allowed; }
+.vision-import button:enabled:hover { background: var(--vi-soft); border-color: currentColor; }
+.vision-import :focus-visible { outline: 2px solid var(--accent-strong,#25785f); outline-offset: 1px; }
+.vision-import button.vi-primary { background: var(--ink,#142420); color: var(--surface,white); border-color: transparent; }
+.vision-import button.vi-primary:enabled:hover { background: #12654e; color: white; }
+.vision-import :is([data-vi=close],[data-remove]) { border: 0; font-size: 22px; padding: 0; flex: 0 0 38px; }
+.vision-import button.vi-drop { display: grid; place-content: center; gap: 5px; width: 100%; min-height: 126px; padding: 16px; background: var(--vi-soft); border-style: dashed; }
+.vision-import strong { font-size: 16px; font-weight: 650; }
+.vision-import .vi-pages { max-height: 180px; overflow: auto; }
+.vision-import .vi-pages .vi-row { padding: 7px 0; border-bottom: 1px solid var(--vi-edge); }
+.vision-import .vi-pages span { flex: 1; }
+.vision-import .vi-pages img { width: 58px; height: 42px; object-fit: contain; background: var(--vi-soft); }
+.vision-import .vi-fields { display: grid; grid-template-columns: 1fr 2fr; gap: 12px; margin: 18px 0 14px; }
+.vision-import .vi-fields label { display: grid; gap: 6px; font: inherit; color: inherit; }
+.vision-import .vi-fields :is(input,select) { width: 100%; background: var(--surface,white); }
+.vision-import [data-vi=settings] { flex: none; border: none; text-decoration: underline; }
+.vision-import .vi-progress { padding: 22px 0; }
+.vision-import progress { margin-top: 12px; width: 100%; height: 10px; accent-color: #17735a; }
+.vision-import [role=alert]:not(:empty), .vision-import .vi-detail p { margin: 12px 0 0; padding: 8px 12px; border-radius: 6px; color: #813c10; background: #fff2df; }
+.vision-import .vi-review { display: grid; grid-template-columns: 210px 1fr; gap: 20px; }
+.vision-import .vi-list { max-height: 55dvh; overflow: auto; }
+.vision-import .vi-list .vi-row { padding: 3px 10px; border-radius: 8px; }
+.vision-import .vi-list [aria-current] { background: var(--vi-soft); }
+.vision-import .vi-list button { flex: 1; text-align: left; border-color: transparent; padding: 6px; }
+.vision-import .vi-list input { width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; flex: none; appearance: auto; accent-color: #17735a; }
+.vision-import .vi-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 10px; }
+.vision-import figure { margin: 0; }
+.vision-import figcaption { height: 48px; font-weight: 600; }
+.vision-import figure > :is(img,svg) { position: static; display: block; width: 100%; height: auto; aspect-ratio: 5/4; object-fit: contain; background: var(--vi-soft); border-radius: 8px; pointer-events: none; }
+@media (max-width: 920px) {
+  .vision-import .vi-review { grid-template-columns: 1fr; gap: 12px; }
+  .vision-import .vi-list { display: flex; overflow-x: auto; }
+  .vision-import .vi-list .vi-row { flex: 0 0 184px; }
+}
+@media (max-width: 620px) {
+  dialog.vision-import { --vi-pad: 14px; }
+  .vision-import .vi-pair, .vision-import .vi-fields { grid-template-columns: 1fr; gap: 8px; }
+  .vision-import button { min-height: 44px; padding-inline: 9px; }
+  .vision-import .vi-foot { gap: 6px; }
+  .vision-import .vi-foot:has([data-vi=commit]) .vi-primary { width: 100%; }
+  .vision-import .vi-list { max-height: 124px; }
+}

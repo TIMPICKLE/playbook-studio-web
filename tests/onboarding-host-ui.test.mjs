@@ -64,7 +64,9 @@ test('first-time guests avoid home ambush, get per-page contextual tours, and re
   assert.equal(f.win.localStorage.getItem(STORAGE_KEY),f.original);
 
   f.q('[data-cloud-action="enter-editor"]').click();
-  await until(f.popover,'the first editor visit gets its own guide');
+  await pause(950);assert.equal(Boolean(f.popover()),false);
+  f.q('[data-onboarding="replay"]').click();
+  await until(f.popover,'manual editor guide');
   assert.equal(f.q('#app').hidden,false);
   const initialTitle=f.q('h1').textContent;
   await f.finish();
@@ -76,14 +78,16 @@ test('first-time guests avoid home ambush, get per-page contextual tours, and re
   f.q('[data-cloud-action="home"]').click();
   await pause(950);assert.equal(Boolean(f.popover()),false,'a completed workspace guide is not repeated');
   f.q('[data-cloud-action="enter-analysis"]').click();
-  await until(f.popover,'analysis has its own first-use explanation');
+  f.q('[data-onboarding="replay"]').click();
+  await until(f.popover,'manual analysis guide');
   await f.skip();
   const afterSkip=JSON.parse(f.win.localStorage.getItem(ONBOARDING_STORAGE_KEY));
   assert.equal(afterSkip.dismissed,false,'skipping analysis does not set global dismissal');
   assert.ok(afterSkip.dismissedScopes.includes('analysis'),'skipping analysis records its page scope');
   f.q('[data-cloud-action="home"]').click();
   f.q('[data-cloud-action="enter-roster"]').click();
-  await until(f.popover,'skipping analysis does not silence the first-visit roster tour');
+  f.q('[data-onboarding="replay"]').click();
+  await until(f.popover,'manual roster guide');
   assert.ok(!f.q('.driver-active-element').closest('[hidden],[inert]'));
   await f.finish();
   assert.ok(JSON.parse(f.win.localStorage.getItem(ONBOARDING_STORAGE_KEY)).completed.includes('roster'));
@@ -99,6 +103,7 @@ test('first-time guests avoid home ambush, get per-page contextual tours, and re
 test('direct mobile editor links explain visible controls without opening drawers or modifying the draft', {timeout:15000},async t=>{
   const f=fixture(t,{url:'http://localhost:3000/local.html',width:390,height:844});
   await import(`../web/app.js?onboarding-mobile=${Date.now()}`);
+  f.q('[data-onboarding="replay"]').click();
   await until(f.popover);
   assert.equal(f.q('#app').hidden,false);
   assert.equal(f.q('.sidebar').inert,true);assert.equal(f.q('.inspector-panel').inert,true);

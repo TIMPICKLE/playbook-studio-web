@@ -31,7 +31,7 @@ test('the editor static module graph excludes every full Madden geometry shard',
   };
   visit(new URL('../web/app.js',import.meta.url));
   assert.equal([...seen].filter(path => /\/data\/madden-editable(?:-[^/]+)?\.js$/.test(path)).length,0);
-  assert.ok(seen.has(fileURLToPath(new URL('../web/data/madden-trace-index.js',import.meta.url))));
+  assert.ok(seen.has(new URL('../web/data/madden-trace-index.js',import.meta.url).pathname));
   const heavy = ['seed','batch','80','oct28','continued','final'].reduce((sum,name)=>sum+statSync(new URL(`../web/data/madden-editable-${name}.js`,import.meta.url)).size,0);
   const light = ['index','evidence'].reduce((sum,name)=>sum+statSync(new URL(`../web/data/madden-trace-${name}.js`,import.meta.url)).size,0);
   assert.ok(light < heavy / 5,'metadata stays substantially smaller than full route geometry');
