@@ -1,4 +1,13 @@
 export default {
+  reviewTitle:'Local review', reviewBoard:'Current play', reviewPreview:'Unapplied preview', reviewFree:'No key needed', reviewReturn:'{time} s · Back to review',
+  reviewHint:'Pick a moment to see it on the field.', reviewAsk:'Ask AI with these details', reviewDraft:'Draft only',
+  reviewNote:'Sampled every 0.1 s on the diagram grid. Verify timing in practice.',
+  reviewReference:'The source image has no measured coordinates. Open an editable play first.', reviewEmpty:'No players on this side to review.',
+  viewPrompt:'Ask about assignments, timing or other plays…', referencePrompt:'Ask about play details or find other plays…',
+  referenceGuide:'This source image has no measurable paths. Check play details or find other plays.',
+  reviewMissing:'The selected players changed. Select them again.', reviewStale:'Refresh the preview before reviewing the proposed play.',
+  reviewChanged:'The play or selection changed. Choose the review details again.', reviewFull:'Shorten your draft to make room for the review details.',
+  reviewBusy:'Finish the current drawing or drag before viewing this moment.',
   sharedLesson: 'The lesson is on screen. You can send commands here. Close the lesson to view the conversation and tool results.',
   sharedPrompt: 'Enter a command (text concealed during the lesson)',
   lessonConflict: 'Save failed. Another window updated the lesson on this device.',

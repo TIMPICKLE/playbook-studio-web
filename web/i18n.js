@@ -28,10 +28,10 @@ const messages = {
 let locale = 'zh-CN';
 try { const saved = globalThis.localStorage?.getItem(LOCALE_KEY); if (LOCALES.includes(saved)) locale = saved; } catch { /* storage may be unavailable */ }
 export function getLocale() { return locale; }
-export function setLocale(next) {
+export function setLocale(next, {persist = true} = {}) {
   if (!LOCALES.includes(next)) throw new RangeError(`Unsupported locale: ${next}`);
   // If persistence fails, do not claim the language switch succeeded.
-  globalThis.localStorage.setItem(LOCALE_KEY, next);
+  if (persist) globalThis.localStorage.setItem(LOCALE_KEY, next);
   locale = next;
   return locale;
 }

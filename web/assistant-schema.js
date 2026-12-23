@@ -57,8 +57,12 @@ export const BoardResultSchema = z.discriminatedUnion('kind', [
 export const PreviewEditSchema = z.strictObject({ operations: BoardOperationsSchema });
 export const PreviewActionsSchema = z.strictObject({ actions: z.array(EditorActionSchema).min(1).max(20) });
 export const SubmitResultSchema = z.strictObject({ result: BoardResultSchema });
+export const DesignResultKinds = Object.freeze(['edit','answer','clarify']);
+const draftResultSchema = z.strictObject({result:z.discriminatedUnion('kind',
+  BoardResultSchema.options.filter(option=>DesignResultKinds.includes(option.shape.kind.value)))});
 const toJSON = schema => { const { $schema, ...json } = z.toJSONSchema(schema, { io: 'input', target: 'draft-7' }); return json; };
 export const submitResultTool = { type: 'function', function: { name: 'submit_result', description: 'Submit the final grounded result. For edits, preview the complete operation group first and inspect its actual effects. This ends the current request.', parameters: toJSON(SubmitResultSchema) } };
+export const submitDesignTool = {type:'function',function:{...submitResultTool.function,parameters:toJSON(draftResultSchema)}};
 export const previewEditTool = { type: 'function', function: { name: 'preview_edit', description: 'Simulate the complete operation group against the current diagram with full play validation, without saving. Inspect actual depth, breaks, boundary adjustments, target order and changed IDs before submitting. Inside and outside are relative to the offensive center, or the field midpoint when there is no unique center. Treat clipped geometry as an approximation.', parameters: toJSON(PreviewEditSchema) } };
 export const previewActionsTool = {type:'function',function:{name:'preview_actions',description:'Prepare workspace, local editor, or file interaction actions without executing them. Keep one execution lane per group. Inspect actual changes before submitting kind editor with the same actions.',parameters:toJSON(PreviewActionsSchema)}};
 export const controlFilmParameters = {

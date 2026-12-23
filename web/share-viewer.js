@@ -1,6 +1,8 @@
-import { validatePlay, animationLength } from './model.js';
+import { validatePlay } from './model.js';
 import { fieldSVG, updateAnimation } from './field.js';
 import { createPlaybackClock } from './playback-clock.js';
+import { getFilmTimeline, formatFilmTime } from './coach-film-model.js';
+import { positionLabels, practiceGuide } from './share-practice.js';
 import { getLocale, setLocale } from './i18n.js';
 
 const copy = {
@@ -11,7 +13,9 @@ const copy = {
   team:['队内战术','Team play'], public:['公开战术','Public play'],
   credentials:['账号或密码不正确','Incorrect username or password'],
   username:['账号','Username'], password:['密码','Password'], login:['登录查看','Sign in to view'],
-  retry:['重试','Retry'], position:['关注位置','Position focus'], all:['全部','All'], notes:['战术笔记','Play notes'],
+  retry:['重试','Retry'], position:['我的位置','My position'], all:['全队','All'], notes:['教练笔记','Coach notes'],
+  speed:['慢放 0.5×','Slow motion 0.5×'], loop:['循环播放','Loop playback'],
+  moments:['跳到关键时刻','Jump to key moments'], seconds:['秒','seconds'],
   created:['分享于','Shared'], expiry:['到期时间','Expires'], play:['播放','Play'], pause:['暂停','Pause'],
   replay:['重新播放','Replay'], seek:['播放进度','Seek'], fullscreen:['全屏','Fullscreen'], exit:['退出全屏','Exit fullscreen']
 };
@@ -21,7 +25,9 @@ export function mount(win) {
   const $ = selector => doc.querySelector(selector);
   const field = $('#field'), stage = $('#stage'), seek = $('#seek'), form = $('form');
   const clock = createPlaybackClock(win, present);
-  let locale = getLocale(), state, share, selected, duration, time, timer, requestId = 0;
+  const moments = $('#moments');
+  let locale = getLocale(), state, share, selected, timeline, labels, time, timer, requestId = 0;
+  let speed = 1, loop = false, currentMoment;
   const text = key => copy[key][locale === 'en' ? 1 : 0];
 
   function label(selector, key, active = false) {
@@ -50,17 +56,47 @@ export function mount(win) {
     $('#expiry').textContent = `${text('expiry')} ${date.format(Date.parse(share.expiresAt))}`;
     label('#seek','seek');
     label('#replay','replay');
+    label('#speed','speed');
+    label('#loop','loop');
+    moments.setAttribute('aria-label',text('moments'));
+    labels = positionLabels(share.play.players, locale);
+    for (const button of $('#positions').querySelectorAll('[data-id]')) {
+      button.textContent = labels.get(button.dataset.id);
+    }
     syncScreen();
     draw();
   }
 
   function present(at) {
-    if (!share || share.play.reference) return;
+    if (!timeline?.hasMotion) return;
     time = at;
     updateAnimation(field.firstElementChild,share.play,time);
     seek.value = String(time);
-    $('#time').textContent = `${time.toFixed(1)} / ${duration.toFixed(1)} s`;
-    label('#toggle',clock.running ? 'pause' : 'play',clock.running);
+    currentMoment?.removeAttribute('aria-current');
+    currentMoment = clock.running ? null : [...moments.children].find(node => Number(node.dataset.at) === time);
+    currentMoment?.setAttribute('aria-current','true');
+    const display = currentMoment ? formatFilmTime(time,true) : time.toFixed(clock.running ? 1 : 2);
+    const reading = `${display} / ${timeline.lengthLabel} s`;
+    if ($('#time').textContent !== reading) $('#time').textContent = reading;
+    const spoken = `${display} ${text('seconds')}`;
+    if (seek.getAttribute('aria-valuetext') !== spoken) seek.setAttribute('aria-valuetext',spoken);
+    const key = clock.running ? 'pause' : 'play';
+    if ($('#toggle').title !== text(key)) label('#toggle',key,clock.running);
+  }
+
+  function renderGuide(play) {
+    const guide = practiceGuide(play,timeline,labels,selected,locale);
+    $('#focus').textContent = guide.summary;
+    moments.replaceChildren();
+    for (const {at,label,seconds} of guide.moments) {
+      const button = doc.createElement('button');
+      button.dataset.at = String(at);
+      const stamp = doc.createElement('span');
+      stamp.textContent = `${seconds} s`;
+      button.append(label,stamp);
+      moments.append(button);
+    }
+    moments.hidden = !guide.moments.length;
   }
 
   function draw() {
@@ -68,7 +104,7 @@ export function mount(win) {
     field.innerHTML = fieldSVG(play,{fieldTheme:'dark'},{time,selectedPlayerIds:[selected]});
     const svg = field.firstElementChild;
     svg.removeAttribute('tabindex');
-    svg.setAttribute('role','group');
+    svg.setAttribute('role',play.reference ? 'img' : 'group');
     svg.setAttribute('aria-label',play.title);
     const routes = new Set(play.routes.filter(r => r.playerId === selected).map(r => r.id));
     for (const node of svg.querySelectorAll('[role="button"]')) {
@@ -76,12 +112,13 @@ export function mount(win) {
       if (!player) {
         node.removeAttribute('tabindex');
         node.removeAttribute('role');
-      }
+      } else node.setAttribute('aria-label',labels.get(player));
       node.classList.toggle('dim',!!selected && player !== selected && !routes.has(node.dataset.route));
     }
     for (const button of $('#positions').children) {
       button.setAttribute('aria-pressed',String(button.dataset.id === selected));
     }
+    if (!play.reference) renderGuide(play);
     present(time);
   }
 
@@ -97,11 +134,19 @@ export function mount(win) {
     if (next !== 'ready') {
       share = null;
       selected = undefined;
+      timeline = labels = currentMoment = null;
+      speed = 1;
+      loop = false;
       stage.classList.remove('expanded');
       if (doc.fullscreenElement === stage) doc.exitFullscreen().catch(() => {});
       field.replaceChildren();
       $('#positions').replaceChildren($('#all'));
-      $('#formation').textContent = $('#notes').textContent = '';
+      moments.replaceChildren();
+      for (const key of ['formation','notes','focus','access','created','expiry','time']) $('#'+key).textContent = '';
+      seek.removeAttribute('aria-valuetext');
+      seek.max = seek.value = '0';
+      $('#speed').setAttribute('aria-pressed','false');
+      $('#loop').setAttribute('aria-pressed','false');
     }
     $('#viewer').hidden = !share;
     $('#status').hidden = !!share;
@@ -126,19 +171,18 @@ export function mount(win) {
     const play = validatePlay(data.play);
     share = {...data,play};
     time = 0;
-    duration = play.reference ? 0 : animationLength(play);
-    seek.max = String(duration);
-    $('#controls').classList.toggle('still',!!play.reference);
+    timeline = getFilmTimeline(play);
+    timeline.lengthLabel = formatFilmTime(timeline.duration,true);
+    seek.max = String(timeline.duration);
+    $('#controls').classList.toggle('still',!timeline.hasMotion);
     $('#formation').textContent = [play.formation,play.personnel].filter(Boolean).join(' · ');
     $('#notes').textContent = play.notes;
     $('#notes').parentElement.hidden = !play.notes;
     $('#positions').parentElement.hidden = !play.players.length;
+    $('#review').hidden = !!play.reference;
     for (const player of play.players) {
       const button = doc.createElement('button');
       button.dataset.id = player.id;
-      const peers = play.players.filter(p => p.label === player.label);
-      button.textContent = player.label + (peers.length > 1 ? ` ${peers.indexOf(player)+1}` : '');
-      button.title = player.name || player.label;
       button.style.setProperty('--player',player.color);
       $('#positions').append(button);
     }
@@ -181,7 +225,7 @@ export function mount(win) {
   $('#retry').onclick = () => load();
   $('#language').onclick = () => {
     locale = locale === 'en' ? 'zh-CN' : 'en';
-    try { setLocale(locale); } catch { /* Keep the session usable without storage. */ }
+    try { setLocale(locale); } catch { setLocale(locale,{persist:false}); }
     translate();
   };
   $('#positions').onclick = event => {
@@ -200,18 +244,42 @@ export function mount(win) {
       field.querySelectorAll('[data-player]')[index].focus();
     }
   };
-  const start = at => present(clock.start(at,{duration,speed:1}));
-  $('#toggle').onclick = () => clock.running ? present(clock.pause()) : start(time);
-  $('#replay').onclick = () => start(0);
-  seek.oninput = () => {
+  function start(at) {
+    if (timeline?.hasMotion) present(clock.start(at,{duration:timeline.duration,speed,loop}));
+  }
+  function pause() {
+    if (clock.running) present(clock.pause());
+  }
+  function jump(at) {
     clock.pause();
-    present(Number(seek.value));
+    present(at);
+  }
+  function configure() {
+    $('#speed').setAttribute('aria-pressed',String(speed === .5));
+    $('#loop').setAttribute('aria-pressed',String(loop));
+    if (clock.running) present(clock.configure(speed,loop));
+  }
+  $('#toggle').onclick = () => clock.running ? pause() : start(time);
+  $('#replay').onclick = () => start(0);
+  $('#speed').onclick = () => { speed = speed === 1 ? .5 : 1; configure(); };
+  $('#loop').onclick = () => { loop = !loop; configure(); };
+  seek.oninput = () => jump(Number(seek.value));
+  moments.onclick = event => {
+    const button = event.target.closest('[data-at]');
+    if (button) jump(Number(button.dataset.at));
   };
   $('#fullscreen').onclick = async () => {
+    const active = share;
+    if (!active) return;
     if (stage.classList.contains('expanded')) stage.classList.remove('expanded');
     else if (doc.fullscreenElement === stage) await doc.exitFullscreen();
     else {
-      try { await stage.requestFullscreen(); } catch { stage.classList.add('expanded'); }
+      try {
+        await stage.requestFullscreen();
+        if (active !== share && doc.fullscreenElement === stage) await doc.exitFullscreen();
+      } catch {
+        if (active === share) stage.classList.add('expanded');
+      }
     }
     syncScreen();
   };
@@ -222,7 +290,11 @@ export function mount(win) {
       syncScreen();
     }
   });
-  doc.addEventListener('visibilitychange',checkExpiry);
+  doc.addEventListener('visibilitychange',() => {
+    if (doc.hidden) pause();
+    checkExpiry();
+  });
+  win.addEventListener('pagehide',pause);
   win.addEventListener('pageshow',checkExpiry);
   win.addEventListener('hashchange',() => { form.reset(); load(); });
   return load();

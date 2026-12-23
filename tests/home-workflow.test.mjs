@@ -49,6 +49,61 @@ test('guest filters real previews and dispatches the selected play after entry',
   }
 });
 
+test('home separates local examples and play reviews, and clears filters without losing a design prompt', t => {
+  const win=host(t), data=starterWorkspace(), events=[];
+  startGuestWorkspace({getHomeData:()=>data,getHomeContext:()=>({onDesign:initial=>events.push(initial)}),
+    showEditor(){},showRoster(){},showAnalysis(){},onLeaveEditor(){},canLeave:()=>true,
+    onEnter(){},homeAction:(...args)=>events.push(args)});
+  const q=s=>document.querySelector(s);
+  const prompt=q('#home-prompt');
+  prompt.value='5v5 short pass';
+  prompt.dispatchEvent(new win.KeyboardEvent('keydown',{key:'Enter',isComposing:true,bubbles:true}));
+  assert.equal(events.length,0);
+  q('[data-home-filter=special]').click();
+  assert.equal(document.querySelectorAll('.home-play').length,1);
+  const search=q('input[type=search]');
+  search.value='unmatched';
+  search.dispatchEvent(new win.Event('input',{bubbles:true}));
+  q('[data-home-reset]').click();
+  assert.equal(document.querySelectorAll('.home-play').length,data.plays.length);
+  q('[data-design-start="flag"]').click();
+  assert.deepEqual(events[0],{example:'flag',instruction:'5v5 short pass'});
+  const review=document.querySelectorAll('.home-review')[1];
+  review.click();
+  assert.deepEqual(events[1],['review',data.plays[1].id]);
+});
+
+test('team refresh preserves a coach’s prompt, cursor, search and filter only for this book and account',t=>{
+  const win=host(t),data=starterWorkspace();
+  const cloud = new SharedWorkspace({getHomeData:()=>data});
+  cloud.user={id:'coach1',name:'Coach'};
+  cloud.sync={current:{id:'book-a',title:'Team A',role:'owner'},canEdit:true};
+  cloud.renderHome();
+  const q=selector=>document.querySelector(selector);
+  q('[data-home-filter=defense]').click();
+  q('input[type=search]').value='Nickel';
+  q('input[type=search]').dispatchEvent(new win.Event('input'));
+  const input=q('#home-prompt');
+  input.value='7v7 zone defense';
+  input.focus();
+  input.setSelectionRange(4,8);
+  cloud.renderHome();
+  assert.equal(q('#home-prompt').value,'7v7 zone defense');
+  assert.equal(document.activeElement,q('#home-prompt'));
+  assert.equal(q('#home-prompt').selectionStart,4);
+  assert.equal(q('#home-prompt').selectionEnd,8);
+  assert.equal(q('input[type=search]').value,'Nickel');
+  assert.equal(q('[data-home-filter=defense]').getAttribute('aria-pressed'),'true');
+  cloud.sync.current.id='book-b';
+  cloud.renderHome();
+  assert.equal(q('#home-prompt').value,'');
+  assert.equal(q('input[type=search]').value,'');
+  q('#home-prompt').value='Only for this coach';
+  cloud.user={id:'coach2',name:'Coach'};
+  cloud.renderHome();
+  assert.equal(q('#home-prompt').value,'');
+});
+
 test('cloud viewers can open plays, never create or import, and see no stale data without a book', async t => {
   host(t);
   const data = starterWorkspace(), events = [];
@@ -60,10 +115,14 @@ test('cloud viewers can open plays, never create or import, and see no stale dat
   cloud.sync = {current:{role:'viewer',title:'Varsity'},canEdit:false};
   cloud.renderHome();
   assert.equal(document.querySelector('[data-home-action="new"],[data-home-action="import"]'),null);
+  assert.equal(document.querySelector('.home-design'),null);
   cloud.renderBar = () => {};
   const card = document.querySelector('[data-play-id]');
+  const review = document.querySelector('.home-review');
   await cloud.handleAction(card);
   assert.deepEqual(events,[true,['open',card.dataset.playId]]);
+  await cloud.handleAction(review);
+  assert.deepEqual(events.at(-1),['review',card.dataset.playId]);
 });
 
 test('recent play creates a direct editing path and escapes imported titles', () => {

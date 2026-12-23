@@ -12,7 +12,7 @@ const words = locale => providerMessages[locale === 'en' ? 'en' : 'zh-CN'];
 const text = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
 const validPoint = point => point && [point.x, point.y].every(n => Number.isFinite(n) && n >= 0 && n <= 100);
 
-export function boardAssistantInput({ instruction, board, locale, mode, previous, editor }) {
+export function boardAssistantInput({ instruction, board, locale, mode, previous, editor, designDraft }) {
   if (typeof instruction !== 'string' || !instruction.trim() || instruction.length > 2000)
     throw new Error(words(locale).instruction);
   const source = board?.play || board || {};
@@ -32,7 +32,7 @@ export function boardAssistantInput({ instruction, board, locale, mode, previous
   const selected = board?.selectedPlayerId;
   const selectedIds = [...new Set(Array.isArray(board?.selectedPlayerIds) ? board.selectedPlayerIds : selected ? [selected] : [])].filter(id => play.players.some(player=>player.id===id));
   let editorContext;
-  if (editor) {
+  if (editor && designDraft !== true) {
     const data=editor.data ? decodeWorkspace(encodeWorkspace(editor.data)) : undefined;
     if (data) {
       const index=data.plays.findIndex(item => item.id === play.id);
@@ -44,7 +44,7 @@ export function boardAssistantInput({ instruction, board, locale, mode, previous
     editorContext={data,selectedId:play.id,view,readOnly:editor.readOnly === true};
   }
   return {instruction:instruction.trim(),locale:locale === 'en' ? 'en' : 'zh-CN',mode:['edit','search'].includes(mode) ? mode : 'auto',
-    ...(editorContext ? {editor:editorContext} : {}),
+    ...(designDraft === true ? {designDraft:true} : editorContext ? {editor:editorContext} : {}),
     previous:conversationRecords(previous),
     board:{...play, playId:play.id, source:board?.source === 'staged' ? 'staged' : 'committed', players:compactPlayers, play, playersPerSide:getPlayLeague(play), gameFormat:flag5 ? 'flag5' : 'unspecified',
       geometry:{losY:67,xUnitsPerYard:1.875,yUnitsPerYard:2,offenseDirection:'decreasing_y', ...(flag5 ? { scale:'diagram_grid', regulationFieldVerified:false } : {})},
@@ -99,7 +99,8 @@ function transport(config, locale, fetchImpl, readResponse, signal, onRequest) {
         /tool[_ -]?choice|forced? tool|function selection/i.test(detail) && /not supported|unsupported|does not support|not allowed/i.test(detail);
       if (!unsupportedChoice) throw new Error(words(locale).failed + ' (HTTP ' + response.status + ')');
       textFallback = true;
-      const fallbackMessages = [...messages,{role:'user',content:'This provider cannot force a tool. Return only the inner result object as JSON according to this generated contract: '+JSON.stringify(submitResultTool.function.parameters.properties.result)}];
+      const submit = definitions.find(tool=>tool.function?.name==='submit_result') || submitResultTool;
+      const fallbackMessages = [...messages,{role:'user',content:'This provider cannot force a tool. Return only the inner result object as JSON according to this generated contract: '+JSON.stringify(submit.function.parameters.properties.result)}];
       const fallback = makeRequest(fallbackMessages,config.protocol === 'anthropic' ? definitions : [],'auto');
       delete fallback.body.tool_choice;
       ({response,data} = await send(fallback));
@@ -155,8 +156,8 @@ async function cloudBoardTurn(path, body, {request, fetchImpl, signal, onTool, o
   return result;
 }
 
-export async function requestBoardAssistant({ instruction, board, locale, mode, previous, editor, film, model, signal, workspace, request, fetchImpl, runtime, loadCatalog, onTool, onEvent }) {
-  const input = boardAssistantInput({ instruction, board, locale, mode, previous, editor });
+export async function requestBoardAssistant({ instruction, board, locale, mode, previous, editor, film, model, signal, workspace, request, fetchImpl, runtime, loadCatalog, onTool, onEvent, designDraft }) {
+  const input = boardAssistantInput({ instruction, board, locale, mode, previous, editor, designDraft });
   const provider = model?.provider || 'openai';
   const modelId = model?.model?.trim() || (provider === 'openai' ? DEFAULT_BOARD_MODEL : '');
   const apiKey = model?.apiKey?.trim();
@@ -165,7 +166,7 @@ export async function requestBoardAssistant({ instruction, board, locale, mode, 
   if (workspace) {
     // The Worker supplies authoritative workspace data; transmit only local view state.
     const payloadInput={...input,...(input.editor ? {editor:{view:input.editor.view}} : {})};
-    const path = '/api/workspaces/' + encodeURIComponent(workspace.id) + '/board-assistant';
+    const path = '/api/workspaces/' + encodeURIComponent(workspace.id) + (input.designDraft ? '/play-design' : '/board-assistant');
     const base = {...payloadInput, model:config, revision:workspace.revision};
     let filmRelay = film ? { enabled:true } : null;
     while (true) {

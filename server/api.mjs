@@ -150,24 +150,33 @@ export async function handleApi(request, env, user) {
       if (request.method === 'GET') { const record = await access(db, workspaceId, user.userId); const after = Number(new URL(request.url).searchParams.get('after')); return json(after === record.revision ? { unchanged: true, revision: record.revision, role: record.role } : document(record)); }
       if (request.method === 'PUT') { const body = await readJson(request); return await writeWorkspace(db, workspaceId, user, body.data, body.revision); }
     }
-    if (path[2] === 'board-assistant' && path.length === 3 && request.method === 'POST') {
+    if (['board-assistant','play-design'].includes(path[2]) && path.length === 3 && request.method === 'POST') {
       const record = await access(db, workspaceId, user.userId);
       const body = await readJson(request);
+      // Keep new drafts on a distinct endpoint. Older servers must never silently
+      // attach the team's editor context when the client expects an isolated draft.
+      if ((path[2] === 'play-design') !== (body.designDraft === true)) fail(400,'草稿入口与请求类型不匹配');
       const requestedRevision = revision(body.revision);
       const config = modelEndpoint(body.model, env);
       let input;
       try { input = boardAssistantInput({...body,editor:{view:body.editor?.view}}); }
       catch (error) { fail(400, error.message); }
-      const editorData = JSON.parse(record.data_json);
-      const currentIndex = editorData.plays.findIndex(play => play.id === input.board.playId);
-      if (currentIndex >= 0) editorData.plays[currentIndex] = input.board.play;
-      else editorData.plays.push(input.board.play);
-      input.editor = {data:editorData,selectedId:input.board.playId,view:input.editor?.view || {},readOnly:!['owner','editor'].includes(record.role),catalogRows:boardCatalogRows};
+      const readOnly = !['owner','editor'].includes(record.role);
+      if (input.designDraft) {
+        if (readOnly) fail(403,'需要编辑权限');
+        if (body.filmRelay) fail(400,'新战术草稿不支持讲解台操作');
+      } else {
+        const editorData = JSON.parse(record.data_json);
+        const currentIndex = editorData.plays.findIndex(play => play.id === input.board.playId);
+        if (currentIndex >= 0) editorData.plays[currentIndex] = input.board.play;
+        else editorData.plays.push(input.board.play);
+        input.editor = {data:editorData,selectedId:input.board.playId,view:input.editor?.view || {},readOnly,catalogRows:boardCatalogRows};
+      }
       assertPrivateRuntime(env);
       const relay = await createBoardFilmRelay(db, {userId:user.userId, workspaceId, revision:record.revision, body});
       if (!relay?.resuming) await checkModelBudget(db, user.userId);
       // Workspace commands use this working snapshot. Film commands need the live browser.
-      const reauthorize = async (needed = 'read') => {
+      const reauthorize = async (needed = input.designDraft ? 'write' : 'read') => {
         const identity = await resolveIdentity(request, env, platformUser);
         if (identity?.userId !== user.userId) fail(401, '登录状态已失效，请重新登录');
         const latest = await access(db, workspaceId, user.userId, needed);
@@ -192,9 +201,11 @@ export async function handleApi(request, env, user) {
           fail(502, error.message);
         }
         const workspaceEdit = reply.kind === 'editor' && reply.actions.some(action => EDITOR_ACTIONS[action.kind].lane === 'workspace' || action.kind === 'history_action' || action.kind === 'draft_action' && action.action === 'finish');
-        const latest = await reauthorize(reply.kind === 'edit' || workspaceEdit ? 'write' : 'read');
+        const latest = await reauthorize(input.designDraft || reply.kind === 'edit' || workspaceEdit ? 'write' : 'read');
         if (workspaceEdit && (requestedRevision !== record.revision || latest.revision !== record.revision)) fail(409,'战术本已改变，请重新生成提案');
-        if (reply.kind === 'edit' && (requestedRevision !== record.revision || latest.revision !== record.revision)) {
+        // An isolated draft is appended only after client confirmation against the latest book.
+        if (!input.designDraft && reply.kind === 'edit' && (requestedRevision !== record.revision || latest.revision !== record.revision)) {
+          const editorData = input.editor.data;
           const operations = reply.operations || [reply.operation];
           const original = requestedRevision !== record.revision ? input.board.play : JSON.parse(record.data_json).plays.find(play => play.id === input.board.playId) || input.board.play;
           const current = JSON.parse(latest.data_json).plays.find(play => play.id === input.board.playId);

@@ -11,7 +11,7 @@
   <script type="module" src="./share-viewer.js"></script>
 </head>
 <body>
-  <header><img src="./assets/brand/icon-32.png" alt="" width="32" height="32">Playbook Studio<button id="language"></button></header>
+  <header><img src="./assets/brand/icon-32.png" alt="" width="32" height="32"><span>Playbook Studio</span><button id="language"></button></header>
   <main>
     <h1 aria-live="polite"></h1>
     <div id="status">
@@ -26,23 +26,36 @@
       <button hidden id="retry" data-copy="retry"></button>
     </div>
     <div id="viewer" hidden>
+      <div id="formation"></div>
       <div id="stage">
-        <div id="field"></div>
-        <!-- Lucide: Play, Pause, RotateCcw, Maximize, Minimize -->
-        <div id="controls">
-          <button id="toggle"><svg viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/><g><rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/></g></svg></button>
-          <button id="replay"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5"/></svg></button>
-          <input id="seek" type="range" min="0" value="0" step="0.01">
-          <span id="time"></span>
-          <button id="fullscreen"><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3 M21 8V5a2 2 0 0 0-2-2h-3 M3 16v3a2 2 0 0 0 2 2h3 M16 21h3a2 2 0 0 0 2-2v-3"/><g><path d="M8 3v3a2 2 0 0 1-2 2H3 M21 8h-3a2 2 0 0 1-2-2V3 M3 16h3a2 2 0 0 1 2 2v3 M16 21v-3a2 2 0 0 1 2-2h3"/></g></svg></button>
+        <div id="playback">
+          <div id="field"></div>
+          <!-- Lucide: Play, Pause, RotateCcw, Repeat, Maximize, Minimize -->
+          <div id="controls">
+            <button id="toggle"><svg viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/><g><rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/></g></svg></button>
+            <button id="replay"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5"/></svg></button>
+            <div id="progress">
+              <input id="seek" type="range" min="0" value="0" step="any">
+              <span id="time"></span>
+            </div>
+            <button id="speed" aria-pressed="false">0.5×</button>
+            <button id="loop" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3"/></svg></button>
+            <button id="fullscreen"><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3 M21 8V5a2 2 0 0 0-2-2h-3 M3 16v3a2 2 0 0 0 2 2h3 M16 21h3a2 2 0 0 0 2-2v-3"/><g><path d="M8 3v3a2 2 0 0 1-2 2H3 M21 8h-3a2 2 0 0 1-2-2V3 M3 16h3a2 2 0 0 1 2 2v3 M16 21v-3a2 2 0 0 1 2-2h3"/></g></svg></button>
+          </div>
         </div>
+        <aside id="study">
+          <section id="roles">
+            <h2 id="position-label" data-copy="position"></h2>
+            <div id="positions" role="group" aria-labelledby="position-label"><button id="all" data-copy="all"></button></div>
+          </section>
+          <section id="review">
+            <h2 id="focus" aria-live="polite" aria-atomic="true"></h2>
+            <div id="moments" role="group" aria-describedby="focus"></div>
+          </section>
+          <section><h2 data-copy="notes"></h2><p id="notes"></p></section>
+          <footer><strong id="access"></strong><div id="created"></div><div id="expiry"></div></footer>
+        </aside>
       </div>
-      <aside>
-        <strong id="formation"></strong>
-        <section><h2 data-copy="position"></h2><div id="positions"><button id="all" data-copy="all"></button></div></section>
-        <section><h2 data-copy="notes"></h2><p id="notes"></p></section>
-        <footer><strong id="access"></strong><div id="created"></div><div id="expiry"></div></footer>
-      </aside>
     </div>
   </main>
 </body>

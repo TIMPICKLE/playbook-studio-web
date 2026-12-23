@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import { readFileSync } from 'node:fs';
+import { STORAGE_KEY } from '../web/model.js';
 
 function readWeb(rel) {
   return readFileSync(new URL(`../web/${rel}`, import.meta.url), 'utf8');
@@ -52,6 +53,97 @@ test('mobile gestures, quick inspector entry, AI tab transition, and pinch-to-zo
 
   try {
     await import(`../web/app.js?mobileUx=${Date.now()}`);
+
+    await t.test('a single tap opens the assistant from the rail without opening Properties', () => {
+      const open = q('.compact-nav [data-action="assistant-task"]');
+      assert.ok(open, 'the assistant is a permanent action on the compact rail');
+      assert.equal(open.getAttribute('aria-controls'), q('.ba-panel').id);
+      assert.equal(open.getAttribute('aria-expanded'), 'false');
+      open.click();
+      assert.equal(q('.ba-panel').hidden, false);
+      assert.equal(open.getAttribute('aria-expanded'), 'true');
+      assert.equal(q('.workspace').classList.contains('inspector-open'), false);
+      q('[data-ba="close"]').click();
+      assert.equal(open.getAttribute('aria-expanded'), 'false');
+    });
+
+    await t.test('the comparison slider and a two-finger zoom leave the local AI proposal intact', async () => {
+      const before = win.localStorage.getItem(STORAGE_KEY);
+      q('[data-ba="open"]').click();
+      try {
+        q('[data-ba="mirror"]').click();
+        for (let i=0; i<20 && !q('[data-ba="compare"]'); i++) await new Promise(resolve=>setImmediate(resolve));
+        const preview = q('#field .assistant-preview');
+        assert.ok(preview, 'the built-in mirror action creates a real preview');
+        q('[data-ba="compare"]').click();
+        const slider = q('.assistant-compare-range');
+        pointer(slider, 'pointerdown', 185, 150);
+        slider.value = '75';
+        slider.dispatchEvent(new win.Event('input', { bubbles: true }));
+        pointer(slider, 'pointerup', 255, 150);
+        assert.ok(slider.isConnected, 'touching the slider must not dismiss comparison');
+        assert.equal(q('.pitch-stage').style.getPropertyValue('--compare-split'), '75%');
+        q('[data-ba="compare"]').click();
+        const pitch = q('.pitch-viewport');
+        pointer(pitch, 'pointerdown', 100, 110);
+        pointer(pitch, 'pointerdown', 200, 110, {id:2,primary:false});
+        pointer(pitch, 'pointermove', 255, 110, {id:2,primary:false});
+        pointer(pitch, 'pointerup', 255, 110, {id:2,primary:false});
+        pointer(pitch, 'pointerup', 100, 110);
+        assert.equal(q('#board-zoom-value').textContent, '155%');
+        assert.ok(preview.isConnected, 'zooming is a view change');
+        assert.ok(q('[data-ba="rehearse"]'));
+        assert.equal(win.localStorage.getItem(STORAGE_KEY),before);
+      } finally {
+        q('[data-ba="discard"]')?.click();
+        q('[data-ba="close"]').click();
+        q('[data-board-action="fit"]').click();
+      }
+    });
+
+    await t.test('touching the field during rehearsal does not raise an edit warning', () => {
+      q('.editor-mode [data-action="rehearse-mode"]').click();
+      try {
+        const toast = q('#toast');
+        toast.classList.remove('visible');
+        pointer(q('.pitch-viewport'), 'pointerdown', 110, 100);
+        pointer(q('.pitch-viewport'), 'pointerup', 110, 100);
+        assert.equal(toast.classList.contains('visible'), false);
+        assert.ok(q('#field').classList.contains('is-rehearsal'));
+      } finally {
+        q('.editor-mode [data-action="edit-mode"]').click();
+      }
+    });
+
+    await t.test('rehearsal budgets its taller transport before the next orientation change', () => {
+      const field = q('#field'), dock = q('.stage-dock'), nav = q('.compact-nav');
+      const height = () => parseFloat(q('.workspace').style.getPropertyValue('--board-height'));
+      const measure = (node, read) => {
+        const original = node.getBoundingClientRect;
+        node.getBoundingClientRect = read;
+        return () => { node.getBoundingClientRect = original; };
+      };
+      const restore = [
+        measure(field, () => ({top: 410})),
+        measure(dock, () => ({height: field.classList.contains('is-rehearsal') ? 170 : 56})),
+        measure(nav, () => ({height: 60})),
+      ];
+      try {
+        win.happyDOM.setWindowSize({width: 768, height: 1024});
+        win.dispatchEvent(new win.Event('resize'));
+        const initial = height();
+        q('.editor-mode [data-action="rehearse-mode"]').click();
+        assert.ok(height() < initial);
+        assert.ok(410 + height() + 170 + 60 <= 1024, 'the transport clears the fixed rail');
+        q('.editor-mode [data-action="edit-mode"]').click();
+        assert.equal(height(), initial);
+      } finally {
+        restore.forEach(reset => reset());
+        q('.editor-mode [data-action="edit-mode"]').click();
+        win.happyDOM.setWindowSize({width: 390, height: 844});
+        win.dispatchEvent(new win.Event('resize'));
+      }
+    });
 
     await t.test('swipe left dismisses sidebar drawer; short swipe keeps it open', () => {
       q('.compact-nav [data-action="sidebar"]').click();

@@ -3,12 +3,16 @@ import { t, getLocale } from './i18n.js';
 import { escapeHTML as e } from './model.js';
 import { getPlayLeague } from './game-formats.js';
 import { onboardingLabels } from './onboarding-steps.js';
+import { designExamples } from './play-design.js';
 
 const label = (zh, en) => getLocale() === 'en' ? en : zh;
 const pageSize = 12;
+const homeInputs = new WeakMap();
 
 // Lucide paths for the standalone, unbundled editor.
 const paths = {
+  spark:'m10 3 2.2 6.8L19 12l-6.8 2.2L10 21l-2.2-6.8L1 12l6.8-2.2L10 3ZM19 2v6m-3-3h6',
+  arrow:'M4 12h16m-6-6 6 6-6 6',
   plus:'M5 12h14M12 5v14',
   upload:'M12 15V3m-5 5 5-5 5 5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4',
   search:'M21 21l-4.34-4.34M19 11a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
@@ -30,7 +34,20 @@ export function firstTaskChecklist(progress, locale = getLocale()) {
 }
 
 function filters() {
-  return {all:label('全部','All'), favorite:label('收藏','Favorites'), offense:label('进攻','Offense'), defense:label('防守','Defense')};
+  return {all:label('全部','All'), favorite:label('收藏','Favorites'), offense:label('进攻','Offense'), defense:label('防守','Defense'), special:label('特勤','Special')};
+}
+
+function designBar() {
+  const placeholder = label('描述你的想法，例如三档短码，给右侧设计两条快传路线','Describe a play, e.g. two quick options on the right for 3rd & short');
+  return `<section class="home-design" aria-labelledby="home-design-label">
+    <div class="home-composer">
+      <label id="home-design-label" for="home-prompt">${icon('spark')}${label('AI 战术设计','AI play designer')}</label>
+      <input id="home-prompt" type="text" autocomplete="off" maxlength="1400" placeholder="${placeholder}">
+      <button type="button" data-design-start class="home-primary">${label('开始设计','Start designing')}${icon('arrow')}</button>
+    </div>
+    <div class="home-examples"><span>${label('本地范例','Local examples')}</span>
+      ${designExamples(getLocale()).map(item=>`<button type="button" data-design-start="${item.id}">${item.count}v${item.count} · ${item.title}</button>`).join('')}
+    </div></section>`;
 }
 
 function results({data, recentPlay, canEdit = true}, filter = 'all', query = '', limit = pageSize) {
@@ -38,7 +55,7 @@ function results({data, recentPlay, canEdit = true}, filter = 'all', query = '',
   const recent = recentPlay && plays.find(p => p.id === recentPlay.id);
   const ordered = recent ? [recent, ...plays.filter(p => p !== recent)] : plays;
   const matches = ordered.filter(p => (filter === 'all' || (filter === 'favorite' ? p.favorite : p.book === filter)) &&
-    [p.title,p.formation,p.category,p.personnel].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+    [p.title,p.formation,p.category,p.personnel,`${getPlayLeague(p,data?.settings?.league)}v${getPlayLeague(p,data?.settings?.league)}`].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
   const sides = {...filters(), special:label('特勤','Special teams')};
   const cards = matches.slice(0,limit).map((play,index) => {
     const preview = Array.isArray(play.players) && Array.isArray(play.routes)
@@ -53,9 +70,11 @@ function results({data, recentPlay, canEdit = true}, filter = 'all', query = '',
         <span class="home-caption"><strong>${e(play.title)}</strong>${play.favorite ? icon('star') : ''}</span>
         <span class="home-meta">${e(info)}</span>
       </button>
+      ${play.id && !play.reference && preview ? `<button type="button" class="home-review" data-cloud-action="enter-editor" data-home-action="review" data-review-id="${e(play.id)}" aria-label="${label('AI 复盘','AI review')} · ${e(play.title)}">${icon('spark')}${label('AI 复盘','AI review')}</button>` : ''}
     </article>`;
   }).join('');
-  return `<div class="home-grid">${cards || `<p role="status">${plays.length ? label('没有匹配的战术','No matching plays') : label('暂无战术','No plays yet')}</p>`}</div>
+  return `<div class="home-grid">${cards || `<p role="status">${plays.length ? label('没有匹配的战术','No matching plays') : label('暂无战术','No plays yet')}
+    ${plays.length ? `<button type="button" data-home-reset>${label('清除筛选','Clear filters')}</button>` : ''}</p>`}</div>
     ${matches.length > limit ? `<button class="home-more" type="button">${label('显示更多','Show more')} · ${limit} / ${matches.length}</button>` : ''}`;
 }
 
@@ -79,9 +98,10 @@ export function studioHome(options = {}) {
         <span>${user ? (book ? t(canEdit ? 'cloud.teamPlays' : 'cloud.readonly') : t('cloud.noBooksIntro')) : t('cloud.demoBadge')} ${data ? `· ${data.plays.length} ${label('个战术',data.plays.length === 1 ? 'play' : 'plays')}` : ''}</span></div>
         ${empty ? `<button data-cloud-action="migrate">${t('cloud.importExisting')}</button><button class="home-primary" data-cloud-action="new">${t('cloud.newTeamBook')}</button>` : canEdit ? `
           <button type="button" data-cloud-action="enter-editor" data-home-action="import">${icon('upload')}${label('导入','Import')}</button>
-          <button type="button" class="home-primary" data-cloud-action="enter-editor" data-home-action="new">${icon('plus')}${label('新建战术','New play')}</button>` : ''}
+          <button type="button" data-cloud-action="enter-editor" data-home-action="new">${icon('plus')}${label('新建战术','New play')}</button>` : ''}
       </div>
       ${empty ? `<section class="studio-choice-editor"><h2>${t('cloud.editBook')}</h2><button data-cloud-action="enter-editor">${t('cloud.enterBook')} →</button></section>` : `
+      ${canEdit && data ? designBar() : ''}
       <div class="home-tools"><div class="home-tabs" role="group" aria-label="${label('战术筛选','Filter plays')}">
         ${Object.entries(filters()).map(([key,text])=>`<button type="button" data-home-filter="${key}" aria-pressed="${key === 'all'}">${text}</button>`).join('')}
       </div><label>${icon('search')}<input type="search" aria-label="${search}" placeholder="${search}"></label></div>
@@ -95,16 +115,41 @@ export function studioHome(options = {}) {
 }
 
 export function mountHome(root, options) {
+  // A teammate's save can re-render Home in the middle of typing. Keep inputs
+  // only across a refresh of this mounted book. Leaving Home drops the key.
+  const userId=options.user?.id, bookId=options.book?.id;
+  const previous=homeInputs.get(root.firstElementChild);
+  const restore=userId && bookId && previous?.userId===userId && previous.bookId===bookId ? previous.read() : null;
   root.innerHTML = studioHome(options);
   const search = root.querySelector('input[type=search]');
   if (!search) return;
   const list = root.querySelector('.home-results');
   const buttons = root.querySelectorAll('[data-home-filter]');
-  let filter = 'all', limit = pageSize;
+  const prompt = root.querySelector('#home-prompt');
+  let filter = restore?.filter || 'all', limit = restore?.limit || pageSize;
+  if (userId && bookId) homeInputs.set(root.firstElementChild,{userId,bookId,read() {
+    const active=root.ownerDocument.activeElement;
+    const focus=active===search?'search':active===prompt?'prompt':null;
+    return {filter,limit,query:search.value,text:prompt?.value,focus,
+      selection:focus?[active.selectionStart,active.selectionEnd]:null};
+  }});
+  if (restore) {
+    search.value=restore.query;
+    if (prompt) prompt.value=restore.text || '';
+    if (search.value || filter!=='all' || limit>pageSize) {
+      for (const button of buttons) button.setAttribute('aria-pressed',String(button.dataset.homeFilter===filter));
+      list.innerHTML=results(options,filter,search.value,limit);
+    }
+    if (restore.focus) {
+      const field=restore.focus==='search'?search:prompt;
+      field?.focus({preventScroll:true});
+      field?.setSelectionRange(...restore.selection);
+    }
+  }
   function update(more = false) {
     limit = more ? limit + pageSize : pageSize;
     list.innerHTML = results(options,filter,search.value,limit);
-    if (more) list.querySelectorAll('.home-play button')[limit-pageSize]?.focus();
+    if (more) list.querySelectorAll('[data-home-action="open"]')[limit-pageSize]?.focus();
   }
   search.addEventListener('input', () => update());
   buttons.forEach(button => button.addEventListener('click', () => {
@@ -112,5 +157,24 @@ export function mountHome(root, options) {
     buttons.forEach(item => item.setAttribute('aria-pressed',String(item === button)));
     update();
   }));
-  list.addEventListener('click', event => { if (event.target.closest('.home-more')) update(true); });
+  list.addEventListener('click', event => {
+    if (event.target.closest('.home-more')) update(true);
+    if (event.target.closest('[data-home-reset]')) {
+      search.value = '';
+      root.querySelector('[data-home-filter="all"]').click();
+      search.focus();
+    }
+  });
+  const composer = root.querySelector('.home-design');
+  if (!composer) return;
+  composer.addEventListener('click', event => {
+    const start = event.target.closest('[data-design-start]');
+    if (start) options.onDesign?.({example:start.dataset.designStart, instruction:prompt.value.trim()});
+  });
+  prompt.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) {
+      event.preventDefault();
+      composer.querySelector('[data-design-start]').click();
+    }
+  });
 }

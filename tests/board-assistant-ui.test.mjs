@@ -75,17 +75,17 @@ test('cancel, play switch and editor exit discard late responses', async () => {
 });
 
 test('dictation produces editable text, without sending until the coach submits', async () => {
-  let recognition, sent = 0;
+  let sent = 0;
   class Speech {
-    constructor() { recognition = this; }
+    constructor() { Speech.current = this; }
     start() {}
     abort() {}
   }
   const f = fixture(() => { sent++; return {kind:'edit',message:'Done'}; }, undefined, Speech);
-  f.click('mic'); assert.equal(recognition.lang,'zh-CN');
-  recognition.onresult({results:[[{transcript:'C 先阻挡 DT'}]]}); recognition.onend();
+  f.click('mic'); assert.equal(Speech.current.lang,'zh-CN');
+  Speech.current.onresult({results:[[{transcript:'C 先阻挡 DT'}]]}); Speech.current.onend();
   assert.equal(f.q('[data-ba-prompt]').value,'C 先阻挡 DT'); assert.equal(sent,0);
-  f.click('mic'); recognition.onerror({error:'not-allowed'}); recognition.onend();
+  f.click('mic'); Speech.current.onerror({error:'not-allowed'}); Speech.current.onend();
   assert.match(f.q('.ba-status').textContent,/麦克风/);
   f.click('send'); await flush(); assert.equal(sent,1);
   f.assistant.destroy(); await f.win.happyDOM.abort();

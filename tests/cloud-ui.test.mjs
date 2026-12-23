@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import { readFileSync } from 'node:fs';
 import { clone, encodeWorkspace, starterWorkspace, STORAGE_KEY } from '../web/model.js';
-import { makeMaddenPlay, loadEditableEntries } from '../web/madden-model.js';
+import { hasEditableTrace, makeMaddenPlay, loadEditableEntries } from '../web/madden-model.js';
+import catalog from '../web/data/huddle-catalog.json' with { type: 'json' };
 import { EDITABLE_TRACES } from '../web/data/madden-editable.js';
 import { SharedWorkspace } from '../web/cloud.js';
 await loadEditableEntries([Object.values(EDITABLE_TRACES)[0].id]);
@@ -14,6 +15,8 @@ test('cloud editor restricts readers, saves editor changes, imports legacy JSON 
   const legacy = encodeWorkspace(starterWorkspace()); win.localStorage.setItem(STORAGE_KEY, legacy);
   const record = { id: 'book', title: 'Team', role: 'viewer', revision: 1, data: starterWorkspace() }, calls = [];
   record.data.plays[0] = makeMaddenPlay(Object.values(EDITABLE_TRACES)[0]);
+  const reference = makeMaddenPlay(catalog.plays.find(entry => !hasEditableTrace(entry.id)));
+  record.data.plays.push(reference);
   let poll, nextPoll;
   win.setInterval = callback => { poll = callback; return 1; };
   const names = ['window', 'document', 'navigator', 'localStorage', 'location', 'history', 'Image', 'Blob', 'requestAnimationFrame', 'cancelAnimationFrame', 'fetch'];
@@ -68,6 +71,55 @@ test('cloud editor restricts readers, saves editor changes, imports legacy JSON 
       win.document.body.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Delete', bubbles: true })); await settle();
       assert.equal(calls.filter(c => c.method === 'PUT').length, 0); assert.notEqual(record.data.plays[0].title, 'Unauthorized');
     });
+    await t.test('a touch viewer has inspection, playback and AI instead of unavailable editing actions', async () => {
+      const before = JSON.stringify(record.data);
+      win.happyDOM.setInnerWidth(390);
+      win.dispatchEvent(new win.Event('resize'));
+      try {
+        const nav = q('.compact-nav');
+        assert.ok(!nav.querySelector('[data-action="undo"],[data-action="redo"]'));
+        assert.ok(nav.querySelector('[data-action="assistant-task"]:not(:disabled)'));
+        const play = nav.querySelector('[data-action="play"]');
+        assert.ok(play && !play.disabled);
+        assert.ok(nav.querySelector('[data-action="export"]:not(:disabled)'));
+        assert.equal(q('.editor-mode [data-action="edit-mode"]').textContent.trim(), '查看战术');
+        assert.match(q('.play-header p').textContent, /查看团队战术/);
+        play.click();
+        assert.ok(q('#field').classList.contains('is-running'));
+        assert.equal(play.textContent.trim(), '暂停');
+        play.click();
+        assert.equal(q('#field').classList.contains('is-running'), false);
+        assert.equal(play.textContent.trim(), '播放');
+        q('.editor-mode [data-action="edit-mode"]').click();
+        assert.equal(JSON.stringify(record.data), before);
+        assert.equal(calls.filter(call => call.method === 'PUT').length, 0);
+      } finally {
+        win.happyDOM.setInnerWidth(1440);
+        win.dispatchEvent(new win.Event('resize'));
+      }
+    });
+    await t.test('opening a reference image from playback drops transport actions and returns to inspection', () => {
+      const originalId = record.data.plays[0].id;
+      win.happyDOM.setInnerWidth(390);
+      win.dispatchEvent(new win.Event('resize'));
+      try {
+        q('.compact-nav [data-action="play"]').click();
+        q(`[data-action="choose:${reference.id}"]`).click();
+        assert.ok(q('.workspace.reference-play'));
+        assert.ok(!q('.compact-nav [data-action="play"]'));
+        assert.ok(q('.compact-nav [data-action="export"]:not(:disabled)'));
+        assert.ok(!q('#field.is-rehearsal'));
+        assert.doesNotMatch(q('.play-header p').textContent, /收藏|笔记/);
+        assert.doesNotMatch(q('.canvas-hint').textContent, /右侧|笔记/);
+      } finally {
+        q(`[data-action="choose:${originalId}"]`).click();
+        win.happyDOM.setInnerWidth(1440);
+        win.dispatchEvent(new win.Event('resize'));
+      }
+      assert.ok(q('.compact-nav [data-action="play"]:not(:disabled)'));
+      assert.ok(!q('#field.is-running'));
+      assert.equal(calls.filter(call => call.method === 'PUT').length, 0);
+    });
     await t.test('viewers can resize and expand without changing shared data or issuing writes', async () => {
       const before = JSON.stringify(record.data), field = q('#field svg');
       assert.equal(q('[data-board-action="zoom-in"]').disabled,false);
@@ -83,6 +135,8 @@ test('cloud editor restricts readers, saves editor changes, imports legacy JSON 
     await t.test('a server role change enables editing and one save reaches the shared API, preserving legacy local data', async () => {
       record.role = 'editor'; await poll(); await settle();
       assert.equal(q('[data-prop="title"]').disabled, false);
+      assert.ok(q('.compact-nav [data-action="undo"]'));
+      assert.ok(!q('.compact-nav [data-action="play"]'));
       const input = q('[data-prop="title"]'); input.value = 'Cloud Mesh'; input.dispatchEvent(new win.Event('change', { bubbles: true }));
       await new Promise(resolve => setTimeout(resolve, 1000)); await settle();
       assert.equal(record.data.plays[0].title, 'Cloud Mesh'); assert.equal(calls.filter(c => c.method === 'PUT').length, 1);

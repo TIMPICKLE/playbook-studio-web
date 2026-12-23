@@ -1,5 +1,5 @@
 import { getLocale } from './i18n.js';
-import { assistantTasks, isMirrorCommand } from './assistant-tasks.js';
+import { assistantReview, assistantTasks, isMirrorCommand } from './assistant-tasks.js';
 import { escapeHTML as e } from './model.js';
 import en from './locales/board-assistant.en.js';
 import zh from './locales/board-assistant.zh-CN.js';
@@ -33,6 +33,10 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
         <label><span data-text="model"></span><input data-ba-model value="gpt-6.1-terra" maxlength="160" autocomplete="off" spellcheck="false"><small class="ba-model-hint" data-text="modelHint"></small></label>
         <label><span data-text="key"></span><input data-ba-key type="password" autocomplete="off" maxlength="512" spellcheck="false"></label><small data-text="keyHint"></small>
         <button type="button" class="ba-pill" data-ba="done" data-text="done"></button></div>
+        <section class="ba-review" hidden>
+          <button type="button" data-ba="review" aria-expanded="false" aria-controls="ba-review-body"><strong data-text="reviewTitle"></strong><span></span></button>
+          <div class="ba-review-body" id="ba-review-body" hidden></div>
+        </section>
         <div class="ba-tasks" hidden>
           <div class="ba-target"><strong></strong><button type="button" data-ba="facts" aria-expanded="false"></button></div>
           <div class="ba-facts" hidden></div>
@@ -89,6 +93,7 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
   let targetCandidates = [];
   let runState = 'idle', activeInstruction = '', lastError = null, lastAppliedTurns = [], floatingRequested = false;
   let staged = null, stagedTurns = [], selectedGroups = new Set(), groupError = '';
+  let reviewOpen = false, reviewRows = [], reviewIndex = 0, releaseReview, reviewDraft;
   let attachments = [], attachingFiles = false, selectedImportPlays = new Set(), activeImportIndex = 0;
   loadConnection(getModelConnection());
   const serverReady = () => !!getContext().serverConfigured;
@@ -308,6 +313,7 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
   }
   function tasksView() {
     const ctx = getContext(), tasks = q('.ba-tasks');
+    reviewView(ctx);
     tasks.hidden = !!presentation || sharedLesson || !config.hidden || !!staged || (!ctx.play && !onHandoff);
     if (tasks.hidden) return;
     const data = assistantTasks(ctx,getLocale());
@@ -317,12 +323,98 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     q('.ba-facts').hidden = !ctx.play || button('facts').getAttribute('aria-expanded') !== 'true';
     button('facts').hidden = !ctx.play;
     button('analysis').hidden = !onHandoff;
-    button('suggest').hidden = !ctx.play;
+    button('suggest').hidden = !ctx.play || !!ctx.play.reference;
     button('mirror').hidden = !ctx.play || !!ctx.readOnly || !!ctx.play.reference;
     for (const name of ['suggest','mirror','analysis']) {
       button(name).textContent = data[name];
       button(name).disabled = !!(pending || applying || continuing || attachingFiles || recognition || attachments.length);
     }
+  }
+  function reviewData(ctx = getContext()) {
+    const play = staged ? staged.reviewPlay?.() : ctx.play;
+    if (staged && (!play || staged.isVisible?.() === false || (staged.selectTurns && selectedGroups.size !== turnsOf(staged).length))) {
+      return {rows:[],reason:'stale'};
+    }
+    return assistantReview({play,selectedPlayerIds:ctx.selectedPlayerIds,staged:!!staged},getLocale());
+  }
+  function releaseMoment() {
+    panel.classList.remove('ba-review-moment');
+    button('expand').textContent = copy().expand;
+    releaseReview?.();
+    releaseReview = null;
+  }
+  function reviewView(ctx = getContext()) {
+    const section = q('.ba-review'), toggle = button('review'), body = q('.ba-review-body'), lang = copy();
+    section.hidden = !ctx.play || !!ctx.play.reference || sharedLesson || !!presentation || !config.hidden || !!(staged && !staged.reviewPlay);
+    const expanded = reviewOpen && !section.hidden;
+    toggle.setAttribute('aria-expanded',String(expanded));
+    toggle.querySelector('span').textContent = staged ? lang.reviewPreview : expanded ? lang.reviewBoard : lang.reviewFree;
+    body.hidden = !expanded;
+    body.replaceChildren();
+    if (!expanded) { releaseMoment(); reviewRows = []; return; }
+    const {rows,reason} = reviewData(ctx);
+    if (JSON.stringify(rows)!==JSON.stringify(reviewRows)) { releaseMoment(); reviewIndex = 0; }
+    reviewRows = rows;
+    const hint = doc.createElement('p');
+    hint.textContent = {reference:lang.reviewReference,empty:lang.reviewEmpty,missing:lang.reviewMissing,stale:lang.reviewStale}[reason] || lang.reviewHint;
+    body.append(hint);
+    if (!rows.length) return;
+    const busy = !!(pending || applying || continuing || attachingFiles || attachments.length || recognition);
+    rows.forEach((row,index)=>{
+      const pick = doc.createElement('button'), title = doc.createElement('strong'), text = doc.createElement('span');
+      pick.type = 'button'; pick.dataset.ba = 'review-focus'; pick.dataset.index = index;
+      pick.dataset.baReviewKind = row.kind;
+      pick.disabled = busy; pick.setAttribute('aria-pressed',String(index===reviewIndex));
+      title.textContent = row.title; text.textContent = row.text;
+      pick.append(title,text); body.append(pick);
+    });
+    const footer = doc.createElement('div'), notice = doc.createElement('small'), note = doc.createElement('p');
+    footer.className = 'ba-review-actions';
+    notice.textContent = lang.reviewDraft;
+    footer.append(pill('review-ask',lang.reviewAsk,busy),notice);
+    note.textContent = lang.reviewNote;
+    body.append(footer,note);
+  }
+  function openReview() {
+    if (destroyed || presentation || sharedLesson) return;
+    config.hidden = true;
+    panel.classList.remove('ba-collapsed');
+    refresh(); setOpen(true);
+    reviewOpen = true; reviewView();
+    q('.ba-content').scrollTop = 0;
+    button('review').focus({preventScroll:true});
+  }
+  function useReview(action, index) {
+    if (!reviewOpen || pending || applying || continuing || attachingFiles || attachments.length || recognition || sharedLesson || presentation || !config.hidden) return;
+    const row = reviewRows[index];
+    if (!row || JSON.stringify(row)!==JSON.stringify(reviewData().rows[index])) {
+      reviewView(); announce(copy().reviewChanged,true); return;
+    }
+    if (action === 'review-focus') {
+      releaseMoment();
+      const release = onHighlight?.([...row.playerIds,...row.routeIds],row.time);
+      if (release === false) { announce(copy().reviewBusy,true); return; }
+      if (typeof release === 'function') releaseReview = release;
+      reviewIndex = index;
+      for (const control of root.querySelectorAll('[data-ba="review-focus"]')) control.setAttribute('aria-pressed',String(Number(control.dataset.index)===index));
+      const compare = button('compare');
+      if (compare) { compare.setAttribute('aria-pressed','false'); compare.textContent = copy().compare; }
+      if (root.classList.contains('ba-floating')) {
+        panel.classList.add('ba-review-moment');
+        button('expand').textContent = fmt(copy().reviewReturn,{time:row.time.toFixed(1)});
+        button('expand').focus({preventScroll:true});
+      }
+      announce(row.text,false,true);
+      return;
+    }
+    const existing = promptText();
+    const draft = reviewDraft && existing.endsWith(reviewDraft.prompt) ? existing.slice(0,-reviewDraft.prompt.length) : existing;
+    const next = [draft.trimEnd(),row.prompt].filter(Boolean).join('\n');
+    if (next.length>prompt.maxLength) { announce(copy().reviewFull,true); return; }
+    selectedMode = 'auto'; clarification = ''; reviewDraft = row;
+    setPrompt(next); updateButtons(); prompt.focus();
+    prompt.setSelectionRange(0,0); prompt.scrollTop = 0;
+    announce(copy().reviewDraft,false,true);
   }
   function pill(action, text, disabled = false) {
     const control = doc.createElement('button');
@@ -573,9 +665,10 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     activeInstruction = ''; stopSpeech(); updateButtons(); announce(); outputView();
   }
   function reset() {
+    reviewOpen = false; reviewDraft = null;
     cancel({record:false}); continuing = null; discardStaged(false); clearAttachments(); clarification = ''; selectedMode = 'auto'; reply = null; thread.clear(); sessions.clear(); trace = []; runNumber = 0; runState = 'idle'; lastError = null; lastAppliedTurns = []; targetCandidates = [];
     q('.ba-trace').open = false;
-    prompt.value = ''; prompt.placeholder = copy().prompt;
+    prompt.value = ''; updatePromptHint();
     outputView(); updateButtons();
   }
   function showConfig(show) {
@@ -601,8 +694,7 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     prompt = active ? coveredPrompt : ordinaryPrompt;
     prompt.hidden = false; prompt.setAttribute('data-ba-prompt','');
     setPrompt(draft);
-    label(prompt, active ? copy().sharedPrompt : copy().prompt);
-    prompt.placeholder = active ? copy().sharedPrompt : clarification ? copy().clarified : copy().prompt;
+    updatePromptHint();
     attachmentsView(); announce(); updateButtons(); outputView();
     if (hadFocus) prompt.focus({preventScroll:true});
   }
@@ -617,6 +709,7 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
   }
   function syncPanelLayout() {
     const opened = !panel.hidden, dockHost = presentation?.host ?? getContext().dockHost;
+    if (!presentation) doc.querySelector('.compact-nav [data-action="assistant-task"]')?.setAttribute('aria-expanded',String(opened));
     const docked = !presentation && opened && (win.innerWidth <= 600 || !!win.matchMedia?.('(any-pointer: coarse)').matches);
     const floating = !presentation && opened && (docked || floatingRequested || !dockHost);
     root.classList.toggle('ba-floating', floating);
@@ -642,13 +735,23 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
   function close({clear = false, suspend = false} = {}) {
     // Collapsing is a view action: the uncommitted proposal and conversation stay intact.
     const returnFocus = root.contains(doc.activeElement);
+    releaseMoment();
     if (suspend) cancel();
     stopSpeech(); config.hidden = true; setOpen(false);
     if (clear) { key.value = ''; reset(); updateReadyBanner(); }
-    if (returnFocus) (presentation?.trigger ?? button('open')).focus();
+    if (returnFocus) {
+      const trigger = button('open');
+      const compact = !trigger.getClientRects().length && doc.querySelector('.compact-nav [data-action="assistant-task"]');
+      (presentation?.trigger || compact || trigger).focus();
+    }
+  }
+  function updatePromptHint(ctx = getContext(), lang = copy()) {
+    const hint = sharedLesson ? lang.sharedPrompt : ctx.play?.reference ? lang.referencePrompt : ctx.readOnly ? lang.viewPrompt : lang.prompt;
+    label(prompt,hint);
+    prompt.placeholder = !sharedLesson && clarification ? lang.clarified : hint;
   }
   function updateGuide(ctx = getContext(), lang = copy()) {
-    q('[data-ba-guide]').textContent = presentation?.guide ?? (ctx.readOnly ? lang.guideSearch : lang.guide);
+    q('[data-ba-guide]').textContent = presentation?.guide ?? (ctx.play?.reference ? lang.referenceGuide : ctx.readOnly ? lang.guideSearch : lang.guide);
   }
   function refresh() {
     const ctx = getContext(), lang = copy();
@@ -656,16 +759,17 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
       locale = getLocale();
       for (const n of root.querySelectorAll('[data-text]')) n.textContent = lang[n.dataset.text];
       for (const action of ['open','settings','close']) label(button(action), lang[action]);
-      label(prompt, sharedLesson ? lang.sharedPrompt : lang.prompt);
       q('[data-ba-drag]').title = lang.move;
       syncModelOptions();
     }
     if (scope !== ctx.scope) switchScope(ctx.scope);
     q('.ba-scope').textContent = ctx.title || '';
     updateGuide(ctx, lang);
-    button('edit').hidden = !!ctx.readOnly;
-    button('route-edit').hidden = !!ctx.readOnly;
-    prompt.placeholder = sharedLesson ? lang.sharedPrompt : clarification ? lang.clarified : lang.prompt;
+    const viewOnly = !!ctx.readOnly || !!ctx.play?.reference;
+    q('.ba-safety-strip').hidden = viewOnly;
+    button('edit').hidden = viewOnly;
+    button('route-edit').hidden = viewOnly;
+    updatePromptHint(ctx,lang);
     updateReadyBanner();
     updateButtons(); outputView();
   }
@@ -675,7 +779,12 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     refresh(); syncPanelLayout();
   }
   function open() {
-    refresh(); setOpen(true); prompt.focus();
+    panel.classList.remove('ba-collapsed');
+    refresh(); setOpen(true);
+    if (root.classList.contains('ba-docked')) {
+      const heading = q('#board-ai-heading');
+      heading.tabIndex = -1; heading.focus({preventScroll:true});
+    } else prompt.focus();
   }
   function openSettings() {
     if (destroyed || pending || applying) return;
@@ -730,6 +839,10 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     const lang = copy(), text = promptText().trim();
     const hasVision = attachments.length > 0 && typeof onVisionImport === 'function';
     if ((!text && !hasVision) || recognition || applying || continuing || attachingFiles) return;
+    const reviewing = reviewDraft && text.includes(reviewDraft.prompt);
+    if (reviewing && !reviewData().rows.some(row=>JSON.stringify(row)===JSON.stringify(reviewDraft))) {
+      reviewView(); announce(lang.reviewChanged,true); return;
+    }
     if (hasVision && getContext().readOnly) { announce(lang.readonly, true); return; }
     const ctx = getContext();
     const localMirror = !hasVision && !presentation && !sharedLesson && selectedMode !== 'search' && !!ctx.play && isMirrorCommand(text);
@@ -742,6 +855,7 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     if (staged && (!staged.stackable || hasVision)) { announce(lang.resolveFirst, true); return; }
     if (staged?.selectTurns && selectedGroups.size !== turnsOf(staged).length) { announce(lang.updateGroupsFirst,true); return; }
     if (!localMirror) setModelConnection(readConnection());
+    releaseMoment();
     const requestScope = getContext().scope;
     const control = new AbortController();
     pending = control;
@@ -796,6 +910,7 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
           })
         : await onRequest({prompt:instruction, mode:selectedMode, provider:provider.value, protocol:protocol.value, baseUrl:provider.value === 'custom' ? baseUrl.value.trim() : '', model:model.value.trim(),
             apiKey:key.value.trim(), signal:control.signal, locale:getLocale(), previous:conversationRecords(thread.records()),
+            ...(reviewing ? {reviewPlayerIds:reviewDraft.playerIds} : {}),
             onEvent(event) { if (pending === control && !control.signal.aborted && requestScope === getContext().scope) recordEvent(event); },
             onTool(name, args) {
               if (pending !== control || control.signal.aborted) return;
@@ -823,8 +938,8 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
       reply = result; runState = result.kind === 'preview' ? 'preview' : result.kind === 'clarify' ? 'clarify' : 'complete';
       if (result.kind === 'answer' && result.highlights) onHighlight?.(result.highlights);
       if (!presentation && result.kind === 'preview' && win.matchMedia?.('(max-width: 600px)').matches) panel.classList.add('ba-collapsed');
-      setPrompt('');
-      prompt.placeholder = sharedLesson ? lang.sharedPrompt : clarification ? lang.clarified : lang.prompt;
+      reviewDraft = null; setPrompt('');
+      updatePromptHint();
       outputView(); q('.ba-content').scrollTop = q('.ba-content').scrollHeight;
       announce(result.kind === 'search' ? lang.matches + ' · ' + result.items.length : result.message || lang.change, false, true);
       if (clarification) prompt.focus();
@@ -879,6 +994,11 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     if (!b || b.disabled) return;
     const action = b.dataset.ba;
     if (action === 'open') open();
+    else if (action === 'review') {
+      reviewOpen = !reviewOpen;
+      reviewView();
+    }
+    else if (action === 'review-focus' || action === 'review-ask') useReview(action,action==='review-focus' ? Number(b.dataset.index) : reviewIndex);
     else if (action === 'close' || action === 'properties') close();
     else if (action === 'float') { floatingRequested = !floatingRequested; syncPanelLayout(); }
     else if (action === 'facts') {
@@ -928,7 +1048,12 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     else if (action === 'mic') dictate();
     else if (action === 'add') void add(Number(b.dataset.index), b);
     else if (action === 'clear-mode') { selectedMode = 'auto'; updateButtons(); }
-    else if (action === 'expand') panel.classList.remove('ba-collapsed');
+    else if (action === 'expand') {
+      const moment = panel.classList.contains('ba-review-moment');
+      panel.classList.remove('ba-collapsed','ba-review-moment');
+      b.textContent = copy().expand;
+      if (moment) q('[data-ba="review-focus"][aria-pressed=true]')?.focus({preventScroll:true});
+    }
     else if (action === 'handoff' || action === 'analysis') {
       if (staged) { announce(copy().resolveFirst,true); return; }
       if (!pending && !applying && !continuing && !sharedLesson) onHandoff?.(action === 'handoff' ? reply : {kind:'handoff',scope});
@@ -1040,6 +1165,7 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     if (input.checked) selectedGroups.add(index); else selectedGroups.delete(index);
     groupError = '';
     const changed = selectedGroups.size !== turnsOf(staged).length;
+    reviewView();
     const apply = button('apply'), update = button('update-groups'), revert = button('revert');
     if (apply) apply.disabled = changed;
     if (revert) revert.disabled = changed;
@@ -1133,7 +1259,7 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
   function refreshPreview() { if (staged) outputView(); }
   function saveSession() {
     if (scope == null) return;
-    sessions.set(scope,{thread,reply:reply?.kind === 'preview' ? null : reply,trace,runNumber,clarification,selectedMode,prompt:promptText(),lastError,lastAppliedTurns,targetCandidates});
+    sessions.set(scope,{thread,reply:reply?.kind === 'preview' ? null : reply,trace,runNumber,clarification,selectedMode,prompt:promptText(),reviewDraft,lastError,lastAppliedTurns,targetCandidates});
   }
   function switchScope(next, {adopting = false} = {}) {
     if (scope === next) return;
@@ -1144,6 +1270,7 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     if (staged && !movingTransaction) discardStaged(true,TURN_STATUS.stale);
     saveSession();
     const saved = sessions.get(next);
+    reviewOpen = false; reviewDraft = saved?.reviewDraft;
     scope = next; thread = saved?.thread || createConversation();
     reply = saved?.reply || null; trace = saved?.trace || []; runNumber = saved?.runNumber || 0;
     clarification = saved?.clarification || ''; selectedMode = saved?.selectedMode || 'auto';
@@ -1166,5 +1293,5 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     open(); setPrompt(String(instruction || '').slice(0,prompt.maxLength)); updateButtons(); prompt.focus();
     if (submit) void send();
   }
-  return {mount, presentIn, setSharedLesson, refresh, refreshLayout:syncPanelLayout, refreshPreview, open, openSettings, close, destroy, adoptScope, notifyTransaction, compose, isServerConfigured: () => serverReady()};
+  return {mount, presentIn, setSharedLesson, refresh, refreshLayout:syncPanelLayout, refreshPreview, open, openReview, openSettings, close, destroy, adoptScope, notifyTransaction, compose, isServerConfigured: () => serverReady()};
 }

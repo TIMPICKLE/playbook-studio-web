@@ -112,20 +112,20 @@ function fixture(makeEngine,{notify=()=>{},IntersectionObserver,ResizeObserver}=
   return {win,doc,state,controller,frames,step(now){const all=[...frames.values()];frames.clear();all.forEach(fn=>fn(now));},async close(){controller.destroy();await win.happyDOM.abort();},visibility(value){hidden=value;doc.dispatchEvent(new win.Event('visibilitychange'));}};
 }
 test('digital drawing pauses offscreen, resumes on return, and ignores pointer movement outside the board',async()=>{
-  let observer,picks=0,draws=0;
-  class Observer{constructor(callback){this.callback=callback;observer=this;}observe(node){this.node=node;}disconnect(){this.disconnected=true;}}
+  let picks=0,draws=0;
+  class Observer{constructor(callback){this.callback=callback;Observer.current=this;}observe(node){this.node=node;}disconnect(){this.disconnected=true;}}
   const f=fixture(async()=>({status:'ready',mount(){},draw(){draws++;},refreshBackground(){},destroy(){},pick(){picks++;return null;}}),{IntersectionObserver:Observer});
   try{
     f.state.playing=true;f.doc.documentElement.dataset.visualMode='digital';await f.controller.sync();f.step(0);
     const stage=f.doc.querySelector('.pitch-stage');stage.getBoundingClientRect=()=>({left:100,top:100,width:500,height:400});
     f.doc.dispatchEvent(new f.win.PointerEvent('pointermove',{clientX:25,clientY:25,bubbles:true}));assert.equal(picks,0);
     f.doc.dispatchEvent(new f.win.PointerEvent('pointermove',{clientX:200,clientY:200,bubbles:true}));assert.equal(picks,1);
-    observer.callback([{target:observer.node,isIntersecting:false}]);
+    Observer.current.callback([{target:Observer.current.node,isIntersecting:false}]);
     assert.equal(f.frames.size,0);const before=draws;f.controller.presentTimeline(100);assert.equal(draws,before);
     f.doc.dispatchEvent(new f.win.PointerEvent('pointermove',{clientX:200,clientY:200,bubbles:true}));assert.equal(picks,1);
-    observer.callback([{target:observer.node,isIntersecting:true}]);await Promise.resolve();
+    Observer.current.callback([{target:Observer.current.node,isIntersecting:true}]);await Promise.resolve();
     assert.equal(f.frames.size,0);f.controller.presentTimeline(200);assert.ok(draws>before);
-  }finally{await f.close();assert.equal(observer.disconnected,true);}
+  }finally{await f.close();assert.equal(Observer.current.disconnected,true);}
 });
 
 test('a still board sleeps and coalesces drag updates into one draw and texture request per frame',async()=>{
@@ -182,8 +182,8 @@ test('hidden edits and selection-only updates refresh the visible field exactly 
 });
 
 test('a still board wakes on a changed hover or stage resize and then sleeps again',async()=>{
-  let resizeObserver;const draws=[];
-  class Observer{constructor(callback){this.callback=callback;resizeObserver=this;}observe(node){this.node=node;}disconnect(){this.disconnected=true;}}
+  const draws=[];
+  class Observer{constructor(callback){this.callback=callback;Observer.current=this;}observe(node){this.node=node;}disconnect(){this.disconnected=true;}}
   const f=fixture(async()=>({status:'ready',mount(){},destroy(){},draw(view){draws.push(view);},pick(){return {id:'raised'};}}),{ResizeObserver:Observer});
   try{
     f.doc.documentElement.dataset.visualMode='digital';f.doc.documentElement.dataset.effects='off';await f.controller.sync();
@@ -193,10 +193,10 @@ test('a still board wakes on a changed hover or stage resize and then sleeps aga
     assert.equal(draws.at(-1).hoveredId,'raised');assert.equal(f.frames.size,0);
     pointer(220,200);assert.equal(f.frames.size,0,'moving over the same raised piece does not change the scene');
     pointer(25,25);assert.equal(f.frames.size,1);f.step(16);assert.equal(draws.at(-1).hoveredId,null);
-    assert.equal(resizeObserver.node,stage);
-    resizeObserver.callback();f.win.dispatchEvent(new f.win.Event('resize'));
+    assert.equal(Observer.current.node,stage);
+    Observer.current.callback();f.win.dispatchEvent(new f.win.Event('resize'));
     assert.equal(f.frames.size,1);f.step(32);assert.equal(f.frames.size,0);assert.equal(draws.length,4);
-  }finally{await f.close();assert.equal(resizeObserver.disconnected,true);}
+  }finally{await f.close();assert.equal(Observer.current.disconnected,true);}
 });
 test('background readiness distinguishes startup, decoded scenes and vector fallback',async()=>{
   let resolve,ready=false,status='loading';

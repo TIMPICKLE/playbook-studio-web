@@ -69,7 +69,7 @@ export function createBoardTools(input, searchCatalog, film) {
     }
   }
   const commandKinds = new Set(Object.values(EDITOR_PLAY_COMMANDS).map(command => command.id));
-  const options = () => ({locale:input.locale,roster:input.editor?.data?.roster || [],formations:input.editor?.data?.formations || [],depthChart:input.editor?.data?.depthChart});
+  const options = () => ({locale:input.locale,designDraft:input.designDraft,roster:input.editor?.data?.roster || [],formations:input.editor?.data?.formations || [],depthChart:input.editor?.data?.depthChart});
   function assertReferences(operations) {
     const aliases = new Map();
     const local = (id,type) => typeof id === 'string' && id.startsWith('$') && aliases.get(id.slice(1)) === type;
@@ -109,7 +109,11 @@ export function createBoardTools(input, searchCatalog, film) {
         return {capabilities:capabilities().filter(command => !args.category || command.lane === args.category)};
       }},
     get_command_schema: {schema:object({command:string}),description:'Get the authoritative parameter schema for a discovered editor command.',
-      run(args) {const schema=(film && filmSchemas.get(args.command)) || editorCommandSchema(args.command);return schema ? {command:args.command,schema} : {error:'Unknown editor command. Consult list_capabilities.'};}},
+      run(args) {
+        if (input.designDraft && !commandKinds.has(args.command)) return {error:'Only diagram commands are available in this draft. Use preview_edit.'};
+        const schema=(film && filmSchemas.get(args.command)) || editorCommandSchema(args.command);
+        return schema ? {command:args.command,schema} : {error:'Unknown editor command. Consult list_capabilities.'};
+      }},
     ...(film ? {
       read_film: {schema:noArgs, description:'Read the film source, events and availability. A committed play can provide the live scene, time, theme, ball, focus, comparison, reference and lesson. A staged preview provides its own planned events and players for inspection. Check source, open and available before reporting an action.',
         run:() => observeFilm(() => film.read())},
@@ -137,14 +141,16 @@ export function createBoardTools(input, searchCatalog, film) {
       run: () => { boardRead = true; for (const route of input.board.routes) if (route.id) routeIds.add(route.id); const {play, ...board} = input.board;
         const diagram = play || board, count = getPlayLeague(diagram), flag5 = isFlag5Play(diagram), editable = !diagram.reference;
         const opposingSide = diagram.book === 'defense' ? 'offense' : 'defense';
+        const useFormat = flag5 || (input.designDraft && count!==11);
         return {...board, playersPerSide:count, gameFormat:flag5 ? 'flag5' : 'unspecified', capabilities: {
-          defenseFormations: editable ? (flag5 ? [...FLAG5_FORMATIONS.defense] : ['4-3']) : [],
-          defenseFormationCommand: flag5 ? (diagram.book === 'defense' ? 'formation_apply' : 'opponents_set') : 'defense_formation',
-          defenseFormationModes: flag5 ? [] : ['add', 'reset'], defensePlayerCount: flag5 ? 5 : 11, requiresEmptyDefenseForAdd: true, assignsCoverage: false,
+          defenseFormations: editable ? (useFormat ? formationOptions('defense',count) : ['4-3']) : [],
+          defenseFormationCommand: useFormat ? (diagram.book === 'defense' ? 'formation_apply' : 'opponents_set') : 'defense_formation',
+          defenseFormationModes: useFormat ? [] : ['add', 'reset'], defensePlayerCount: useFormat ? count : 11, requiresEmptyDefenseForAdd: true, assignsCoverage: false,
           currentSideFormations: editable ? formationOptions(diagram.book, count) : [],
           formationCommand:'formation_apply', opponentsCommand:'opponents_set', opponentsCount:count, defaultOpponentFormation:defaultFormation(opposingSide, count),
-          ...(flag5 ? { flag5Formations:FLAG5_FORMATIONS, tackleDefense:{command:'defense_formation',formation:'4-3',count:11},
-            addOpponents:{kind:'opponents_set',enabled:true,count:5},
+          ...(useFormat ? {addOpponents:{kind:'opponents_set',enabled:true,count}} : {}),
+          ...(flag5 ? { flag5Formations:FLAG5_FORMATIONS,
+            ...(!input.designDraft ? {tackleDefense:{command:'defense_formation',formation:'4-3',count:11}} : {}),
             formatNote:'Flag templates describe alignment only. Use formation_apply for your current side; opponents_set adds the default opposing formation. The center can receive. Do not default to blocking, tackling or kicking; competition rushing, QB-run and field rules remain unconfirmed.' } : {})}}; } },
     resolve_player: { schema: fields, description: 'Find the exact marker by label/role, explicit roster name, number or side. For relative positioning pass relation and relativeToId of a resolved anchor. Returns found, missing or ambiguous. Resolve every edit actor and block target before editing.',
       run(args) {
@@ -179,7 +185,10 @@ export function createBoardTools(input, searchCatalog, film) {
   };
   // Mode is a preference, not a second capability/permission system. An editor
   // can search an offensive catalog while viewing defense, or edit a found play.
-  const allowed = Object.keys(registry);
+  // A new, unsaved design has no workspace context or device actions.
+  const allowed = input.designDraft
+    ? ['read_board','resolve_player','resolve_players','preview_edit','get_command_schema']
+    : Object.keys(registry);
   const definitions = Object.entries(registry).filter(([name]) => allowed.includes(name)).map(([name, tool]) => ({ type: 'function',
     function: { name, description: tool.description, parameters: tool.schema } }));
   return { definitions, resolved, routeIds, candidates, didSearch: () => searched, didReadBoard: () => boardRead,

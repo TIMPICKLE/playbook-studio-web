@@ -151,13 +151,13 @@ test('a shared lesson covers earlier turns, in-flight private reads, trace and a
 });
 
 test('switching the shared screen preserves a multiline draft, stops dictation and reports a save conflict without its private detail', async t => {
-  let mic, request, rejectSave;
+  let request, rejectSave;
   const {q,assistant,lesson} = fixture(t, input => {
     request = input;
     return new Promise((resolve,reject) => { rejectSave = reject; });
   }, win => {
-    win.SpeechRecognition = class {
-      start() { mic = this; }
+    win.SpeechRecognition = class Speech {
+      start() { Speech.current = this; }
       abort() { this.aborted = true; }
     };
   });
@@ -165,7 +165,9 @@ test('switching the shared screen preserves a multiline draft, stops dictation a
   q('[data-ba-key]').value='test-key'; q('[data-ba=done]').click();
   const draft = 'First private line\nSecond private line';
   assistant.compose(draft);
-  q('[data-ba=mic]').click(); assert.ok(mic);
+  q('[data-ba=mic]').click();
+  const mic=q('[data-ba=mic]').ownerDocument.defaultView.SpeechRecognition.current;
+  assert.ok(mic);
   await lesson('open');
   assert.ok(mic.aborted); assert.equal(mic.onresult,null);
   assert.equal(q('[data-ba-prompt]').type,'password');

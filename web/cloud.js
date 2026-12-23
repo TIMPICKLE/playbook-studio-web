@@ -234,10 +234,10 @@ export class SharedWorkspace {
     const action = node.dataset.cloudAction;
     if (action === 'enter-roster') return this.setMode('roster');
     if (action === 'enter-editor') {
-      const { homeAction, playId } = node.dataset;
-      if (homeAction && (!this.current || (homeAction !== 'open' && !this.canEdit))) return;
+      const { homeAction, playId, reviewId } = node.dataset;
+      if (homeAction && (!this.current || (!['open','review'].includes(homeAction) && !this.canEdit))) return;
       this.setMode('editor');
-      if (homeAction && this.mode === 'editor' && !this.accessError) return this.hooks.homeAction?.(homeAction, playId);
+      if (homeAction && this.mode === 'editor' && !this.accessError) return this.hooks.homeAction?.(homeAction, playId || reviewId);
       return;
     }
     if (action === 'enter-analysis') return this.setMode('analysis');

@@ -8,15 +8,15 @@ trackpad is attached, while fine-pointer desktops retain their columns.
 ## Interaction
 
 - Drag a player, route control point, zone or annotation with one finger.
-- Empty turf in Select mode permits native scrolling/panning and browser pinch zoom.
-- The field zoom buttons remain independent of document zoom.
+- Pinch over the field to zoom the board without also zooming the page. Page zoom remains available outside the board.
+- While drawing, finish, cancel or remove the last point below the field. The controls stay outside the route's path.
 - A second finger cannot take ownership of an edit. Cancellation, lost pointer
   capture, app blur, backgrounding or rotation rolls back the unfinished movement.
-- AI on touch devices opens in a viewport layer so the field cannot clip it.
+- The bottom bar opens the AI assistant in a viewport layer. Tap a review moment to inspect it on the field, then return to the review. A pending preview has a separate playback clock.
 - Properties, Madden and roster dialogs use the visible viewport and safe areas.
   Long forms and short landscape screens retain scrollable content and actions.
 - Compact language selection lives in the page footer so it cannot obscure the
-  fixed playbook / field / properties navigation.
+  fixed playbook, assistant and properties navigation.
 
 ## Verification
 

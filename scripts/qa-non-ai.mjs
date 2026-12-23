@@ -79,8 +79,8 @@ async function run() {
   const runtime = process.env.PLAYWRIGHT_MODULE || '/opt/codex/runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.js';
   let browser;
   try {
-    const module = await import(pathToFileURL(runtime).href);
-    browser = await (module.default || module).chromium.launch({ headless:true, executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium', args:['--no-sandbox','--disable-dev-shm-usage'] });
+    const playwright = await import(pathToFileURL(runtime).href);
+    browser = await (playwright.default || playwright).chromium.launch({ headless:true, executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium', args:['--no-sandbox','--disable-dev-shm-usage'] });
   } catch(error) { await blocked(error.message.split('Call log:')[0]); return; }
   let site;
   try {

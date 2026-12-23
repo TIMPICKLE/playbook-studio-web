@@ -52,6 +52,23 @@ test('consecutive turns build on the staged preview and commit as one undoable t
     assert.equal(q('.board-ai').parentElement,q('.inspector-panel'),'the desktop assistant docks beside the board');
     assert.ok(q('.board-ai').classList.contains('ba-task-panel'));
 
+    // A measured moment on the committed play stays attached to the moving
+    // receiver if the coach then scrubs the main timeline.
+    ba('review').click();
+    q('[data-ba-review-kind="pass"]').click();
+    const receiver = `[data-player="${selected.ball.receiverId}"]`;
+    const ring = ()=>q(`.assistant-highlights ${receiver}`).getAttribute('transform');
+    const initialPosition=ring();
+    const timeline=q('#timeline');
+    timeline.value='4';
+    timeline.dispatchEvent(new win.Event('change',{bubbles:true}));
+    assert.notEqual(ring(),initialPosition);
+    assert.equal(ring(),q(`#field .pitch-stage > .pitch-svg ${receiver}`).getAttribute('transform'));
+    ba('review').click();
+    timeline.value='0';
+    timeline.dispatchEvent(new win.Event('change',{bubbles:true}));
+    assert.deepEqual(saved(),original);
+
     const first=await send('添加 4-3 防守',()=>[{kind:'defense_formation',formation:'4-3',mode:'add'}]);
     assert.equal(first.board.players.filter(player=>player.side==='defense').length,0);
     assert.equal(first.context.staged,undefined);
@@ -83,6 +100,43 @@ test('consecutive turns build on the staged preview and commit as one undoable t
       return [{kind:'route',playerId:context.focus.players[0].id,routeId:route.id,concept:'slant',depthYards:7}];
     });
     assert.equal(third.preview.effects[0].endDepthYards,7);assert.equal(changes().length,3);
+    assert.deepEqual(saved(),original);
+
+    // Only X changed his route. Teammates and the original pass must still run
+    // in the same rehearsal, or the user cannot judge the new route's timing.
+    const y = selected.players.find(player=>player.label==='Y');
+    const originalY = q(`#field .pitch-stage > .pitch-svg [data-player="${y.id}"]`);
+    const rehearsalY = () => q(`.assistant-preview [data-player="${y.id}"]`);
+    ba('rehearse').click();
+    assert.ok(rehearsalY(),'unchanged receiver is present in the rehearsal');
+    assert.ok(q('.assistant-rehearsal-time'));
+    const start = rehearsalY().getAttribute('transform');
+    await until(()=>rehearsalY()?.getAttribute('transform') !== start);
+    assert.equal(originalY.style.opacity,'0');
+    assert.ok(q('.assistant-preview #assistant-preview-ball'));
+    const liveClock=q('#timeline'), beforeClock=liveClock.value, scrub=q('.assistant-rehearsal-range');
+    assert.ok(scrub,'a proposal has a separate timeline');
+    scrub.value='1.7'; scrub.dispatchEvent(new win.Event('input',{bubbles:true}));
+    const pausedAt=rehearsalY().getAttribute('transform');
+    await new Promise(resolve=>win.requestAnimationFrame(resolve));
+    assert.equal(rehearsalY().getAttribute('transform'),pausedAt);
+    assert.match(q('.assistant-rehearsal-time').textContent,/1\.7/);
+    assert.equal(liveClock.value,beforeClock);
+    ba('compare').click(); ba('compare').click();
+    assert.equal(q('.assistant-rehearsal-time'),null);
+    assert.equal(q('.assistant-rehearsal-range'),null);
+    assert.equal(originalY.style.opacity,'','comparison restores the base under the static diff');
+    ba('review').click();
+    assert.match(q('.ba-review').textContent,/待确认预览/);
+    q('[data-ba-review-kind="pass"]').click();
+    assert.ok(q(`.assistant-highlights [data-player="${y.id}"]`));
+    assert.equal(q(`.assistant-highlights [data-player="${y.id}"]`).getAttribute('transform'),rehearsalY().getAttribute('transform'));
+    assert.notEqual(rehearsalY().getAttribute('transform'),start);
+    assert.match(q('.assistant-rehearsal-time').textContent,/3\.0/);
+    ba('review').click();
+    assert.equal(q('.assistant-rehearsal-time'),null);
+    assert.equal(q('.assistant-highlights'),null);
+    assert.equal(originalY.style.opacity,'');
     assert.deepEqual(saved(),original);
 
     // The third group deepens the route created by group two. Removing its
