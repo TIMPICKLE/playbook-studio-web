@@ -60,7 +60,7 @@ export function startGuestWorkspace({ showEditor, showRoster, showAnalysis, canL
     const button = event.target.closest('[data-cloud-action]');
     if (!button || !Object.hasOwn(destinations, button.dataset.cloudAction)) return;
     open(destinations[button.dataset.cloudAction], true);
-    if (current === 'editor' && button.dataset.homeAction) homeAction?.(button.dataset.homeAction, button.dataset.playId);
+    if (current === 'editor' && button.dataset.homeAction) homeAction?.(button.dataset.homeAction, button.dataset.playId || button.dataset.reviewId);
   });
   // Browser back/forward and bookmarked module links use the same view lifecycle.
   window.addEventListener('popstate', () => open(routeFromURL()));

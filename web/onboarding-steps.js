@@ -19,7 +19,7 @@ export function onboardingSteps(context, doc = document) {
     step('tools',context.reference ? (context.readOnly ? 'readonlyLibrary' : 'library') : context.readOnly ? 'rehearsal' : context.touch ? 'toolsTouch' : 'tools',context.reference ? find('#app .top-actions [data-action="madden-library"]','#app [data-action="madden-library"]') : find('#app .stage-dock'),'top'),
     ...(!context.reference ? [step('coachFilm','coachFilm',find('#app .coach-film-entry'),'bottom')] : []),
     step('properties',isVisible('#app .inspector') ? context.readOnly ? 'readonlyProperties' : 'properties' : 'propertiesMenu',find('#app .inspector','#app [data-action="inspector-panel"]'),'left'),
-    step('assistant',context.readOnly ? 'readonlyAssistant' : context.serverAiConfigured ? 'assistantReady' : 'assistant',find('.board-ai [data-ba="open"]','#app .task-panel-tabs [data-action="assistant-task"]'),'left'),
+    step('assistant',context.readOnly ? 'readonlyAssistant' : context.serverAiConfigured ? 'assistantReady' : 'assistant',find('#app .compact-nav [data-action="assistant-task"]','.board-ai [data-ba="open"]','#app .task-panel-tabs [data-action="assistant-task"]'),'left'),
     step('export',isVisible('#app .top-actions [data-action="export"]') ? (context.cloud ? 'exportCloud' : 'export') : (context.cloud ? 'moreMenuCloud' : 'moreMenuLocal'),find('#app .top-actions [data-action="export"]','#app .play-more-menu > summary'),'bottom'),
   ];
   if (context.id === 'analysis') return [

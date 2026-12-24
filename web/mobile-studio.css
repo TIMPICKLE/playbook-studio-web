@@ -24,7 +24,8 @@ html[data-visual-mode] :is(.panel-close, #main-content, [tabindex="-1"], .field-
   /* Native frosted-glass bottom tab bar */
   html[data-visual-mode] .compact-nav {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
     align-items: center;
     gap: 4px;
     padding: 6px max(10px, env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px));
@@ -61,6 +62,28 @@ html[data-visual-mode] :is(.panel-close, #main-content, [tabindex="-1"], .field-
   }
   html[data-visual-mode] .compact-nav button:disabled {
     opacity: 0.32;
+  }
+  /* The persistent rail replaces the trigger that used to cover the pitch. */
+  html[data-visual-mode] #field .board-ai .ba-fab {
+    display: none;
+  }
+  html[data-visual-mode] .compact-nav [data-action="assistant-task"] {
+    color: var(--text-1);
+    font-weight: 650;
+  }
+  html[data-visual-mode] .compact-nav [data-action="assistant-task"] svg {
+    color: var(--ui-preview, #b4d4ff);
+  }
+  /* Reference images support zoom and pan, but have no timed routes. */
+  html[data-visual-mode] .workspace.reference-play .canvas-heading {
+    display: flex;
+  }
+  html[data-visual-mode] .workspace.reference-play :is(.stage-dock, .canvas-actions),
+  html[data-visual-mode] .workspace[data-read-only="true"] :is(
+    .stage-dock .toolbar, .add-object-menu, .play-actions .vertical-rule,
+    .play-header button:disabled, .sidebar button[data-action="new"]
+  ) {
+    display: none;
   }
   html[data-visual-mode] .compact-nav :is([aria-pressed=true], [aria-expanded=true]) {
     color: var(--text-1);
@@ -105,7 +128,7 @@ html[data-visual-mode] :is(.panel-close, #main-content, [tabindex="-1"], .field-
     width: auto;
     margin-right: 48px;
   }
-  /* Phone overflow menu stays hidden on tablet/landscape where topbar & actions show */
+  /* Fine-pointer layouts retain the full utility bar. */
   html[data-visual-mode] .play-more-menu {
     display: none;
   }
@@ -201,7 +224,10 @@ html[data-visual-mode] :is(.panel-close, #main-content, [tabindex="-1"], .field-
   html[data-visual-mode] .workspace .editor-layout {
     padding: 0 max(10px, env(safe-area-inset-right, 0px)) 0 max(10px, env(safe-area-inset-left, 0px));
   }
+}
 
+@media screen and (max-width: 600px),
+       screen and (max-height: 500px) and ((max-width: 1180px) or ((max-width: 1400px) and (any-pointer: coarse))) {
   /* 2.1 Single-row sticky frosted Cloud Bar */
   html[data-visual-mode] .cloud-bar {
     position: sticky;
@@ -375,7 +401,11 @@ html[data-visual-mode] :is(.panel-close, #main-content, [tabindex="-1"], .field-
     display: none;
   }
 
-  /* 2.3 Collapse redundant Top Utility Bar on phones (moved to bottom nav & overflow menu) */
+}
+@media screen and (max-width: 600px),
+       screen and (max-height: 500px) and (max-width: 1180px),
+       screen and (max-width: 1400px) and (any-pointer: coarse) {
+  /* 2.3 Replace duplicate utilities with the touch rail and overflow menu. */
   html[data-visual-mode] .topbar {
     display: none !important;
   }
@@ -497,6 +527,9 @@ html[data-visual-mode] :is(.panel-close, #main-content, [tabindex="-1"], .field-
     top: calc(100% + 6px);
     z-index: 36;
     min-width: 196px;
+    max-height: calc(var(--visible-height, 100dvh) - 150px - env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 6px;
     display: grid;
     gap: 2px;
@@ -537,7 +570,23 @@ html[data-visual-mode] :is(.panel-close, #main-content, [tabindex="-1"], .field-
     flex: none;
     color: var(--text-2);
   }
+  html[data-visual-mode] .workspace.pitch-zoomed .touch-board-help {
+    display: none;
+  }
+  /* Viewer access is already shown in the cloud bar. Keep error and
+     recovery banners visible, along with their recovery actions. */
+  html[data-visual-mode] .workspace .readonly-banner[data-viewer] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    padding: 0;
+    margin: 0;
+  }
+}
 
+@media screen and (max-width: 600px) {
   /* 2.5 Single-row Canvas Heading (overflow: visible so popovers never clip!) */
   html[data-visual-mode] .canvas-heading {
     position: relative;
@@ -714,7 +763,7 @@ html[data-visual-mode] :is(.panel-close, #main-content, [tabindex="-1"], .field-
     box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65);
   }
 
-  /* 2.6 Field Stage, Sleek Context Capsule, Subtle AI Pill & Resize Handle */
+  /* 2.6 Field stage, selection controls and resize handle */
   html[data-visual-mode] .field-wrap {
     border-radius: 14px;
     box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 14px 36px rgba(0, 0, 0, 0.48);
@@ -824,37 +873,6 @@ html[data-visual-mode] :is(.panel-close, #main-content, [tabindex="-1"], .field-
     background: var(--accent-main);
     color: var(--on-accent);
     border-color: transparent;
-  }
-  /* Subtle glass AI pill on pitch so routes stay completely unobstructed */
-  html[data-visual-mode] .board-ai .ba-fab,
-  html[data-visual-mode] .board-ai.ba-docked .ba-fab {
-    min-height: 30px;
-    height: 30px;
-    min-width: 0;
-    padding: 0 10px;
-    top: 8px;
-    right: 8px;
-    gap: 4px;
-    border-radius: 999px;
-    background: rgba(20, 23, 27, 0.76);
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    color: var(--text-1);
-    font-size: 11.5px;
-    font-weight: 600;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-  }
-  html[data-visual-mode] .board-ai .ba-fab:hover,
-  html[data-visual-mode] .board-ai .ba-fab:active {
-    background: rgba(37, 42, 50, 0.9);
-    border-color: rgba(255, 255, 255, 0.28);
-    color: var(--text-1);
-  }
-  html[data-visual-mode] .board-ai .ba-fab svg {
-    width: 13px;
-    height: 13px;
-    color: var(--ui-info, #a7ccfa);
   }
   html[data-visual-mode] .board-height-resizer {
     min-height: 16px;
@@ -1115,10 +1133,271 @@ html[data-visual-mode] :is(.panel-close, #main-content, [tabindex="-1"], .field-
   }
 }
 
-/* --------------------------------------------------------------------------
-   3. Ultra-narrow Phone Safety (<= 360px)
-   -------------------------------------------------------------------------- */
+/* Reserve the existing dock's space during drawing. Keeping its box in the
+   layout prevents a resize from moving a player's route under a finger. */
+@media screen and ((max-width: 1180px) or ((max-width: 1400px) and (any-pointer: coarse))) {
+  /* The board already handles two fingers. Native page zoom on the same
+     surface doubles the scale and cancels the board's second pointer. */
+  html[data-visual-mode] #field:is(.tool-select, .is-rehearsal) .pitch-viewport {
+    touch-action: pan-y;
+  }
+  html[data-visual-mode] .pitch-zoomed #field:is(.tool-select, .is-rehearsal) .pitch-viewport {
+    touch-action: pan-x pan-y;
+  }
+  html[data-visual-mode] #field.is-rehearsal .pitch-viewport :is(.pitch-svg, [data-player], [data-zone], [data-annotation]) {
+    touch-action: inherit;
+  }
+  html[data-visual-mode] #field:has([data-action="finish-route"]) {
+    overflow: visible;
+  }
+  html[data-visual-mode] #field:has([data-action="finish-route"]) ~ :is(.stage-dock, .canvas-hint) {
+    visibility: hidden;
+  }
+  html[data-visual-mode] #field-context:has([data-action="finish-route"]) {
+    top: calc(100% + 7px) !important;
+    bottom: auto !important;
+    left: 0;
+    right: 0;
+    transform: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px;
+    gap: 4px;
+    max-width: none;
+    padding: 6px;
+    border-radius: 12px;
+    background: var(--night-1);
+    box-shadow: none;
+    overflow: visible;
+  }
+  html[data-visual-mode] #field-context:has([data-action="finish-route"]) .context-player {
+    min-width: 0;
+    overflow: hidden;
+    padding-inline: 5px;
+    gap: 4px;
+  }
+  html[data-visual-mode] #field-context:has([data-action="finish-route"]) :is(button, #draft-mode) {
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding-inline: 6px;
+    border-radius: 8px;
+    white-space: nowrap;
+  }
+  html[data-visual-mode] #field-context #draft-mode {
+    grid-column: 2 / -1;
+    width: 100%;
+  }
+  html[data-visual-mode] #field-context [data-action="undo-point"] {
+    grid-column: 1;
+  }
+  html[data-visual-mode] #field-context :is([data-action="undo-point"], [data-action="cancel-draft"]) {
+    background: var(--night-2);
+  }
+}
+
+/* Landscape phones already reserve a single row under the pitch. */
+@media screen and (min-width: 601px) and ((max-width: 1180px) or ((max-width: 1400px) and (any-pointer: coarse))) {
+  html[data-visual-mode] #field-context:has([data-action="finish-route"]) {
+    display: flex;
+    flex-wrap: nowrap;
+    padding: 0;
+    border: 0;
+    gap: 5px;
+  }
+  html[data-visual-mode] #field-context:has([data-action="finish-route"]) .context-player {
+    flex: 1;
+  }
+  html[data-visual-mode] #field-context #draft-mode {
+    width: auto;
+    max-width: 35%;
+  }
+  html[data-visual-mode] #field-context:has([data-action="finish-route"]) button {
+    flex-shrink: 0;
+  }
+}
+@media screen and (min-width: 601px) and (max-height: 500px) and ((max-width: 1180px) or ((max-width: 1400px) and (any-pointer: coarse))) {
+  /* Put book and account controls beside workspace navigation so the pitch
+     and transport still fit when the team header is present. */
+  html[data-visual-mode] body[data-workspace-mode="editor"] {
+    --landscape-cloud: min(50vw, 420px);
+  }
+  html[data-visual-mode] body[data-workspace-mode="editor"] #cloud-root:has(.cloud-bar) {
+    position: absolute;
+    z-index: var(--z-header, 20);
+    top: 0;
+    right: 0;
+    width: var(--landscape-cloud);
+  }
+  html[data-visual-mode] body.cloud-enabled[data-workspace-mode="editor"] .workspace-nav {
+    padding-right: var(--landscape-cloud);
+  }
+  html[data-visual-mode] body.cloud-enabled[data-workspace-mode="editor"] .locale-control {
+    display: none;
+  }
+  html[data-visual-mode] .cloud-enabled .workspace {
+    min-height: 0;
+  }
+  html[data-visual-mode] .workspace-nav {
+    padding-right: 244px;
+  }
+  html[data-visual-mode] .workspace-nav [data-workspace-mode] {
+    flex: 0 1 auto;
+  }
+  html[data-visual-mode] .play-header {
+    top: 0;
+    padding: 0;
+    min-height: 44px;
+    z-index: 3;
+  }
+  html[data-visual-mode] .play-header h1 {
+    font-size: 14px;
+  }
+  html[data-visual-mode] .canvas-heading {
+    top: 50px;
+  }
+  html[data-visual-mode] .workspace:not(.pitch-zoomed) .board-zoom-controls [data-board-action="fit"] {
+    display: none;
+  }
+  html[data-visual-mode] .board-zoom-controls [data-board-action="fit"] {
+    padding: 0 3px;
+    min-width: 44px;
+    font-size: 11px;
+  }
+  html[data-visual-mode] .stage-dock .playback {
+    display: grid;
+    grid-template-columns: 44px 44px minmax(0, 1fr) 44px;
+    gap: 4px;
+    padding: 6px;
+    border-radius: 12px;
+  }
+  html[data-visual-mode] .stage-dock :is(.playback-top, .playback-options, .transport) {
+    display: contents;
+  }
+  html[data-visual-mode] .stage-dock .playback-title {
+    grid-area: 1 / 1 / 2 / 3;
+    min-width: 0;
+  }
+  html[data-visual-mode] .stage-dock .playback-title small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: block;
+  }
+  html[data-visual-mode] .stage-dock #time-label {
+    grid-area: 1 / 3 / 2 / 5;
+    text-align: right;
+  }
+  html[data-visual-mode] .stage-dock #timeline {
+    grid-area: 2 / 1 / 3 / 5;
+    width: 100%;
+    min-height: 30px;
+  }
+  html[data-visual-mode] .stage-dock .speed-label {
+    grid-area: 3 / 3;
+    gap: 0;
+    font-size: 0;
+  }
+  html[data-visual-mode] .stage-dock .speed-label select {
+    width: 100%;
+    padding: 0 0 0 4px;
+  }
+  html[data-visual-mode] .stage-dock .playback [data-action="loop"] {
+    grid-area: 3 / 4;
+  }
+  html[data-visual-mode] #field:has([data-action="finish-route"]) ~ .stage-dock .toolbar {
+    visibility: visible;
+  }
+  html[data-visual-mode] #field:has([data-action="finish-route"]) ~ .board-height-resizer {
+    visibility: hidden;
+  }
+}
+
+@media screen and (max-width: 600px) and (max-height: 680px) {
+  html[data-visual-mode] .workspace:not(.reference-play) #field.is-rehearsal ~ .stage-dock {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+  html[data-visual-mode] #field.is-rehearsal ~ .stage-dock .editor-mode {
+    display: block;
+    padding: 0;
+    grid-area: 1 / 1;
+  }
+  html[data-visual-mode] #field.is-rehearsal ~ .stage-dock .editor-mode::before,
+  html[data-visual-mode] #field.is-rehearsal ~ .stage-dock [data-action="rehearse-mode"] {
+    display: none;
+  }
+  html[data-visual-mode] #field.is-rehearsal ~ .stage-dock .playback {
+    display: contents;
+  }
+  html[data-visual-mode] .stage-dock .playback-top {
+    grid-area: 1 / 2;
+    min-width: 0;
+    flex-wrap: nowrap;
+    padding: 0;
+    border: 0;
+  }
+  html[data-visual-mode] .stage-dock .speed-label {
+    font-size: 0;
+    gap: 0;
+  }
+  html[data-visual-mode] .stage-dock .transport {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+}
+
+/* The full English reset label can otherwise expand the layout viewport
+   as soon as the first pinch reveals it. */
+@media screen and (max-width: 420px) {
+  html[data-visual-mode] .workspace.pitch-zoomed .board-zoom-controls [data-board-action="fit"] {
+    width: 44px !important;
+    padding: 0 2px;
+    white-space: normal;
+    line-height: 1.1;
+  }
+}
+@media screen and (min-width: 601px) and (max-width: 755px) and (max-height: 500px) {
+  html[data-visual-mode] #field-context:has([data-action="finish-route"]) .context-player small,
+  html[data-visual-mode] #field-context [data-action="undo-point"] span {
+    display: none;
+  }
+}
+
+/* On a wide touch canvas, keep the timeline and mode switch in one row. */
+@media screen and (min-height: 501px) and ((max-width: 1180px) or ((max-width: 1400px) and (any-pointer: coarse))) {
+  @container editor-canvas (min-width: 921px) {
+    html[data-visual-mode] #field.is-rehearsal ~ .stage-dock {
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr);
+      align-items: center;
+    }
+    html[data-visual-mode] .stage-dock .playback {
+      flex-wrap: nowrap;
+      padding: 4px 8px;
+    }
+    html[data-visual-mode] .stage-dock :is(.playback-top, .transport) {
+      inline-size: auto;
+      flex-wrap: nowrap;
+    }
+    html[data-visual-mode] .stage-dock .playback-top {
+      order: 2;
+    }
+  }
+}
+
+/* Ultra-narrow phones */
 @media screen and (max-width: 360px) {
+  html[data-visual-mode] .workspace.pitch-zoomed .board-advanced {
+    display: none;
+  }
+  html[data-visual-mode] .canvas-heading,
+  html[data-visual-mode] .canvas-heading .board-size-controls,
+  html[data-visual-mode] .canvas-heading .canvas-actions {
+    gap: 3px;
+  }
+  html[data-visual-mode] .board-zoom-controls output {
+    min-width: 0;
+    width: 32px;
+  }
   html[data-visual-mode] .cloud-bar-actions > button {
     padding: 0 5px;
     font-size: 10.5px;

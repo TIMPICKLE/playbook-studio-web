@@ -57,7 +57,8 @@ An American football workspace for drawing plays, 3D rehearsal, coach film revie
 |---|---|
 | **Edit plays** | **5v5 flag football** and 6–12 player formats; multi-player selection & group edits; routes, blocks, motion, passes, coverage zones and text; mirroring, templates, undo and redo |
 | **Coach film room** | Desktop full-screen teaching playback: jump to release/arrival markers, compare two players' depth, pin reference frames and author private on-device lessons |
-| **Home** | Home shows plays from the active playbook. Search by play name or formation, or reopen the most recent play. With edit access, choose **New play** or **Import**. Find **Player management** in the secondary navigation. |
+| **AI play designer** | Describe a play on Home, rehearse the editable draft, request changes or go back one version, then save it as a new play. Try three local examples without a model. |
+| **Home** | Search by name, formation or format. Filter by favorites, offense, defense or special teams. Choose **AI review** on a play card to check spacing and pass timing. Writers can still create manually or import. |
 | **Quick tour** | Start it manually beside the desktop language selector or in the mobile `⋯` menu. It never starts automatically. |
 | **Import plays** | **Import** offers two paths: load playbook JSON without a model, or open the separate image/PDF dialog with a vision model and API key. |
 | **Read-only cloud sharing** | An `owner` can create public or team links, an `editor` can create team links only, and a `viewer` cannot create links. Choose 1, 7 or 30 days, then copy the link or show the QR code. You can revoke the link early. |
@@ -123,7 +124,7 @@ In the desktop editor, choose **Display mode → Digital**. Click the brightness
 
 ## AI features
 
-Playbook Studio provides two complementary AI workspaces sharing one browser model connection, both tailored to American football diagrams and coaching facts:
+Home design, the board assistant, matchup analysis and visual import share a browser model connection. Start with **5v5 · Slant & flat** or choose **AI review** on a play card without a key. Generating drafts requires a tool-capable model.
 
 ### 1. Board AI assistant (editing, rehearsal and film room)
 

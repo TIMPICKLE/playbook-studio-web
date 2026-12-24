@@ -15,6 +15,46 @@ const outputs=messages=>messages.filter(message=>message.role==='tool').map(mess
 const post=(db,path,user,body)=>handleApi(new Request('https://test.local/api'+path,{method:'POST',headers:{origin:'https://test.local','content-type':'application/json'},body:JSON.stringify(body)}),{DB:db},user);
 const stored=(db,id)=>db.sql.prepare('SELECT data_json,revision FROM workspaces WHERE id=?').get(id);
 
+test('isolated play design uses only the unsaved draft, requires edit access and never writes the book',async t=>{
+  const db=database(t);
+  const data=starterWorkspace();
+  data.roster[0].name='Private roster marker';
+  data.plays[1].title='Other team play marker';
+  const book=await(await post(db,'/workspaces',owner,{title:'Test studio',data})).json();
+  const {designSeed}=await import('../web/play-design.js');
+  const draft=designSeed({count:5},'en');
+  const path=`/workspaces/${book.id}/play-design`;
+  const body={instruction:'Design a quick throw',designDraft:true,board:{play:draft},model,revision:book.revision};
+  const operations=[{kind:'play_update',patch:{notes:'Read the flat.'}}];
+  const before=stored(db,book.id);
+  let calls=0;
+  t.mock.method(globalThis,'fetch',async(_url,options)=>{
+    calls++;
+    const {messages,tools}=JSON.parse(options.body), evidence=outputs(messages);
+    assert.doesNotMatch(options.body,/Private roster marker|Other team play marker/);
+    assert.ok(!tools.some(tool=>['read_editor','preview_actions','control_film','search_madden'].includes(tool.function.name)));
+    const schema=tools.find(tool=>tool.function.name==='submit_result').function.parameters.properties.result;
+    assert.deepEqual(schema.oneOf.map(option=>option.properties.kind.const),['edit','answer','clarify']);
+    assert.match(messages[0].content,/opponents_set/);
+    assert.doesNotMatch(messages[0].content,/search_madden|preview_actions/);
+    if(!evidence.length)return response(call('read_board',{}));
+    assert.equal(evidence[0].playId,draft.id);
+    if(evidence.length===1)return response(call('preview_edit',{operations}));
+    return response(final({kind:'edit',operations}));
+  });
+  assert.equal((await post(db,path,viewer,body)).status,404);
+  db.sql.prepare('INSERT INTO members(workspace_id,user_id,role,joined_at) VALUES(?,?,?,?)').run(book.id,viewer.userId,'viewer',Date.now());
+  assert.equal((await post(db,path,viewer,body)).status,403);
+  assert.equal((await post(db,path,owner,{...body,designDraft:false})).status,400);
+  assert.equal((await post(db,`/workspaces/${book.id}/board-assistant`,owner,body)).status,400);
+  assert.equal(calls,0);
+  const reply=await post(db,path,owner,body);
+  assert.equal(reply.status,200);
+  assert.deepEqual((await reply.json()).operations,operations);
+  assert.equal(calls,3);
+  assert.deepEqual(stored(db,book.id),before);
+});
+
 test('Worker builds editor context from its stored workspace and overlays only the current working play',async t=>{
   const db=database(t);
   const book=await(await post(db,'/workspaces',owner,{title:'Authoritative editor',data:starterWorkspace({demoDepth:true})})).json();
@@ -133,6 +173,19 @@ test('Worker catalog import proposals use searched server catalog IDs and canoni
     editor:{catalogRows:[{id:'client-fake-catalog',name:'Fabricated play'}]},candidates:[{id:'client-fake-catalog'}]});
   assert.equal(result.status,200);assert.deepEqual((await result.json()).actions,[{kind:'catalog_import',catalogId:selected.id}]);
   assert.deepEqual(stored(db,book.id),before);
+});
+
+test('cloud designs require a draft-aware endpoint and never retry as an editor session',async()=>{
+  const data=starterWorkspace(),play=data.plays[0];
+  const paths=[];
+  await assert.rejects(requestBoardAssistant({designDraft:true,instruction:'Try a slant',board:{play},editor:{data},model,
+    workspace:{id:'workspace-real',revision:7},request:async(path,{body})=>{
+      paths.push(path);
+      assert.equal(body.designDraft,true);
+      assert.equal(body.editor,undefined);
+      throw Error('Service not upgraded');
+    }}),/Service not upgraded/);
+  assert.deepEqual(paths,['/api/workspaces/workspace-real/play-design']);
 });
 
 test('browser cloud requests send the current board and device view without duplicating the full workspace',async()=>{

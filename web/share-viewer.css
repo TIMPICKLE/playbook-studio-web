@@ -19,43 +19,83 @@
   accent-color: var(--accent);
 }
 body { width: min(1192px, calc(100% - 56px), max(900px, 125dvh + 128px)); margin: auto; padding-bottom: 28px; overflow-wrap: anywhere }
-header, #controls, button { display: flex; align-items: center; gap: 8px }
+header, #controls, #progress, button { display: flex; align-items: center; gap: 8px }
 header { height: 64px; border-bottom: 1px solid var(--line); font-weight: 650 }
 button, input { font: inherit; color: inherit; border-radius: 6px; min-height: 44px }
 button { border: none; background: transparent; justify-content: center; cursor: pointer; padding: 0 10px; font-size: 14px; font-weight: 600 }
 button:hover { background: #313236 }
 button:active { opacity: .75 }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
-#language, #fullscreen { margin-left: auto }
-#language, h2, footer { color: var(--muted) }
-h1 { font: 800 32px/1.18 'Big Shoulders Display', system-ui, sans-serif; margin: 20px 0 }
-h2 { font-size: 14px; margin: 0 0 12px }
-#viewer { display: grid; grid-template-columns: minmax(0,1fr) 300px; gap: 32px; align-items: start }
-#stage { background: var(--surface); border-radius: 8px; overflow: hidden }
+#language, #controls.still #fullscreen { margin-left: auto }
+#language, h2, footer, #formation { color: var(--muted) }
+h1 { font: 800 32px/1.18 'Big Shoulders Display', system-ui, sans-serif; margin: 20px 0 4px }
+h2 { font-size: 14px; margin: 0 0 10px }
+#formation { font-size: 14px; margin-bottom: 18px }
+#stage { display: grid; grid-template-columns: minmax(0,1fr) 324px; gap: 28px; align-items: start }
+#playback { background: var(--surface); border-radius: 8px; overflow: hidden; container-type: inline-size }
 #field { aspect-ratio: 5/4; background: #1a1c20 }
+#field:has(.reference-svg) { aspect-ratio: 1000/560 }
 .pitch-svg { display: block; width: 100%; height: 100%; user-select: none }
 .player-token { cursor: pointer }
-.dim { opacity: .23 }
+.dim { opacity: .3 }
 .player-token:hover { opacity: 1 }
-.selection-ring { stroke: var(--accent); stroke-width: 4 }
-#controls { padding: 10px 14px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums }
-#controls button { width: 44px; flex: none }
+.selection-ring { stroke: var(--accent); stroke-width: 5 }
+#field:has(.selection-ring) [data-route]:not(.dim) .route-stroke { stroke-width: 4.5 }
+@container (max-width: 560px) {
+  .player-symbol { transform: scale(1.25) }
+  .player-label[font-size="17"] { font-size: 19px }
+  .route-stroke { stroke-width: 3.5 }
+  #field:has(.selection-ring) [data-route]:not(.dim) .route-stroke { stroke-width: 5.5 }
+}
+#controls { padding: 8px 12px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; gap: 6px }
+#controls button { width: 44px; flex: none; padding: 0 }
+#controls [aria-pressed=true], #positions [aria-pressed=true], #moments [aria-current=true] {
+  border-color: var(--accent); background: #2b2619; color: var(--accent)
+}
+#speed, #loop { border: 1px solid transparent }
 #controls svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
 #toggle, form button, #retry { background: var(--accent); color: #121212 }
 #toggle { border-radius: 50% }
 #toggle svg { fill: currentColor; stroke: none }
-#seek { flex: 1; min-width: 0; cursor: pointer; margin: 0 8px }
-#time { font-size: 13px; white-space: nowrap }
-#stage:is(:fullscreen,.expanded) { position: fixed; inset: 0; z-index: 1; width: 100%; height: 100dvh; display: flex; flex-direction: column; border-radius: 0 }
-#stage:is(:fullscreen,.expanded) #field { flex: 1; min-height: 0; aspect-ratio: auto }
+#progress, #seek { flex: 1; min-width: 0 }
+#progress { margin: 0 8px }
+#seek { cursor: pointer; margin: 0 }
+#time { font-size: 13px; white-space: nowrap; min-width: 11ch; text-align: right }
+@container (max-width: 475px) {
+  #controls { flex-wrap: wrap; justify-content: space-between; padding: 0 12px 8px; row-gap: 0 }
+  #progress { flex: 1 0 100%; order: -1; margin: 0; gap: 14px }
+  #controls.still { padding: 4px 8px }
+}
+#stage:is(:fullscreen,.expanded) {
+  position: fixed; inset: 0; z-index: 1; width: 100%; height: 100dvh; background: #0c0d0f;
+  overflow: auto; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)
+}
+#stage:is(:fullscreen,.expanded) #playback { border-radius: 0 }
+#stage:is(:fullscreen,.expanded) #study { padding: 16px 16px 16px 0 }
 body:has(.expanded) { overflow: hidden }
-aside { display: grid; gap: 24px; min-width: 0 }
-#formation { font-size: 18px }
-#positions { display: grid; grid-template-columns: repeat(auto-fit,minmax(66px,1fr)); gap: 8px }
-#positions button { background: var(--surface); border: 1px solid var(--line); padding: 4px; gap: 5px; font-variant-numeric: tabular-nums }
-#positions [data-id]::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--player) }
-#positions button:hover { border-color: var(--muted) }
-#positions [aria-pressed=true] { border-color: var(--accent); background: #2b2619; color: var(--accent) }
+aside { display: grid; gap: 22px; min-width: 0; align-content: start; container-type: inline-size }
+aside section { min-width: 0 }
+#positions, #moments { display: grid; gap: 6px; font-variant-numeric: tabular-nums }
+#positions { grid-template-columns: repeat(auto-fit,minmax(48px,1fr)) }
+#positions button, #moments button { background: var(--surface); border: 1px solid var(--line); padding: 4px; gap: 4px; font-size: 13px }
+#positions [data-id]::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--player) }
+#positions button:hover, #moments button:hover { border-color: var(--muted) }
+#moments { grid-template-columns: repeat(auto-fit,minmax(68px,1fr)) }
+#moments button { flex-direction: column; line-height: 1.25; padding: 7px 3px }
+#moments span { font-size: 12px; color: var(--muted); font-weight: 500 }
+@container (min-width: 294px) and (max-width: 410px) {
+  #positions { grid-template-columns: repeat(6,minmax(0,1fr)) }
+}
+@container (max-width: 350px) {
+  #positions button { gap: 3px; padding-inline: 2px; font-size: 12px }
+  #positions [data-id]::before { width: 4px; height: 4px }
+}
+@container (max-width: 292px) {
+  #moments { grid-template-columns: repeat(auto-fit,minmax(56px,1fr)) }
+  #moments button { font-size: 12px; padding: 6px 2px }
+}
+#focus { color: #fafafa; margin-bottom: 8px }
+#review:has(#moments[hidden]) h2 { margin-bottom: 0 }
 #notes { white-space: pre-wrap; margin: 0 }
 footer { border-top: 1px solid var(--line); padding-top: 18px; font-size: 13px; line-height: 1.9 }
 footer strong { color: white; font-size: 14px }
@@ -64,15 +104,44 @@ main:has(#viewer[hidden]) { max-width: 380px; margin: 14dvh auto 0 }
 form input { display: block; width: 100%; margin: 6px 0 18px; padding: 0 12px; background: var(--surface); border: 1px solid #626366; font-size: 16px }
 form button, #retry { width: 100% }
 @media (max-width: 840px) {
-  body { width: calc(100% - 32px); max-width: 700px }
-  header { height: 56px }
-  h1 { font-size: 26px; margin: 16px 0 }
-  #viewer { grid-template-columns: minmax(0,1fr); gap: 16px }
-  aside { gap: 16px }
-  #positions { grid-template-columns: repeat(4,minmax(0,1fr)) }
+  body { width: calc(100% - 24px); max-width: 680px }
+  header { height: 48px }
+  header img { width: 26px; height: 26px }
+  h1 { font-size: 25px; margin: 12px 0 2px }
+  h2 { margin-bottom: 6px }
+  #formation { font-size: 13px; margin-bottom: 12px }
+  #stage { grid-template-columns: minmax(0,1fr); gap: 14px }
+  aside { gap: 14px }
+  /* Long notes must scroll below the playback controls in portrait fullscreen. */
+  #stage:is(:fullscreen,.expanded) { align-content: start; grid-template-rows: max-content max-content }
+  #stage:is(:fullscreen,.expanded) #study { padding: 0 12px 12px }
 }
-@media (max-width: 480px) {
-  #controls { gap: 2px; padding: 8px 4px }
-  #time { font-size: 12px }
-  #seek { margin: 0 5px }
+@media (min-width: 841px), (min-width: 560px) and (max-height: 540px) {
+  #stage:is(:fullscreen,.expanded) { grid-template-rows: minmax(0,1fr) }
+  #stage:is(:fullscreen,.expanded) #study { overflow: auto; max-height: 100%; padding-left: 4px }
+  #stage:is(:fullscreen,.expanded) #playback { height: 100%; display: flex; flex-direction: column }
+  #stage:is(:fullscreen,.expanded) #field { flex: 1; min-height: 0; aspect-ratio: auto }
+}
+@media (min-width: 560px) and (max-height: 540px), (max-width: 559px) and (max-height: 745px) {
+  body { width: calc(100% - 24px); max-width: none }
+  body:has(#viewer:not([hidden])) header { border-bottom: 0; position: absolute; right: 12px; height: 48px }
+  body:has(#viewer:not([hidden])) header :is(img,span) { display: none }
+  body:has(#viewer:not([hidden])) h1 { margin: 4px 92px 0 0; font-size: 22px }
+  #formation { margin: 0 92px 6px 0; font-size: 12px }
+  #stage, aside { gap: 10px }
+  h2, #focus { margin-bottom: 4px }
+}
+@media (min-width: 560px) and (max-height: 540px) {
+  #stage { grid-template-columns: minmax(0,1fr) max(246px,39%); gap: 12px }
+  #playback { height: calc(100dvh - 62px); display: flex; flex-direction: column; position: sticky; top: 4px }
+  #field { flex: 1; min-height: 0; aspect-ratio: auto }
+  aside { gap: 12px }
+  h2 { margin-bottom: 6px }
+  #stage:is(:fullscreen,.expanded) #study { padding: 8px }
+}
+@media (max-width: 559px) and (max-height: 660px) {
+  #stage, aside { gap: 6px }
+  #stage:not(:fullscreen,.expanded) #field { width: 100%; max-height: max(195px,100svh - 356px) }
+  #controls { padding-bottom: 4px }
+  #moments button { padding-block: 4px }
 }

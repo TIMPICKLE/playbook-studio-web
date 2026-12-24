@@ -13,7 +13,7 @@ function copyPlay(source) {
   for (const item of [...play.routes, ...play.zones, ...play.annotations]) item.id = uid();
   for (const route of play.routes) {
     route.playerId = players.get(route.playerId);
-    if (route.blockTargets) route.blockTargets = route.blockTargets.map(id => players.get(id));
+    if (route.blockTargets) route.blockTargets = route.blockTargets.map(id => id === null ? null : players.get(id));
   }
   for (const key of ['holderId','receiverId']) if (play.ball[key]) play.ball[key] = players.get(play.ball[key]);
   return validatePlay(play);

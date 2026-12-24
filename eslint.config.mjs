@@ -11,6 +11,9 @@ const eslintConfig = defineConfig([
     ".next/**",
     "out/**",
     "build/**",
+    // prepare-web copies web/ here, including the third-party bundles.
+    "public/editor/**",
+    "web/vendor/**",
     "next-env.d.ts",
     "promo-video/**",
   ]),

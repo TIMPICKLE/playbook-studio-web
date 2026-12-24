@@ -6,6 +6,41 @@
   text-align:start; color:var(--ui-text,#f3f4f6);
 }
 .board-ai [hidden] { display:none!important; }
+.board-ai .ba-review {
+  margin:12px; border-radius:var(--r-control,8px);
+  border:1px solid var(--ui-border-strong,#ffffff24);
+  background:var(--ui-bg,#12151a); font-variant-numeric:tabular-nums;
+}
+.board-ai .ba-review [data-ba=review] {
+  display:flex; align-items:center; gap:8px; width:100%; min-height:44px;
+  border:0; border-radius:inherit; padding:8px 12px;
+  background:transparent; color:var(--ui-text,#f3f4f6); font-size:14px; text-align:start;
+}
+.board-ai .ba-review [data-ba=review] span {
+  margin-inline-start:auto; color:var(--ui-info,#a7ccfa); font-size:12px;
+}
+.board-ai .ba-review [data-ba=review]::after {
+  content:''; width:6px; height:6px; border:solid currentColor; border-width:0 1.5px 1.5px 0;
+  margin-inline:3px; transform:rotate(45deg) translateY(-2px);
+}
+.board-ai .ba-review [data-ba=review][aria-expanded=true]::after { transform:rotate(-135deg); }
+.board-ai .ba-review-body { display:grid; gap:6px; padding:0 10px 10px; min-width:0; }
+.board-ai .ba-review-body :is(p,small) {
+  margin:0; padding-inline:2px; color:var(--ui-text-muted,#c3c9d2); font-size:12px; line-height:1.55;
+}
+.board-ai .ba-review [data-ba=review-focus] {
+  display:grid; align-items:center; gap:2px; min-height:48px; width:100%; min-width:0;
+  padding:7px 10px; text-align:start; white-space:normal; overflow-wrap:anywhere;
+  border:1px solid transparent; border-radius:6px; font-size:13px;
+  background:var(--ui-surface-raised,#252a32); color:var(--ui-text,#f3f4f6);
+}
+.board-ai .ba-review [data-ba=review-focus] span { color:var(--ui-text-muted,#c3c9d2); font-size:12px; }
+.board-ai .ba-review [data-ba=review-focus][aria-pressed=true] {
+  border-color:var(--ui-preview,#b4d4ff); background:var(--ui-preview-soft,#b4d4ff24);
+}
+.board-ai .ba-review button:hover:not(:disabled) { background:var(--ui-surface-hover,#2d3442); }
+.board-ai .ba-review-actions { display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; margin-top:2px; }
+.board-ai .ba-review-actions .ba-pill { color:var(--ui-info,#a7ccfa); margin:0; white-space:normal; }
 .board-ai .ba-tasks {
   display:grid; grid-template-columns:minmax(0,1fr); gap:2px; margin:12px;
   padding:6px; background:#18191b; border:1px solid #303236; border-radius:8px;
@@ -238,7 +273,39 @@
 .board-ai.ba-docked .ba-icon { width:44px; height:44px; }
 .board-ai.ba-docked .ba-config :is(input,select),.board-ai.ba-docked :where(textarea,.ba-covered-prompt) { font-size:16px; }
 .board-ai.ba-docked .ba-config :is(input,select) { min-height:44px; }
-.board-ai.ba-docked:has(:is(textarea,input,select):focus) .ba-panel { max-height:calc(100% - 16px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)); }
+/* A focus change between touchstart and click must not move the controls.
+   The host tracks visualViewport.height, including the software keyboard. */
+@media (max-height:540px) {
+  .board-ai.ba-docked .ba-panel { max-height:calc(var(--visible-height,100dvh) - 16px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)); }
+}
+.board-ai.ba-floating .ba-panel.ba-review-moment :is(.ba-heading,[data-ba=float],[data-ba=settings],.ba-content,.ba-footer,.ba-mode-switch) { display:none; }
+.board-ai.ba-floating .ba-panel.ba-review-moment .ba-expand { display:inline-flex; flex:1; justify-content:center; min-width:0; min-height:44px; }
+.board-ai.ba-floating .ba-panel.ba-review-moment .ba-header { padding-block:6px; border-bottom:0; }
+.assistant-rehearsal-time {
+  position:absolute; top:10px; left:10px; z-index:5; pointer-events:none;
+  padding:4px 9px; border-radius:6px; background:#12151aed; color:#d2e5ff;
+  font:600 12px/1.5 var(--font-ui,system-ui,sans-serif); font-variant-numeric:tabular-nums;
+}
+/* Retain the dock's geometry, including the landscape absolute layout.
+   The proposal clock is independent from the saved play's timeline. */
+:where(.stage-dock :is(.toolbar,.playback)):has(> .assistant-rehearsal-controls) { position:relative; }
+.stage-dock :is(.toolbar,.playback):has(> .assistant-rehearsal-controls) > :not(.assistant-rehearsal-controls) { visibility:hidden; }
+.stage-dock .assistant-rehearsal-controls {
+  position:absolute; inset:0; z-index:3; display:flex; align-items:center; justify-content:center;
+  gap:8px; padding-inline:6px;
+}
+.stage-dock .assistant-rehearsal-controls button {
+  display:grid; place-items:center; width:38px; height:36px; min-height:0; padding:0;
+  background:transparent; color:var(--ui-text,#f3f4f6); border:0; border-radius:8px;
+}
+.stage-dock .assistant-rehearsal-controls button:hover { background:var(--ui-surface-hover,#2d3442); }
+.stage-dock .assistant-rehearsal-controls button svg { width:18px; height:18px; }
+.stage-dock .assistant-rehearsal-controls input {
+  flex:1; min-width:36px; width:0; max-width:420px; accent-color:var(--ui-preview,#b4d4ff);
+}
+@media (pointer:coarse) {
+  .stage-dock .assistant-rehearsal-controls button { min-width:44px; height:44px; }
+}
 .board-ai.ba-docked .ba-panel.ba-collapsed { max-height:64px; }
 .board-ai.ba-docked .ba-panel.ba-collapsed :is(.ba-heading,[data-ba=float],.ba-content,.ba-footer,.ba-mode-switch) { display:none; }
 .board-ai.ba-docked .ba-panel.ba-collapsed .ba-expand { display:inline-flex; flex:1; }

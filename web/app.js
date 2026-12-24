@@ -51,6 +51,7 @@ const pilot = new URLSearchParams(window.location.search).has('filmPilot') ? awa
 const filmPilotVariant = pilot?.getFilmPilotVariant(window.location.search);
 const $ = selector => document.querySelector(selector);
 const icons = {
+  spark: '<path d="m11 2 2.1 6.6L20 11l-6.9 2.3L11 20l-2.2-6.7L2 11l6.8-2.4zM19 2v4m-2-2h4"/>',
   film: '<rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M3 9h4m-4 6h4m10-6h4m-4 6h4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>', book: '<path d="M4 4h6a3 3 0 0 1 3 3v14a4 4 0 0 0-4-2H4zM20 4h-4a3 3 0 0 0-3 3M13 21a4 4 0 0 1 4-2h3V4"/>', select: '<path d="m5 3 14 10-7 1-3 7z"/>', route: '<path d="M5 20V7h14m-5-5 5 5-5 5"/>', block: '<path d="M5 20V7h14M19 2v10"/>', motion: '<path d="m4 20 3-5-3-5 3-5h13m-5-4 5 4-5 4"/>', pass: '<path stroke-dasharray="2 4" d="M4 19 19 4"/><path d="M12 4h7v7"/>', zone: '<ellipse cx="12" cy="12" rx="9" ry="7" stroke-dasharray="3 3"/>', text: '<path d="M4 5h16M12 5v15M8 20h8"/>', flip: '<path d="M12 3v18M8 8l-5 4 5 4M16 8l5 4-5 4"/>', undo: '<path d="m8 4-5 5 5 5M3 9h10a7 7 0 0 1 0 14"/>', redo: '<path d="m16 4 5 5-5 5M21 9H11a7 7 0 0 0 0 14"/>', copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>', export: '<path d="M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6"/>', print: '<path d="M7 7V3h10v4M7 17H3V8h18v9h-4M7 14h10v7H7z"/>', star: '<path d="m12 3 2.8 5.8 6.4.9-4.6 4.5 1.1 6.3-5.7-3-5.7 3 1.1-6.3L3.2 9.7l6.4-.9z"/>', play: '<path d="m8 4 13 8-13 8z"/>', pause: '<path d="M8 4v16M16 4v16"/>', reset: '<path d="M4 8V3m0 5h5M4 8a9 9 0 1 1-1 7"/>', loop: '<path d="m17 2 4 4-4 4M3 10V6h18M7 22l-4-4 4-4M21 14v4H3"/>', trash: '<path d="M4 6h16M9 6V3h6v3M7 6l1 15h8l1-15M10 10v7M14 10v7"/>', close: '<path d="m6 6 12 12M18 6 6 18"/>', chevron: '<path d="m9 5 7 7-7 7"/>', team: '<circle cx="9" cy="7" r="3"/><path d="M3 21v-4a6 6 0 0 1 12 0v4M16 5a3 3 0 0 1 0 6M17 15a5 5 0 0 1 4 6"/>', help: '<circle cx="12" cy="12" r="9"/><path d="M9 8a3 3 0 0 1 6 0c0 3-3 2-3 5M12 17h.01"/>', check: '<path d="m5 12 4 4L19 6"/>', sun: '<circle cx="12" cy="12" r="4"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3M4 4l2 2M18 18l2 2M4 20l2-2M18 6l2-2"/>', grid: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>', save: '<path d="M5 3h13l3 3v15H3V3zM7 3v7h10V3M7 21v-7h10v7"/>', folder: '<path d="M3 6h7l2 3h9v12H3z"/>', menu: '<path d="M4 6h16M4 12h16M4 18h16"/>', ball: '<ellipse cx="12" cy="12" rx="10" ry="6" transform="rotate(-35 12 12)"/><path d="m8 15 8-6M9 11l3 3M12 8l3 3"/>', flag: '<path d="M5 21V3h14l-3 5 3 5H5"/>'
 };
@@ -103,7 +104,7 @@ function markFirstTask(key) {
   readFirstTask();if(!Object.hasOwn(firstTask,key))return;firstTask[key]=true;
   try {localStorage.setItem(`playbook-ui-progress:v1:${progressScope}`,JSON.stringify(firstTask));}catch{}
 }
-const homeContext = () => ({recentPlay:current(),...(canEdit()?{firstTask:readFirstTask()}:{})});
+const homeContext = () => ({recentPlay:current(),canEdit:canEdit(),...(canEdit()?{firstTask:readFirstTask(),onDesign:startPlayDesign}:{})});
 function syncWorkspaceNavigation(mode) {
   let node=$('#workspace-navigation');
   if(!node){node=document.createElement('div');node.id='workspace-navigation';$('#cloud-root').after(node);}
@@ -324,7 +325,7 @@ function prepareAssistantOverlay(svg, className) {
   for (const node of svg.querySelectorAll('.player-hit,.route-hit')) node.remove();
   Object.assign(svg.style, {position:'absolute', inset:'0', width:'100%', height:'100%', pointerEvents:'none', zIndex:'4'});
 }
-function showAssistantHighlights(ids) {
+function showAssistantHighlights(ids, moment) {
   document.querySelector('#field .assistant-highlights')?.remove();
   const selected = new Set(Array.isArray(ids) ? ids : []);
   if (!selected.size) return;
@@ -333,9 +334,23 @@ function showAssistantHighlights(ids) {
   const template = document.createElement('template');
   const settings=viewSettings();
   const focusColor=settings.visualMode==='digital' ? digitalFieldPalette(settings.fieldTheme).focus : settings.fieldTheme==='light' ? '#37494a' : '#dae8e4';
-  template.innerHTML = fieldSVG(current(), settings, { prefix: 'assistant-highlight' });
+  const preview = assistantPreview, play = preview?.play || current();
+  const timed = Number.isFinite(moment);
+  if (timed) {
+    if (draft || drag || play.reference) return false;
+    if (preview) {
+      preview.stopCompare();
+      preview.transition.finish();
+      preview.resetRehearsal();
+      preview.rehearse(moment);
+    } else {
+      seekTimeline({value:moment},true);
+    }
+  }
+  template.innerHTML = fieldSVG(play, settings, { prefix: 'assistant-highlight' });
   const svg = template.content.firstElementChild;
-  svg.querySelectorAll(':scope > rect, :scope > .yard-lines, :scope > text, [data-zone], [data-annotation], #assistant-highlight-ball').forEach(node => node.remove());
+  if (timed || (!preview && time)) updateAnimation(svg,play,timed ? moment : time,'assistant-highlight');
+  svg.querySelectorAll(':scope > rect, :scope > .yard-lines, :scope > text, [data-zone], [data-annotation], #assistant-highlight-ball, #assistant-highlight-ball-fx').forEach(node => node.remove());
   svg.querySelectorAll('[data-player], [data-route]').forEach(node => {
     if (!selected.has(node.dataset.player || node.dataset.route)) { node.remove(); return; }
     if (node.hasAttribute('data-player')) {
@@ -350,9 +365,16 @@ function showAssistantHighlights(ids) {
   });
   prepareAssistantOverlay(svg,'assistant-highlights');
   stage.append(svg);
+  if (timed) return () => {
+    if (!svg.isConnected) return;
+    svg.remove();
+    if (preview && preview === assistantPreview) preview.resetRehearsal();
+  };
 }
 function showAssistantPreview(play, original, {reuse, refresh = true, isolated = false, compareImageUrl = ''} = {}) {
   clearHistoryTransition();
+  document.querySelector('#field .assistant-highlights')?.remove();
+  assistantPreview?.resetRehearsal();
   const source = document.createElement('template');
   source.innerHTML = fieldSVG(original, viewSettings(), {prefix:'assistant-before'});
   const routePaths = root => new Map([...root.querySelectorAll('[data-route]')].map(node =>
@@ -461,21 +483,97 @@ function showAssistantPreview(play, original, {reuse, refresh = true, isolated =
     for (const node of rehearsalOnly) node.style.visibility = 'hidden';
   }
   const mask = {playerIds:[...maskedPlayerIds],routeIds:[...changedRouteIds],zoneIds:[...changedObjectIds.zone],ball:ballChanged};
-  const rehearse = () => {
-    for (const node of rehearsalOnly) node.style.visibility = '';
-    mask.playerIds = [...new Set([...maskedPlayerIds,...movingPlayerIds])];
-    mask.ball = !!svg.querySelector('#assistant-preview-ball');
-    if (main) {
-      for (const node of main.querySelectorAll('[data-player]')) if (mask.playerIds.includes(node.dataset.player)) hide(node);
-      if (mask.ball) hide(main.querySelector('#pitch-ball'));
+  // A static diff intentionally omits unchanged teammates. During rehearsal
+  // replace just its contents with the whole working play, keeping the same
+  // overlay handle and masking the committed layer in SVG and digital modes.
+  let staticDiff = null;
+  const rehearsalTime = document.createElement('span');
+  rehearsalTime.className = 'assistant-rehearsal-time';
+  const length = animationLength(play);
+  const transport = document.createElement('div');
+  transport.className = 'assistant-rehearsal-controls';
+  transport.innerHTML = `<button type="button" class="assistant-rehearsal-play"></button><input type="range" class="assistant-rehearsal-range" min="0" step="0.1" max="${length}" aria-label="${uxCopy('Preview time','预览时间')}"><button type="button" class="assistant-rehearsal-exit" aria-label="${uxCopy('End rehearsal','结束演练')}">${icon('close')}</button>`;
+  const toggle = transport.querySelector('.assistant-rehearsal-play'), scrub = transport.querySelector('input');
+  const setPlaying = running => {
+    const action = running ? 'pause' : 'play';
+    if (toggle.dataset.state === action) return;
+    toggle.dataset.state = action;
+    toggle.setAttribute('aria-label',running ? uxCopy('Pause preview','暂停预览') : uxCopy('Play preview','播放预览'));
+    toggle.innerHTML = icon(action);
+  };
+  const pause = () => {
+    if (assistantPreviewFrame) cancelAnimationFrame(assistantPreviewFrame);
+    assistantPreviewFrame = null;
+    setPlaying(false);
+  };
+  const paintRehearsal = moment => {
+    updateAnimation(svg,play,moment,'assistant-preview');
+    const highlights = stage.querySelector('.assistant-highlights');
+    if (highlights) updateAnimation(highlights,play,moment,'assistant-highlight');
+    scrub.value = String(moment);
+    if (!rehearsalTime.isConnected) stage.closest('#field')?.append(rehearsalTime);
+    const label = uxCopy(`Preview · ${moment.toFixed(1)} s`,`预览 · ${moment.toFixed(1)} 秒`);
+    if (rehearsalTime.textContent !== label) rehearsalTime.textContent = label;
+  };
+  scrub.addEventListener('input',() => {
+    pause();
+    paintRehearsal(Number(scrub.value));
+  });
+  toggle.addEventListener('click',() => {
+    if (assistantPreviewFrame) pause();
+    else rehearseAssistantPreview(Number(scrub.value) >= length ? 0 : Number(scrub.value));
+  });
+  transport.querySelector('.assistant-rehearsal-exit').addEventListener('click',() => {
+    stage.querySelector('.assistant-highlights')?.remove();
+    resetRehearsal();
+  });
+  const rehearse = (moment = 0, running = false) => {
+    document.querySelector('#field .assistant-highlights')?.remove();
+    if (playing) pausePlayback();
+    const dock = stage.closest('#field')?.nextElementSibling;
+    const slot = [...(dock?.querySelectorAll('.playback,.toolbar') || [])].find(node=>window.getComputedStyle(node).display!=='none');
+    if (slot && !transport.isConnected) slot.append(transport);
+    if (!isolated && !staticDiff) {
+      const template = document.createElement('template');
+      template.innerHTML = fieldSVG(play, viewSettings(), {prefix:'assistant-preview'});
+      const full = template.content.firstElementChild;
+      full.querySelectorAll(':scope > rect, :scope > .yard-lines, :scope > text').forEach(node=>node.remove());
+      prepareAssistantOverlay(full,'assistant-preview');
+      staticDiff = {nodes:[...svg.childNodes], mask:{...mask}, hiddenCount:hidden.length, opacity:svg.style.opacity};
+      svg.replaceChildren(...full.childNodes);
+      svg.style.opacity = '1';
+      mask.playerIds = original.players.map(p=>p.id);
+      mask.routeIds = original.routes.map(r=>r.id);
+      mask.zoneIds = original.zones.map(z=>z.id);
+      mask.ball = true;
+      for (const node of main?.querySelectorAll('[data-player],[data-route],[data-zone],[data-annotation],.point-handle,#pitch-ball,#pitch-ball-fx') || []) hide(node);
+      digitalBoard?.refreshBackground();
     }
-    digitalBoard?.refreshBackground();
+    setPlaying(running);
+    paintRehearsal(moment);
   };
   const resetRehearsal = () => {
-    updateAnimation(svg, play, 0, 'assistant-preview');
-    for (const node of rehearsalOnly) node.style.visibility = 'hidden';
+    rehearsalTime.remove();
+    transport.remove();
+    pause();
+    if (isolated) updateAnimation(svg, play, 0, 'assistant-preview');
+    if (!staticDiff) return;
+    svg.replaceChildren(...staticDiff.nodes);
+    svg.style.opacity = staticDiff.opacity;
+    Object.assign(mask,staticDiff.mask);
+    for (const [node,opacity] of hidden.splice(staticDiff.hiddenCount)) {
+      node.style.opacity = opacity;
+      masked.delete(node);
+    }
+    staticDiff = null;
+    digitalBoard?.refreshBackground();
   };
-  const restore = () => { for (const [node,opacity] of hidden) node.style.opacity = opacity; };
+  const restore = () => {
+    rehearsalTime.remove();
+    transport.remove();
+    document.querySelector('#field .assistant-highlights')?.remove();
+    for (const [node,opacity] of hidden) node.style.opacity = opacity;
+  };
   let compareState = null;
   const stopCompare = () => {
     if (!compareState) return;
@@ -496,7 +594,8 @@ function showAssistantPreview(play, original, {reuse, refresh = true, isolated =
   };
   const toggleCompare = () => {
     if (compareState) { stopCompare(); return false; }
-    if (assistantPreviewFrame) { cancelAnimationFrame(assistantPreviewFrame); assistantPreviewFrame = null; }
+    resetRehearsal();
+    document.querySelector('#field .assistant-highlights')?.remove();
     transition.finish();
     const field = document.querySelector('#field');
     if (!field || !stage.isConnected) return false;
@@ -543,24 +642,25 @@ function showAssistantPreview(play, original, {reuse, refresh = true, isolated =
     ? { finished: Promise.resolve(), finish() {}, cancel() {} }
     : animateAssistantLayer({layer:svg,beforeSvg:source.content.firstElementChild,ready,reducedMotion:!!reuse || assistantMotionReduced()});
   assistantPreview = Object.assign(reuse || {}, {
-    play, original, svg, restore, transition, mask, rehearse, resetRehearsal,
+    play, original, svg, restore, transition, mask, rehearse, paintRehearsal, resetRehearsal, pause, length,
     toggleCompare, stopCompare, setCompare, isComparing: () => !!compareState,
   });
   if (refresh) digitalBoard?.refreshBackground();
   return assistantPreview;
 }
-function rehearseAssistantPreview() {
+function rehearseAssistantPreview(from = 0) {
   if (!assistantPreview) return;
   assistantPreview.stopCompare?.();
   assistantPreview.transition.finish();
-  assistantPreview.rehearse();
+  assistantPreview.rehearse(from,true);
   if (assistantPreviewFrame) cancelAnimationFrame(assistantPreviewFrame);
-  const started = performance.now(), preview = assistantPreview;
+  const started = performance.now() - from*1000, preview = assistantPreview;
   const step = now => {
     if (assistantPreview !== preview || !preview.svg.isConnected) return;
-    const elapsed = (now - started) / 1000;
-    updateAnimation(preview.svg, preview.play, Math.min(elapsed, animationLength(preview.play)), 'assistant-preview');
-    if (elapsed < animationLength(preview.play)) assistantPreviewFrame = requestAnimationFrame(step);
+    const elapsed = Math.max(0,(now - started) / 1000);
+    preview.paintRehearsal(Math.min(elapsed,preview.length));
+    if (elapsed < preview.length) assistantPreviewFrame = requestAnimationFrame(step);
+    else preview.pause();
   };
   assistantPreviewFrame = requestAnimationFrame(step);
 }
@@ -815,7 +915,7 @@ function mountBoardAssistant() {
         if (!current().players.some(player=>player.id===id)) return;
         selection={type:'player',id};refreshSelection();showAssistantHighlights([id]);
       },
-      async onRequest({prompt, mode, previous, onTool, onEvent, provider, protocol, baseUrl, model, apiKey, signal, locale, localMirror}) {
+      async onRequest({prompt, mode, previous, onTool, onEvent, provider, protocol, baseUrl, model, apiKey, signal, locale, localMirror, reviewPlayerIds}) {
         document.querySelector('#field .assistant-highlights')?.remove();
         const scope = assistantScope();
         const workspace = cloudMode() ? shared?.current : null;
@@ -874,11 +974,15 @@ function mountBoardAssistant() {
           }));
           return filmBridge;
         };
+        // A selected review moment is the subject of this question only. Leave
+        // the actual editor selection untouched, including a larger group.
+        if (reviewPlayerIds && ((pendingEdit && carried!==pendingEdit.edit) || reviewPlayerIds.some(id=>!play.players.some(p=>p.id===id)))) throw Error(t('assistant.boardChanged'));
+        const subjects = reviewPlayerIds || selectedPlayerIds(play,selection);
         const result = localMirror ? {kind:'edit',operations:[{kind:'play_mirror'}]} : await requestBoardAssistant({
           instruction: prompt, mode, previous, onTool, onEvent, locale, signal, model: {provider, protocol, baseUrl, model, apiKey},
           board: {...play, play: clone(play), playId: play.id, source, players: assistantPlayers(play, state.data.roster),
-            selectedPlayerId: selection?.type === 'player' ? selection.id : null,
-            selectedPlayerIds:selection?.type==='players'?selection.ids:selection?.type==='player'?[selection.id]:[],
+            selectedPlayerId: subjects.length===1 ? subjects[0] : null,
+            selectedPlayerIds:subjects,
             routes: play.routes},
           film:{read:async ()=>(await loadFilm()).read(), execute:async command=>(await loadFilm()).execute(command)},
           editor:requestEditorSnapshot, workspace: workspace ? {id: workspace.id, revision: workspace.revision} : undefined, request,
@@ -953,6 +1057,7 @@ function mountBoardAssistant() {
             operations: staged.operations, routeIds: staged.routeIds, zoneIds: staged.zoneIds, playerIds: staged.playerIds,
             discard() { active = false; if (stagedEdit?.handle === handle) stagedEdit = null; clearAssistantPreview({notify:false}); },
             isVisible, rehearse: rehearseAssistantPreview,
+            reviewPlay: () => active && isVisible() && JSON.stringify(current()) === JSON.stringify(staged.base) ? staged.play : null,
             compare: () => assistantPreview === shown ? shown.toggleCompare?.() : false,
             isComparing: () => assistantPreview === shown && !!shown.isComparing?.(),
             // Dropping the newest turn keeps the earlier ones staged.
@@ -1029,14 +1134,67 @@ function filmRoomAvailable() {
 
 function homeAction(action,id) {
   if ($('#app').hidden || localRecovery) return;
-  if (action === 'open') {
+  if (action === 'open' || action === 'review') {
     const target = state.data.plays.find(play=>play.id===id);
     if (!target) return;
     book = target.book;
     query = filter = formationFilter = '';
     if (state.selectedId === id) render(); else choose(id);
+    if (action === 'review' && state.selectedId === id && !target.reference) boardAssistant?.openReview();
   } else if (canEdit() && action === 'new') newModal();
   else if (canEdit() && action === 'import') importMenu();
+}
+
+let playDesigner = null;
+async function startPlayDesign(initial={}) {
+  if (playDesigner || !canEdit()) return;
+  const scope = shared?.current?.id ?? null;
+  const mode = document.body.dataset.workspaceMode;
+  const session = {};
+  playDesigner = session;
+  function guard() {
+    if (playDesigner !== session || !canEdit() || (shared?.current?.id ?? null)!==scope)
+      throw Error(t('assistant.boardChanged'));
+    if (drag || draft) throw Error(t('assistant.finishDrawing'));
+    if (stagedEdit) throw Error(t('assistant.commitStagedFirst'));
+  }
+  try {
+    const {openPlayDesigner} = await import('./play-designer.js');
+    guard();
+    if (document.body.dataset.workspaceMode!==mode) throw Error(t('assistant.boardChanged'));
+    panels.close({focus:false});
+    if (playing) resetAnimation();
+    const designer = openPlayDesigner({
+      initial:{count:state.data.settings.league,...initial},guard,request,
+      workspace:()=>scope?{id:scope,revision:shared.current.revision}:undefined,
+      onClose() { if (playDesigner===session) playDesigner=null; },
+      async commit(play,generated) {
+        if (scope) await shared.sync.refreshForProposal();
+        guard();
+        const [copy] = prepareBatch(state.data,[play],!!scope);
+        if (!await navigateWorkspace('editor')) throw Error(t('assistant.boardChanged'));
+        guard();
+        selection=null;tool='select';query=filter=formationFilter='';
+        const name = uxCopy('Create play','新建战术') + ' · ' + copy.title;
+        const receipt = edit((_current,data)=>{
+          data.plays.push(copy);
+          state.selectedId=copy.id;
+          book=copy.book;
+        },{name,source:generated?'assistant':'manual'});
+        if (!receipt) throw Error(t('assistant.boardChanged'));
+        markFirstTask('createdPlay');
+        if (copy.routes.length) markFirstTask('routeAdded');
+        landImportedPlayCard($('.play-list'),copy.id);
+        if (scope || localSaveStatus.kind!=='error') toast(name,{type:'success',undo:true});
+      },
+    });
+    session.close=designer.close;
+  } catch (error) {
+    if (playDesigner===session) {
+      playDesigner=null;
+      toast(error.message,{type:'error'});
+    }
+  }
 }
 
 function importMenu() {
@@ -1253,6 +1411,8 @@ function setPlaybackOptions(nextSpeed, nextLoop) {
 function resetAnimation() { clearHistoryTransition(); stop(); time = 0; }
 function paintPlayback(stamp, syncDigital = true) {
   updateAnimation($('#field svg'), current(), time);
+  const highlights = !assistantPreview && $('#field .assistant-highlights');
+  if (highlights) updateAnimation(highlights,current(),time,'assistant-highlight');
   if (syncDigital) digitalBoard?.presentTimeline(stamp);
 }
 function presentPlaybackFrame(at, stamp, running) {
@@ -1348,6 +1508,17 @@ function restoreHistory(action) {
   return true;
 }
 
+function playDescription(play) {
+  if (!canEdit()) {
+    return play.reference
+      ? uxCopy('Zoom in on this diagram or export a copy.', '放大战术原图查看细节，或导出副本。')
+      : t("editor.review_team_plays_and_rehearse_routes");
+  }
+  if (play.diagramSource) return t("editor.editable_reconstruction_move_players_draw_and_rehearse_");
+  return play.reference
+    ? t("editor.original_madden_diagram_favorite_annotate_export_and_pr")
+    : t("editor.select_a_player_to_draw_a_route_or_drag_to_adjust_posit");
+}
 function playCards(plays, selectedPlay) {
   return plays.length ? plays.map((play, i) => `<button data-action="choose:${e(play.id)}" class="play-card ${selectedPlay.id === play.id ? 'active' : ''}" aria-label="${t("editorExtra.open")}${e(play.title)}" aria-pressed="${selectedPlay.id === play.id}"><div class="play-thumb" data-thumbnail-index="${i}"></div><span class="play-card-info"><strong>${e(play.title)}</strong><small>${e(play.formation)} · ${e(play.category)}</small></span>${play.favorite ? '<span class="favorite-dot">★</span>' : ''}</button>`).join('') : `<div class="empty-list">${t("editorExtra.no_matching_plays_found")}<br>${t("editorExtra.try_another_search_or_clear_the_filters")}<button class="text-button" data-action="clear-filters">${t("editorExtra.clear_all_filters")}</button></div>`;
 }
@@ -1364,6 +1535,7 @@ function render({restoringHistory = false, historyFrame = null, boardTransition 
   const hasBoardTransition = Boolean(transitionFrame);
   clearHistoryTransition();
   const p = current(); if (!p) return;
+  if (p.reference) rehearsal = false;
   editorSessions.save(shared?.current?.id||'local',{selectedId:state.selectedId,query,filter,formationFilter});
   clearAssistantPreview();
   const previousPlay=renderedPlayId, existingIds=new Set([...document.querySelectorAll('#field [data-player]')].map(n=>n.dataset.player));
@@ -1375,7 +1547,7 @@ function render({restoringHistory = false, historyFrame = null, boardTransition 
   const formations = [...new Set(state.data.plays.filter(p => p.book === book).map(p => p.formation))];
   const settings=viewSettings();
   const chrome=!p.reference&&settings.visualMode==='digital' ? ` style="${digitalFieldChrome(settings.fieldTheme)}"` : '';
-  const html = `<div class="workspace ${p.reference ? 'reference-play' : ''}" data-assistant-open="${assistantPanelOpen}">
+  const html = `<div class="workspace ${p.reference ? 'reference-play' : ''}" data-assistant-open="${assistantPanelOpen}" data-read-only="${!canEdit()}">
     <button class="sidebar-scrim" data-action="close-panel" aria-label="${t("editor.close_side_panel")}" tabindex="-1"></button><aside class="sidebar" id="plays-panel" aria-label="${t("editor.play_list")}">
       <button class="panel-close compact-only" data-action="close-panel" aria-label="${t("editor.close_play_list")}">${icon('close')}</button>
       <a class="brand" href="${cloudMode() ? './index.html' : '#home'}" aria-label="Playbook Studio"><img class="brand-icon" src="./assets/brand/playbook-studio-icon.svg" width="42" height="42" alt=""><span class="brand-wordmark">PLAYBOOK<span>STUDIO</span></span><small title="${cloudMode() ? t("editor.saved_in_the_cloud_and_shared_by_member_permissions") : t("editor.saved_in_this_browser_only_export_backups_regularly")}">${cloudMode() ? t("editor.cloud") : t("editor.local")}</small></a>
@@ -1395,16 +1567,26 @@ function render({restoringHistory = false, historyFrame = null, boardTransition 
     <main class="main" id="main-content" tabindex="-1">
       <header class="topbar"><div class="breadcrumbs">${btn('sidebar', 'menu', t("editor.toggle_play_list"), 'mobile-menu', `aria-expanded="${panels.active==='plays'}"`)}<span>${icon('book')} ${t(p.book === 'offense' ? 'editor.offense' : p.book === 'defense' ? 'editor.defense' : 'editor.special_teams')} ${t("editor.playbook")}</span><span class="crumb-slash">/</span><span>${e(p.formation)}</span></div><div class="top-actions"><button class="button subtle" data-action="madden-library" aria-label="${t("editor.open_madden_play_library")}">${icon('ball')}<span>${t("editor.madden_library")}</span></button>${effectsControl()}<button class="button subtle" data-action="print" aria-label="${t("editor.print_playbook")}">${icon('print')}<span>${t("editor.print")}</span></button><button class="button primary" data-action="export" aria-label="${t("editor.export_playbook")}">${icon('export')}<span>${t("editor.export")}</span></button></div></header>
       <div class="import-notice" data-import-notice="editor" aria-live="polite">${importNotice("editor")}</div>
-      <section class="play-header"><div><div class="eyebrow"><span class="league-badge">${getPlayLeague(p)===5?uxCopy('5v5 Flag','5 人腰旗'):uxCopy(`${getPlayLeague(p)} per side`,`${getPlayLeague(p)} 人制`)}</span> <span>·</span> ${e(p.personnel)} <span>·</span> ${e(p.category)}</div><h1>${e(p.title)} ${btn('favorite', 'star', p.favorite ? t("editor.remove_favorite") : t("editor.favorite_play"), `favorite-button ${p.favorite ? 'is-favorite' : ''}`)}</h1>${editorStatus()}<p>${p.diagramSource ? t("editor.editable_reconstruction_move_players_draw_and_rehearse_") : p.reference ? t("editor.original_madden_diagram_favorite_annotate_export_and_pr") : canEdit() ? t("editor.select_a_player_to_draw_a_route_or_drag_to_adjust_posit") : t("editor.review_team_plays_and_rehearse_routes")}</p></div><div class="play-actions">${shareEntry()}${coachFilmEntry()}${p.diagramSource ? `<button class="button subtle" data-action="compare-source">${t("editorExtra.compare_source")}</button><button class="button subtle" data-action="space-madden-line">${t("editorExtra.normalize_line_spacing")}</button>` : ''}${btn('undo', 'undo', historyLabel('undo'), 'icon-button', !history.past.length ? 'disabled' : '')}${btn('redo', 'redo', historyLabel('redo'), 'icon-button', !history.future.length ? 'disabled' : '')}<span class="vertical-rule"></span>${btn('mirror', 'flip', t("editor.mirror"), 'icon-button')}${btn('duplicate', 'copy', t("editor.duplicate_play"), 'icon-button')}<details class="play-more-menu compact-only"><summary aria-label="${uxCopy('More actions','更多操作')}" title="${uxCopy('More actions','更多操作')}"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary><div class="play-more-panel"><button type="button" data-action="mirror">${icon('flip')}<span>${t("editor.mirror")}</span></button><button type="button" data-action="duplicate">${icon('copy')}<span>${t("editor.duplicate_play")}</span></button><button type="button" data-action="madden-library">${icon('ball')}<span>${t("editor.madden_library")}</span></button><button type="button" data-action="export">${icon('export')}<span>${t("editor.export")}</span></button><button type="button" data-action="print">${icon('print')}<span>${t("editor.print")}</span></button><button type="button" data-action="help">${icon('help')}<span>${t("editorExtra.shortcuts_and_help")}</span></button><button type="button" data-action="replay-onboarding">${icon('help')}<span>${onboardingLabels(getLocale()).replay}</span></button></div></details></div></section>
-      ${!canEdit() ? `<div class="readonly-banner"><strong>${localRecovery ? t("editor.recovery_required") : shared?.sync?.viewError ? t("editor.view_recovery_required") : t("editor.read_only")}</strong><span>${localRecovery || shared?.sync?.viewError ? e(editBlockedMessage()) : t("editor.you_can_view_rehearse_export_and_print_ask_an_administr")}</span>${localRecovery ? `<button class="button subtle" data-action="local-recovery">${t("editor.recovery_options")}</button>` : ''}</div>` : ''}<div class="editor-layout"><section class="canvas-section" aria-label="${t("editor.field_and_rehearsal")}">
+      <section class="play-header"><div><div class="eyebrow"><span class="league-badge">${getPlayLeague(p)===5?uxCopy('5v5 Flag','5 人腰旗'):uxCopy(`${getPlayLeague(p)} per side`,`${getPlayLeague(p)} 人制`)}</span> <span>·</span> ${e(p.personnel)} <span>·</span> ${e(p.reference && p.category === "Madden 原图" ? uxCopy("Madden diagram", "Madden 原图") : p.category)}</div><h1>${e(p.title)} ${btn('favorite', 'star', p.favorite ? t("editor.remove_favorite") : t("editor.favorite_play"), `favorite-button ${p.favorite ? 'is-favorite' : ''}`)}</h1>${editorStatus()}<p>${playDescription(p)}</p></div><div class="play-actions">${shareEntry()}${coachFilmEntry()}${p.diagramSource ? `<button class="button subtle" data-action="compare-source">${t("editorExtra.compare_source")}</button><button class="button subtle" data-action="space-madden-line">${t("editorExtra.normalize_line_spacing")}</button>` : ''}${btn('undo', 'undo', historyLabel('undo'), 'icon-button', !history.past.length ? 'disabled' : '')}${btn('redo', 'redo', historyLabel('redo'), 'icon-button', !history.future.length ? 'disabled' : '')}<span class="vertical-rule"></span>${btn('mirror', 'flip', t("editor.mirror"), 'icon-button')}${btn('duplicate', 'copy', t("editor.duplicate_play"), 'icon-button')}<details class="play-more-menu compact-only"><summary aria-label="${uxCopy('More actions','更多操作')}" title="${uxCopy('More actions','更多操作')}"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary><div class="play-more-panel"><button type="button" data-action="mirror">${icon('flip')}<span>${t("editor.mirror")}</span></button><button type="button" data-action="duplicate">${icon('copy')}<span>${t("editor.duplicate_play")}</span></button><button type="button" data-action="madden-library">${icon('ball')}<span>${t("editor.madden_library")}</span></button><button type="button" data-action="export">${icon('export')}<span>${t("editor.export")}</span></button><button type="button" data-action="print">${icon('print')}<span>${t("editor.print")}</span></button><button type="button" data-action="help">${icon('help')}<span>${t("editorExtra.shortcuts_and_help")}</span></button><button type="button" data-action="replay-onboarding">${icon('help')}<span>${onboardingLabels(getLocale()).replay}</span></button></div></details></div></section>
+      ${!canEdit() ? `<div class="readonly-banner"${!localRecovery && !shared?.sync?.viewError ? ' data-viewer' : ''}><strong>${localRecovery ? t("editor.recovery_required") : shared?.sync?.viewError ? t("editor.view_recovery_required") : t("editor.read_only")}</strong><span>${localRecovery || shared?.sync?.viewError ? e(editBlockedMessage()) : p.reference ? playDescription(p) : t("editor.you_can_view_rehearse_export_and_print_ask_an_administr")}</span>${localRecovery ? `<button class="button subtle" data-action="local-recovery">${t("editor.recovery_options")}</button>` : ''}</div>` : ''}<div class="editor-layout"><section class="canvas-section" aria-label="${t("editor.field_and_rehearsal")}">
         <div class="canvas-heading">${boardSizeControls()}<div class="canvas-actions"><div class="selection-toolbar">${selectionControls()}</div><div class="view-tools" role="group" aria-label="${t("editor.field_display_options")}">${btn('grid', 'grid', t("editor.show_or_hide_yard_lines"), 'tool-button')}${btn('theme', 'sun', t("editor.toggle_field_brightness"), 'tool-button')}</div><details class="add-object-menu"><summary aria-label="${t("editor.add_objects")}">${icon('plus')}<span>${t("editor.add_objects")}</span></summary><div><button data-action="add-player:offense">${icon('plus')}${t("editor.add_offensive_player")}</button><button data-action="add-player:defense">${icon('plus')}${t("editor.add_defensive_player")}</button>${isFlag5Play(p) ? `<button data-action="opponents">${icon('team')}${t(p.players.some(v => v.side === (p.book === 'defense' ? 'offense' : 'defense')) ? 'editor.flag5_remove_opponents' : 'editor.flag5_add_opponents')}<small>${t('editor.flag5')}</small></button>` : `<button data-action="add-defense-43" title="${t('editor.defense43_detail')}">${icon('team')}${t(p.players.some(v => v.side === 'defense') ? 'editor.reset' : 'editor.add')} ${t('editor.defense43')}<small>${t('editor.defense43_detail')}</small></button>`}<button data-action="tool:zone">${icon('zone')}${t("editor.draw_coverage_zone")}</button><button data-action="tool:text">${icon('text')}${t("editor.add_text")}</button></div></details></div></div>
         <div id="field"${chrome} class="field-wrap tool-${tool} ${rehearsal ? 'is-rehearsal' : ''}"><div class="pitch-viewport" aria-label="${t("editor.scalable_play_board")}"><div class="pitch-stage">${patchShell ? '' : fieldSVG(p, settings, { selected: selection, time, drawing: draft })}</div></div><div class="field-tag" title="${t("editor.offense_defense_players")}">${icon('ball')} <span>${t("editor.offense")} ${p.players.filter(v => v.side === 'offense').length} · ${t("editor.defense")} ${p.players.filter(v => v.side === 'defense').length}</span></div><div id="field-context" class="field-context">${fieldContext()}</div><div class="drag-readout" hidden></div></div>
-        <div class="stage-dock"><div class="editor-mode" role="group" aria-label="${t("editor.workspace_mode")}"><button data-action="edit-mode" aria-pressed="${!rehearsal}" class="${!rehearsal?'active':''}">${icon('select')}${t("editor.design_play")}</button><button data-action="rehearse-mode" aria-pressed="${rehearsal}" class="${rehearsal?'active':''}">${icon('play')}${t("editor.rehearse")}</button></div><div class="toolbar" role="toolbar" aria-label="${t("editor.drawing_tools")}"><div class="draw-tools" style="--tool-index:${['select','route','block','motion','pass','zone','text'].indexOf(tool)}"><span class="tool-indicator" aria-hidden="true"></span>${[['select', 'select', t("editor.select_move_v")], ['route', 'route', t("editor.route_r")], ['block', 'block', t("editor.block_b")], ['motion', 'motion', t("editor.pre_snap_motion_m")], ['pass', 'pass', t("editor.pass_p")], ['zone', 'zone', t("editor.coverage_zone_z")], ['text', 'text', t("editor.text_t")]].map(([a, i, l]) => `<button class="tool-button ${tool === a ? 'active' : ''}" data-action="tool:${a}" title="${e(l)}" aria-label="${e(l)}" aria-pressed="${tool === a}">${icon(i)}<span class="tool-name">${({select:t("editor.select"),route:t("editor.route"),block:t("editor.block"),motion:t("editor.motion"),pass:t("editor.pass"),zone:t("editor.zone"),text:t("editor.text")})[a]}</span><kbd>${l.split(' · ')[1]}</kbd></button>`).join('')}</div></div><div class="playback"><div class="playback-top"><div class="playback-title">${icon('play')}<span>${t("editor.rehearse")}</span><small id="playback-phase">${playbackPhase()}</small></div><div class="playback-options"><label class="speed-label">${t("editorExtra.speed")}<select id="speed" aria-label="${t("editor.playback_speed")}">${[.5, 1, 1.5, 2].map(s => `<option value="${s}" ${s === speed ? 'selected' : ''}>${s}×</option>`).join('')}</select></label>${btn('loop', 'loop', t("editor.loop"), `icon-button ${loop ? 'enabled' : ''}`, `aria-pressed="${loop}"`)}</div></div><div class="transport">${btn('play', playing ? 'pause' : 'play', playing ? t("editor.pause") : t("editor.play"), 'play-button')}${btn('reset', 'reset', t("editor.reset_animation"), 'icon-button')}<input type="range" id="timeline" aria-label="${t("editor.animation_time")}" min="0" max="${animationLength(p)}" step="0.01" value="${time}"><span id="time-label">${time.toFixed(1)} <span>/ ${animationLength(p).toFixed(1)}s</span></span></div>${filmPilotVariant === 'events' && !deviceIsTraditional() ? `<div data-film-pilot-mount>${pilot.filmPilotEventControls(p)}</div>` : ''}</div></div>
+        <div class="stage-dock"><div class="editor-mode" role="group" aria-label="${t("editor.workspace_mode")}"><button data-action="edit-mode" aria-pressed="${!rehearsal}" class="${!rehearsal?'active':''}">${icon('select')}${canEdit() ? t("editor.design_play") : uxCopy("View play", "查看战术")}</button><button data-action="rehearse-mode" aria-pressed="${rehearsal}" class="${rehearsal?'active':''}">${icon('play')}${t("editor.rehearse")}</button></div><div class="toolbar" role="toolbar" aria-label="${t("editor.drawing_tools")}"><div class="draw-tools" style="--tool-index:${['select','route','block','motion','pass','zone','text'].indexOf(tool)}"><span class="tool-indicator" aria-hidden="true"></span>${[['select', 'select', t("editor.select_move_v")], ['route', 'route', t("editor.route_r")], ['block', 'block', t("editor.block_b")], ['motion', 'motion', t("editor.pre_snap_motion_m")], ['pass', 'pass', t("editor.pass_p")], ['zone', 'zone', t("editor.coverage_zone_z")], ['text', 'text', t("editor.text_t")]].map(([a, i, l]) => `<button class="tool-button ${tool === a ? 'active' : ''}" data-action="tool:${a}" title="${e(l)}" aria-label="${e(l)}" aria-pressed="${tool === a}">${icon(i)}<span class="tool-name">${({select:t("editor.select"),route:t("editor.route"),block:t("editor.block"),motion:t("editor.motion"),pass:t("editor.pass"),zone:t("editor.zone"),text:t("editor.text")})[a]}</span><kbd>${l.split(' · ')[1]}</kbd></button>`).join('')}</div></div><div class="playback"><div class="playback-top"><div class="playback-title">${icon('play')}<span>${t("editor.rehearse")}</span><small id="playback-phase">${playbackPhase()}</small></div><div class="playback-options"><label class="speed-label">${t("editorExtra.speed")}<select id="speed" aria-label="${t("editor.playback_speed")}">${[.5, 1, 1.5, 2].map(s => `<option value="${s}" ${s === speed ? 'selected' : ''}>${s}×</option>`).join('')}</select></label>${btn('loop', 'loop', t("editor.loop"), `icon-button ${loop ? 'enabled' : ''}`, `aria-pressed="${loop}"`)}</div></div><div class="transport">${btn('play', playing ? 'pause' : 'play', playing ? t("editor.pause") : t("editor.play"), 'play-button')}${btn('reset', 'reset', t("editor.reset_animation"), 'icon-button')}<input type="range" id="timeline" aria-label="${t("editor.animation_time")}" min="0" max="${animationLength(p)}" step="0.01" value="${time}"><span id="time-label">${time.toFixed(1)} <span>/ ${animationLength(p).toFixed(1)}s</span></span></div>${filmPilotVariant === 'events' && !deviceIsTraditional() ? `<div data-film-pilot-mount>${pilot.filmPilotEventControls(p)}</div>` : ''}</div></div>
         ${boardHeightHandle}
         <div class="canvas-hint" aria-live="polite">${canvasHint()}</div>
       </section>${boardWidthHandle}<section class="inspector-panel" id="properties-panel" aria-label="${t("editor.play_properties")}"><header class="panel-heading compact-only"><span class="sheet-handle" aria-hidden="true"></span><strong>${t("editor.properties_and_settings")}</strong><button class="panel-close" data-action="close-panel" aria-label="${t("editor.close_properties")}">${icon('close')}</button></header><div class="task-panel-tabs" role="group" aria-label="${uxCopy('Task panel','任务面板')}"><button type="button" data-action="properties-task" aria-pressed="${!assistantPanelOpen}">${uxCopy('Properties','属性')}</button><button type="button" data-action="assistant-task" aria-pressed="${assistantPanelOpen}">AI ${uxCopy('assistant','助手')}</button></div><aside class="inspector" ${assistantPanelOpen?'hidden':''} data-context="${e(inspectorContext())}" aria-label="${t("editor.play_properties")}">${inspector()}</aside></section></div>
       <footer class="app-footer"><span>PLAYBOOK STUDIO</span><button data-action="help">${t("editorExtra.shortcuts_and_help")}${icon('chevron')}</button></footer>
-    </main><nav class="compact-nav" aria-label="${t("editor.workspace_panels")}"><button data-action="sidebar" aria-controls="plays-panel">${icon('book')}<span>${t("editor.playbook")}</span></button><button data-action="panel-field" aria-pressed="true">${icon('grid')}<span>${t("editor.field")}</span></button><button type="button" data-action="undo" title="${e(historyLabel('undo'))}" aria-label="${e(historyLabel('undo'))}" ${history.past.length?'':'disabled'}>${icon('undo')}<span>${uxCopy('Undo','撤销')}</span></button><button type="button" data-action="redo" title="${e(historyLabel('redo'))}" aria-label="${e(historyLabel('redo'))}" ${history.future.length?'':'disabled'}>${icon('redo')}<span>${uxCopy('Redo','重做')}</span></button><button data-action="inspector-panel" aria-controls="properties-panel">${icon('select')}<span>${t("editor.properties")}</span></button></nav></div>`;
+    </main>
+    <nav class="compact-nav" aria-label="${t("editor.workspace_panels")}">
+      <button type="button" data-action="sidebar" aria-controls="plays-panel">${icon('book')}<span>${t("editor.playbook")}</span></button>
+      <button type="button" data-action="assistant-task" aria-controls="board-ai-panel" aria-expanded="false" aria-label="${uxCopy('AI assistant','AI 助手')}">${icon('spark')}<span>${uxCopy('AI','AI 助手')}</span></button>
+      ${canEdit() ? `
+        <button type="button" data-action="undo" title="${e(historyLabel('undo'))}" aria-label="${e(historyLabel('undo'))}" ${history.past.length?'':'disabled'}>${icon('undo')}<span>${uxCopy('Undo','撤销')}</span></button>
+        <button type="button" data-action="redo" title="${e(historyLabel('redo'))}" aria-label="${e(historyLabel('redo'))}" ${history.future.length?'':'disabled'}>${icon('redo')}<span>${uxCopy('Redo','重做')}</span></button>` : `
+        ${p.reference ? '' : '<button type="button" data-action="play"></button>'}
+        <button type="button" data-action="export">${icon('export')}<span>${t("editor.export")}</span></button>`}
+      <button type="button" data-action="inspector-panel" aria-controls="properties-panel">${icon('select')}<span>${t("editor.properties")}</span></button>
+    </nav></div>`;
   // A same-play update patches only changed shell nodes; managed SVG, AI and
   // material surfaces stay connected. Switching plays keeps a fresh boundary.
   if (patchShell) {
@@ -1449,7 +1631,7 @@ function fieldContext() {
     const owner=current().players.find(p=>p.id===draft.playerId);
     const hasMain = competingMainRoutes(current(), {playerId:draft.playerId, kind:tool}).length > 0;
     const purpose = hasMain ? `<select id="draft-mode" aria-label="${t('editorExtra.new_route_purpose')}" title="${t('editorExtra.this_player_already_has_a_main_route')}"><option value="main" ${draft.mode !== 'optional' ? 'selected' : ''}>${t('editorExtra.use_as_main')}</option><option value="optional" ${draft.mode === 'optional' ? 'selected' : ''}>${t('editorExtra.add_as_optional')}</option></select>` : '';
-    return `<span class="context-player">${e(owner?.label)}<small>${draft.points.length-1}${t("editorExtra.route_points")}</small></span>${purpose}<button data-action="undo-point" ${draft.points.length<2?'disabled':''}>${icon('undo')}${t("editor.undo_point")}</button><button class="context-primary" data-action="finish-route" ${draft.points.length<2?'disabled':''}>${icon('check')}${t("editor.finish")}</button><button data-action="cancel-draft" aria-label="${t("editor.cancel_route")}">${icon('close')}</button>`;
+    return `<span class="context-player">${e(owner?.label)}<small>${draft.points.length-1}${english && draft.points.length===2 ? ' route point' : t("editorExtra.route_points")}</small></span>${purpose}<button data-action="undo-point" aria-label="${t("editor.undo_point")}" ${draft.points.length<2?'disabled':''}>${icon('undo')}<span>${t("editor.undo_point")}</span></button><button class="context-primary" data-action="finish-route" ${draft.points.length<2?'disabled':''}>${icon('check')}${t("editor.finish")}</button><button data-action="cancel-draft" aria-label="${t("editor.cancel_route")}">${icon('close')}</button>`;
   }
   if(selection?.type==='players' && canEdit())return `<span class="context-player">${english?`${selectedPlayerIds(current(),selection).length} players selected`:`已选 ${selectedPlayerIds(current(),selection).length} 名球员`}<small>${multiSelectMode?(english?'Tap to add or remove':'点选增减球员'):(english?'Drag any selected player to move the group':'拖动任一已选球员移动整组')}</small></span>${multiSelectMode?`<button class="context-primary" data-action="multi-select">${icon('check')}${english?'Done':'完成选择'}</button>`:''}<button data-action="delete-selection">${icon('trash')}${t('editor.delete')}</button><button data-action="clear-selection" aria-label="${t('editor.clear_selection')}">${icon('close')}</button>`;
   if(multiSelectMode && canEdit())return `<span class="context-player">${english?'Tap players to add or remove':'依次点选球员，可再次点选移除'}<small>${english?`${selectedPlayerIds(current(),selection).length} selected`:`已选 ${selectedPlayerIds(current(),selection).length} 人`}</small></span><button class="context-primary" data-action="multi-select">${icon('check')}${english?'Done':'完成选择'}</button><button data-action="clear-selection" aria-label="${t('editor.clear_selection')}">${icon('close')}</button>`;
@@ -1459,7 +1641,7 @@ function fieldContext() {
   return '';
 }
 function canvasHint() {
-  if (current().reference) return `<span><i class="hint-dot"></i>${t("editorExtra.original_huddle_gg_diagram_routes_cannot_be_d")}</span>`;
+  if (current().reference) return `<span><i class="hint-dot"></i>${t(canEdit() ? "editorExtra.original_huddle_gg_diagram_routes_cannot_be_d" : "editorExtra.the_original_diagram_retains_its_routes_and_w")}</span>`;
   const drawing = drawingTools.includes(tool), active = draft ? (draft.points.length > 1 ? 3 : 2) : selection?.type === 'player' ? 2 : 1;
   return `<span><i class="hint-dot"></i>${canEdit() ? hint() : t("feedback.read_only_select_a_player_or_route_to_inspect_it_or_pla")}</span><span class="shortcut-hint">${draft?t("feedback.click_to_add_points_backspace_to_undo_enter_to_finish"):selection?t("feedback.esc_to_clear_selection_delete_to_remove_undo_available"):t("feedback.v_select_r_route_space_play")}</span>${drawing && canEdit() ? `<div class="drawing-steps">${[t("feedback.select_a_player"),t("feedback.click_route_endpoints_turns"),t("feedback.finish_and_save")].map((v,i)=>`<span class="${active === i+1 ? 'current' : ''}"><b>${i+1}</b>${v}</span>`).join('')}</div>` : ''}`;
 }
@@ -1502,7 +1684,12 @@ function syncPlayback() {
   syncTimeline();
   for(const button of document.querySelectorAll('[data-action="play"]')){
     const contextual=!!button.closest('.field-context'),label=contextual?(playing?t("feedback.pause_rehearsal"):t("feedback.start_rehearsal")):(playing?t("editor.pause"):t("editor.play"));
-    if(button.getAttribute('aria-label')!==label){button.innerHTML=icon(playing?'pause':'play')+(contextual?(playing?t("feedback.pause"):t("feedback.play")):'');button.setAttribute('aria-label',label);button.title=label;}
+    if (button.getAttribute('aria-label') !== label) {
+      const text = t(playing ? "feedback.pause" : "feedback.play");
+      button.innerHTML = icon(playing ? 'pause' : 'play') + (contextual ? text : button.closest('.compact-nav') ? `<span>${text}</span>` : '');
+      button.setAttribute('aria-label', label);
+      button.title = label;
+    }
   }
   $('.playback').classList.toggle('is-playing',playing);
   $('#field').classList.toggle('is-running',playing);
@@ -1512,9 +1699,12 @@ function syncPlayback() {
   }
 }
 function syncRehearsalMode() {
+  const changed = $('.editor-mode [data-action="rehearse-mode"]')?.getAttribute('aria-pressed') !== String(rehearsal);
   $('#field').classList.toggle('is-rehearsal',rehearsal);
   $('.toolbar')?.classList.toggle('rehearsal-toolbar',rehearsal);
   for(const action of ['edit-mode','rehearse-mode']) {const button=$(`.editor-mode [data-action="${action}"]`);if(button){const active=action==='rehearse-mode'?rehearsal:!rehearsal;button.classList.toggle('active',active);button.setAttribute('aria-pressed',active);}}
+  // The transport can be much taller than the read-only inspection controls.
+  if (changed && isCompactWorkspace()) boardLayout.mount();
 }
 function syncEditorChrome() {
   const field=$('#field');if(!field)return;
@@ -1705,12 +1895,19 @@ function bindField() {
   if(typeof window.ResizeObserver==='function') {fieldHitObserver=new window.ResizeObserver(syncTargets);fieldHitObserver.observe(field.querySelector('.pitch-stage'));}
   syncTargets();
   field.addEventListener('pointerdown', event => {
-    if(event.target.closest('.field-context'))return;
+    if(event.target.closest('.field-context,.assistant-compare-hud'))return;
     // One contact owns an edit until it finishes. A second finger belongs to
     // browser navigation/zoom and must never replace the active edit baseline.
     if (!field.isConnected || event.button !== 0 || drag || (event.pointerType === 'touch' && !event.isPrimary)) return;
+    if (rehearsal || playing || time) {
+      if (event.pointerType !== 'touch') toast(t("feedback.return_to_design_mode_to_adjust_players"), { type: 'info' });
+      return;
+    }
+    // Empty turf owns touch navigation. Its first contact can be the beginning
+    // of a pinch, so it must not remove a visible proposal or redraw the SVG.
+    if (assistantPreview && event.pointerType === 'touch' && tool === 'select' &&
+        !event.target.closest('[data-player],[data-route],[data-zone],[data-annotation],[data-point]')) return;
     clearAssistantPreview({immediate:true});
-    if (rehearsal || playing || time) { toast(t("feedback.return_to_design_mode_to_adjust_players"), { type: 'info' }); return; }
     syncFieldHitTargets(field.querySelector('.pitch-svg'),{pointerType:event.pointerType});
     const at = coordinates(event);
     let hit = pick(event), point=event.target.closest('[data-point]');
@@ -1910,6 +2107,7 @@ function bindField() {
   }
   field.addEventListener('contextmenu',contextMenu);
   field.addEventListener('keydown', event => {
+    if (event.target.closest('.assistant-compare-hud')) return;
     if(event.isComposing || event.keyCode===229)return;
     if(selectionCandidates.length && event.key==='Escape'){event.preventDefault();event.stopPropagation();selectionCandidates=[];updateCanvasHint();field.querySelector('.pitch-svg')?.focus({preventScroll:true});return;}
     if(event.key==='ContextMenu' || event.shiftKey&&event.key==='F10'){contextMenu(event);event.stopPropagation();return;}
@@ -2108,6 +2306,8 @@ function syncNewPlayPreview() {
   const grid = $('.new-play-grid');
   if (!grid) return;
   const unit = $('#new-book').value, count = Number($('#new-count').value), select = $('#new-formation'), catInput = $('#new-category');
+  const designButton = grid.querySelector('[data-action="design-play"]');
+  if (designButton) designButton.hidden = unit==='special' || !formationOptions(unit,count).includes(select.value);
   const activeCat = catInput?.value.trim() || '';
   for (const chip of grid.querySelectorAll('[data-new-category]')) {
     const active = chip.dataset.newCategory === activeCat;
@@ -2192,6 +2392,7 @@ function newModal() {
   openModal(t('modal.new_play'), `<div class="new-play-grid" data-category-touched="${Boolean(activeFilterCategory)}" data-formation-touched="${Boolean(formationFilter && formationOptions(book, count).includes(formationFilter))}">
     <div class="new-play-form">
       <p class="muted small new-play-lead">${t('modal.choose_a_formation_and_draw_your_ideas_on_the_fiel')}</p>
+      <button type="button" class="button subtle" data-action="design-play" ${book==='special'?'hidden':''}>${uxCopy('Design with AI','用 AI 设计战术')}</button>
       <label class="form-field"><span>${t('modal.play_name')}</span><input id="new-title" value="${t('modal.new_play')}" maxlength="120"></label>
       <div class="form-row"><label class="form-field"><span>${t('modal.playbook')}</span><select id="new-book">${Object.entries(BOOKS).map(([value]) => option(value, t(value === 'offense' ? 'editor.offense' : value === 'defense' ? 'editor.defense' : 'editor.special_teams'), book)).join('')}</select></label>
       <label class="form-field"><span>${t('modal.players_per_side')}</span><select id="new-count">${LEAGUE_SIZES.map(value => option(String(value), leagueLabel(value), String(count))).join('')}</select></label></div>
@@ -2489,6 +2690,13 @@ const actions = {
   'delete-play': () => { if (state.data.plays.length === 1) { toast(t("editorExtra.keep_at_least_one_play"), { type: 'warning' }); return; } openModal(t("modal.delete_this_play"), `<p>${t("editorExtra.delete")}${e(current().title)}${t("editorExtra.this_change_can_be_undone")}</p>`, `<button class="button subtle" data-action="close-modal">${t("modal.cancel")}</button><button class="button danger" data-action="confirm-delete">${t("modal.delete_play")}</button>`); },
   'confirm-delete': () => { const playId=current().id;closeModal();applyWorkspaceActions([{kind:'play_delete',playId}]); },
   import: importMenu,
+  'design-play': () => {
+    const side = $('#new-book').value, formation = $('#new-formation').value, count = Number($('#new-count').value);
+    const options = {book:side,count,title:$('#new-title').value,category:$('#new-category').value.trim()};
+    if (formationOptions(side,count).includes(formation)) options.formation=formation;
+    closeModal();
+    void startPlayDesign(options);
+  },
   'vision-import': () => { closeModal(); void startVisionImport(); },
   'json-import': () => { closeModal(); $('#import-input').click(); },
   'share-play': sharePlay,
@@ -2889,7 +3097,7 @@ if (cloudMode()) {
   shared = new SharedWorkspace({
     onData(data,record) {
       const changedBook=loadedWorkspaceId!==record?.id;
-      if (changedBook || !canEdit()) resetFileImport();
+      if (changedBook || !canEdit()) { resetFileImport(); playDesigner?.close?.(); }
       const sameData=JSON.stringify(state.data)===JSON.stringify(data);
       loadedWorkspaceId=record?.id;
       if(changedBook){closeFilmRoom();history.clear();boardAssistant?.close({suspend:true});}
@@ -2903,13 +3111,14 @@ if (cloudMode()) {
     getFieldDraftLabel,
     onStatus: syncSaveStatus,
     onBeforeAccessLoss() {
+      playDesigner?.close?.();
       if (getFieldDraftLabel()) editingField.dispatchEvent(new window.Event('change', { bubbles: true }));
     },
     onAnalysisData(data, record) { matchupView.onData(data, record); },
     onPermissionLost(error) { closeFilmRoom();clearModelCredential();boardAssistant?.close({clear:true}); cancelFieldGesture(); resetAnimation(); draft = null; rosterView.refresh(); toast(error.message || t("editorExtra.access_changed_sign_in_again_or_contact_an_ad"), { type: 'error' }); },
     onModeChange:syncWorkspaceNavigation,
     getHomeContext:homeContext, getHomeData:()=>state.data, homeAction,
-    onLogout() {closeFilmRoom();clearModelCredential();boardAssistant?.close({clear:true});history.clear();syncWorkspaceNavigation('login');},
+    onLogout() {playDesigner?.close?.();closeFilmRoom();clearModelCredential();boardAssistant?.close({clear:true});history.clear();syncWorkspaceNavigation('login');},
     showEditor,
     showRoster: visible => {rosterView.show(visible);if(visible)syncWorkspaceNavigation('roster');},
     canLeaveRoster: () => !rosterView.isEditing(),

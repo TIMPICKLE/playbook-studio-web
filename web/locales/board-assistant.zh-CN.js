@@ -1,4 +1,13 @@
 export default {
+  reviewTitle:'本地复盘', reviewBoard:'当前战术', reviewPreview:'待确认预览', reviewFree:'无需密钥', reviewReturn:'{time} 秒 · 返回复盘',
+  reviewHint:'点选一项，在场上查看对应时刻。', reviewAsk:'带数据追问 AI', reviewDraft:'只填入草稿',
+  reviewNote:'按图面码格每 0.1 秒采样。实战时机需在训练中核对。',
+  reviewReference:'原图没有可测量的坐标。请先打开可编辑战术。', reviewEmpty:'当前一侧没有球员可供复盘。',
+  viewPrompt:'询问球员职责、演练时机或查找战术…', referencePrompt:'查询战术信息或查找其他战术…',
+  referenceGuide:'当前为静态原图，可查看战术信息或查找其他战术。图中没有可测量的跑动轨迹。',
+  reviewMissing:'所选球员已变化，请重新选择。', reviewStale:'请先更新预览，再复盘待确认的战术。',
+  reviewChanged:'图面或目标已变化，请重新选择复盘数据。', reviewFull:'草稿空间不足，请缩短输入后再加入复盘数据。',
+  reviewBusy:'请先完成当前绘制或拖动，再定位演练时刻。',
   sharedLesson: '课件正在投屏。可以继续发送指令，关闭课件后可查看完整对话和工具记录。',
   sharedPrompt: '输入指令（投屏时隐藏文字）',
   lessonConflict: '本次课件未保存。另一窗口已经更新了本机课件。',

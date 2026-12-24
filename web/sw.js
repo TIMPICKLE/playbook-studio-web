@@ -1,6 +1,9 @@
-const CACHE = 'playbook-studio-v25-vision-agent';
+const CACHE = 'playbook-studio-v26-play-design';
 // Heavy graph, PDF.js, and Madden geometry modules are fetched and cached on first use.
 const FILES = [
+  './play-design.js', './play-designer.js', './play-designer.css', './assistant-review.js', './assistant-tasks.js', './import-batch.js',
+  './locales/analysis-knowledge.zh-CN.js', './locales/analysis-knowledge.en.js',
+  './knowledge-base.js', './knowledge-store.js', './knowledge-panel.js', './analysis-evidence.js', './data/football-knowledge.js',
   './login-transition.js', './vision-compiler.js', './vision-agent.js', './vision-media.js',
   './editor-history.js', './workspace-merge.js', './player-group.js', './editor-selection.js', './model-connection.js', './workspace-ui.js', './locales/madden-workflow.js',
   './playback-clock.js', './scrub-presentation.js', './field-metrics.js', './coach-film-model.js', './coach-film-room.js', './coach-film-view.js', './coach-film-field.js',

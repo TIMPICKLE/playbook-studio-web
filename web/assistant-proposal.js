@@ -52,11 +52,21 @@ function routeEffect(route, centerX) {
 
 // Both Agent preview tools and the editor build a fully validated proposal here.
 // The input play is never mutated and the caller retains ownership of persistence.
-export function proposeEdit(play, operations, { roster = [], formations = [], depthChart, locale = 'zh-CN' } = {}) {
+export function proposeEdit(play, operations, { roster = [], formations = [], depthChart, locale = 'zh-CN', designDraft = false } = {}) {
   if (play.reference && operations.some(operation => operation.kind !== 'play_update')) throw new Error(locale === 'en' ? 'An original diagram has no editable geometry.' : '原图战术没有可编辑坐标。');
   play = validatePlay(play);
   operations = parseBoardOperations(operations);
   const result = buildOperations(play, operations, { idFactory: proposalIds(play, operations), roster, formations, depthChart });
+  // Give the model the same format feedback in preview_edit that the final draft will enforce.
+  if (designDraft) {
+    const next = result.play;
+    const own = next.players.filter(p=>p.side===play.book).length;
+    const wrongFormat = operations.some(op => (op.kind==='defense_formation' && play.league!==11)
+      || (op.kind==='opponents_set' && op.enabled && op.count && op.count!==play.league));
+    if (wrongFormat || next.league!==play.league || next.book!==play.book || own!==play.league || next.players.length-own>play.league)
+      throw Error(locale==='en' ? `Keep the selected team size and side. Add opponents with opponents_set, count ${play.league}.`
+        : `请保留选定的人数制和攻防方。添加对手时使用 opponents_set，count 为 ${play.league}。`);
+  }
   const language = locale === 'en' ? 'en' : 'zh-CN';
   const lang = labels[language], boundary = boundaryText[language];
   const people = new Map(roster.map(person => [person.id, person]));

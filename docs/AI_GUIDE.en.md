@@ -12,11 +12,27 @@ Open **AI** from the desktop editor or the film room, using the same model conne
 
 For a lesson, ask it to add a freeze-frame question, enter an answer and save the lesson on this device. You can change the question, remove a stop, advance or reveal the answer in the same conversation. Viewing a frame and authoring private lessons leave the team play and its undo history intact. Model requests use your configured provider. [Film commands and receipts](COACH_FILM_COMMANDS.md) · [Practice plays and lessons](COACH_FILM_PILOT.md)
 
+## Design and review from Home
+
+The **AI play designer** uses the board assistant’s tool workflow. Check format, side and formation, then generate. Rehearse the whole team, ask for changes or go back one version. Only **Save as new play** adds the draft to your playbook. Retry a failed request with the same prompt. Save any draft you want to keep before leaving.
+
+The designer gives the model the draft, request and recent conversation. Its tools have no access to your team roster or other plays. Generating or refining a draft can incur provider charges. Local examples, rehearsal and local review work without a model. When editing an existing play the regular board assistant retains its workspace context.
+
+Use **Jump to a moment** to freeze the preview at a measured gap, pass or route endpoint. **Ask AI with this data** adds the observation to your existing prompt. Check the text before sending. Filters and sync updates within the same book preserve the Home prompt. Switching accounts or playbooks clears it.
+
+Update the frontend and Worker together. Cloud designs require edit access to the dedicated `POST /api/workspaces/:id/play-design` endpoint. If a server lacks this endpoint, the client stops without retrying through the workspace assistant.
+
+**AI review** samples the rehearsal every 0.1 seconds on the diagram grid. The scale and sampling interval affect the reported spacing. Choose a moment to inspect the field. The follow-up action prepares an editable prompt. Check whether the review refers to the current play or an unapplied preview before sending.
+
+Only the 11-player grid is calibrated in yards. Other formats show spacing as a percentage of diagram width and describe positions relative to the line of scrimmage. A shared route's endpoint depth on a calibrated diagram can differ from the requested break depth.
+
 ## Choose the entry point
 
 | Your goal | Where to open it | API key required? |
 |---|---|---|
-| Add defense, edit routes, manage plays, control rehearsal or export | Home → open a play → **AI** beside the field | Yes, to send assistant instructions |
+| Design a new play | Home → **Start designing** | Required for generation. Local examples are free of model calls. |
+| Inspect spacing, release and route timing | Play card → **AI review** | Only to send a follow-up |
+| Add defense, edit routes, manage plays, control rehearsal or export | Open a play → **AI assistant** in the mobile bottom bar or desktop sidebar | Required for model requests |
 | Inspect diagram facts and retrieved coaching references | Editor → **AI assistant** → **AI matchup analysis** | No |
 | Reconstruct plays from images or PDFs | **Import → Choose images or PDF** | Yes, with a vision model |
 | Generate conditional offense-versus-defense scenarios | The same analysis page → model settings → **Analyze matchup** | Yes |

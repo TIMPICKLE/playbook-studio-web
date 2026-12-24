@@ -1,3 +1,5 @@
+export { assistantReview } from './assistant-review.js';
+
 // Only standalone commands qualify for a local edit. Questions and compound
 // instructions need the normal assistant path.
 export function isMirrorCommand(text) {

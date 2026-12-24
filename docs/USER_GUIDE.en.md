@@ -41,12 +41,23 @@ Use **Back** and **Next** to browse or press `Esc` to exit. The tour does not ch
 
 ![The dark studio guided tour highlights the AI assistant entry with per-page skip and replay controls](assets/readme/onboarding-tour.jpg)
 
+## Start with an idea
+
+1. On Home, enter “5v5, X on a slant and Y in the flat. Give the QB two quick options.” Choose **Start designing** and check the format, side and formation. Local examples work without a model.
+2. Choose **Connect model**, enter a tool-capable model ID and API key, then choose **Generate draft**. Rehearse and try “Delay X by 0.3 seconds, leave everything else alone.” Choose **Revise with AI** to send. Undo the last change to go back a version.
+3. Check the name and choose **Save as new play**. Closing the designer stops a pending generation and discards unsaved changes. You can undo the entire addition in the editor.
+4. Choose **AI review** on a play card to inspect measurements. Select a moment to see it on the field. **Ask AI with these details** prepares a prompt you can edit before sending.
+
+On phones, switch between **Design** and **Preview**. In the editor the AI assistant is in the bottom bar. While drawing, use the controls below the field to undo a point, finish or cancel. Pinch to zoom. Viewers can rehearse without entering drawing mode.
+
 ## Share one play
 
 1. Save the play in a cloud workspace and choose **Share**. The read-only snapshot excludes coach notes by default. Later edits do not update it.
 2. An `owner` can create public or team links, an `editor` can create team links only, and a `viewer` cannot create links. Anyone with a public link can view it. Team links require sign-in and current workspace membership.
 3. Owners default to public links. Links expire after 24 hours unless you select 7 or 30 days. Copy the entire `share.html#token` link or show the QR code. Public links can be forwarded, so choose **Team members only** for private plays. Recipients can replay the play or highlight a position.
 4. In the share list, owners can revoke any link. Editors can revoke only their own team links. Expired or revoked links no longer open.
+
+Choose your position on the shared page and tap a time to freeze at the start, throw or catch. Try **0.5×** playback or loop the play. Reset to the team view to see everyone. The timeline uses the shared diagram and only shows receiving assignments when a target was recorded.
 
 ## Keyboard shortcuts
 
