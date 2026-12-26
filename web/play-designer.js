@@ -3,6 +3,7 @@ import { formationOptions, LEAGUE_SIZES } from './game-formats.js';
 import { designExamples, designSeed, designPrompt, applyDesign } from './play-design.js';
 import { assistantReview } from './assistant-review.js';
 import { fieldSVG, updateAnimation } from './field.js';
+import { getFilmTimeline } from './coach-film-model.js';
 import { createPlaybackClock } from './playback-clock.js';
 import { getModelConnection, setModelConnection } from './model-connection.js';
 import { MODEL_PROVIDER_PRESETS, PROTOCOL_OPTIONS } from './model-protocol.js';
@@ -90,6 +91,7 @@ export function openPlayDesigner({initial={}, guard, workspace, request, commit,
         </fieldset>
         <label class="pd-prompt"><span>${tr('你想怎么打？','What should this play do?')}</span>
           <textarea rows="3" maxlength="1400" autocomplete="off" id="pd-prompt"></textarea></label>
+        <div class="pd-cues" role="group" aria-label="${tr('填入示例指令','Insert a suggested instruction')}"></div>
         <div class="pd-controls">
           <button type="button" data-pd="generate" class="pd-primary"></button>
           <button type="button" data-pd="undo" hidden>${tr('退回上一版','Undo change')}</button>
@@ -115,6 +117,9 @@ export function openPlayDesigner({initial={}, guard, workspace, request, commit,
           <button type="button" data-pd="play"></button>
           <input type="range" min="0" step="0.01" value="0" aria-label="${tr('演练时间','Rehearsal time')}">
           <output></output>
+          <select id="pd-speed" aria-label="${tr('演练速度','Rehearsal speed')}">
+            ${[0.5,1,1.5,2].map(speed=>option(speed,speed+'×')).join('')}
+          </select>
         </div>
         <div class="pd-review" hidden>
           <small>${tr('定格关键时刻 · 本地图面估算','Jump to a moment · diagram estimates')}</small>
@@ -136,6 +141,12 @@ export function openPlayDesigner({initial={}, guard, workspace, request, commit,
   const prompt = find('#pd-prompt'), title = find('#pd-title'), status = find('.pd-status');
   const range = find('input[type=range]'), settings = find('.pd-settings');
   const model = modelControls(find,tr);
+  const speed = find('#pd-speed');
+  speed.value = '1';
+  let baseTitle = seed.title;
+  function unsaved() {
+    return !!pending || versions.length > 1 || title.value !== baseTitle || prompt.value !== instruction;
+  }
   let moments = [], inspected, inserted;
   function switchView(view) {
     if (view==='create') pause();
@@ -154,6 +165,7 @@ export function openPlayDesigner({initial={}, guard, workspace, request, commit,
     find('.pd-setup').disabled = busy || revised;
     settings.querySelector('fieldset').disabled = busy;
     prompt.disabled = title.disabled = busy;
+    for (const cue of dialog.querySelectorAll('.pd-cues button')) cue.disabled = busy;
     action('close').disabled = saving;
     action('save').disabled = busy || !(source.value || revised) || !title.value.trim();
     action('undo').hidden = !revised;
@@ -168,6 +180,39 @@ export function openPlayDesigner({initial={}, guard, workspace, request, commit,
       current().book==='defense'?tr('例如，双深区保护中路，标出短区职责','Show two deep zones and underneath assignments'):
         tr('例如，三档短码，右侧快传，给 QB 两个选择','Third and short. Give the QB two quick options on the right.');
   }
+  function suggest(play, adjust) {
+    const defense = play.book === 'defense';
+    const ideas = defense ? [
+      [tr('保护深区','Protect deep'), tr('让两名后卫各守半边深区，标出覆盖范围。','Split the deep field between two defenders and mark their zones.')],
+      [tr('封堵短传','Cover the flats'), tr('安排左右两侧防守短传，说明中路由谁补位。','Cover the flats and explain who protects the middle.')],
+    ] : [
+      [tr('拉开间距','Spacing'), tr('让两条接球路线错开纵深，标出第一阅读目标。','Stagger the depth of two routes and identify the first read.')],
+      [tr('快速出手','Quick throw'), tr('设计右侧快传，标出四分卫的出手时机和接球目标。','Set up a quick throw to the right with release time and a target.')],
+    ];
+    if (adjust) ideas.push([tr('保留阵型','Keep formation'), tr('保留所有球员的起始站位。','Keep all starting positions unchanged.')]);
+    const cues = find('.pd-cues');
+    cues.replaceChildren();
+    for (const [label, sentence] of ideas) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.title = sentence;
+      button.onclick = () => {
+        if (pending || saving) return;
+        const parts = prompt.value.split('\n');
+        if (!parts.includes(sentence)) {
+          const combined = [prompt.value, sentence].filter(Boolean).join('\n');
+          if (combined.length > prompt.maxLength) {
+            say(tr('请先缩短指令。','Shorten the instruction first.'),true);
+            return;
+          }
+          prompt.value = combined;
+        }
+        prompt.focus();
+      };
+      cues.append(button);
+    }
+  }
   function paint(at) {
     time = at;
     if (inspected && Math.abs(inspected.time-at)>.001) clearMoment();
@@ -177,6 +222,8 @@ export function openPlayDesigner({initial={}, guard, workspace, request, commit,
     action('play').textContent = clock.running ? tr('暂停','Pause') : time>=Number(range.max)?tr('重播','Replay'):tr('演练','Play');
   }
   function clearMoment() {
+    for (const node of dialog.querySelectorAll('.pd-pitch .pd-dim,.pd-pitch .pd-focus')) node.classList.remove('pd-dim','pd-focus');
+    for (const node of dialog.querySelectorAll('.pd-ring')) node.remove();
     inspected=undefined;
     find('.pd-inspect').hidden=true;
     for (const button of dialog.querySelectorAll('[data-pd-moment]')) button.setAttribute('aria-pressed','false');
@@ -197,6 +244,16 @@ export function openPlayDesigner({initial={}, guard, workspace, request, commit,
     clearMoment();
     inspected=moments.find(row=>row.kind===button.dataset.pdMoment);
     paint(inspected.time);
+    for (const node of dialog.querySelectorAll('.pd-pitch [data-player],.pd-pitch [data-route]')) {
+      const focus = inspected.playerIds.includes(node.dataset.player) || inspected.routeIds.includes(node.dataset.route);
+      node.classList.add(focus ? 'pd-focus' : 'pd-dim');
+      if (focus && node.dataset.player) {
+        const ring = document.createElementNS('http://www.w3.org/2000/svg','circle');
+        ring.setAttribute('class','pd-ring');
+        ring.setAttribute('r','29');
+        node.prepend(ring);
+      }
+    }
     button.setAttribute('aria-pressed','true');
     find('.pd-inspect p').textContent=inspected.text;
     find('.pd-inspect').hidden=false;
@@ -233,8 +290,9 @@ export function openPlayDesigner({initial={}, guard, workspace, request, commit,
     find('.pd-notes').textContent = play.notes;
     find('.pd-changes').hidden = !revised;
     find('.pd-changes p').textContent = versions.at(-1).summary || '';
-    find('.pd-transport').hidden = !play.routes.some(r=>!r.optional) && !play.ball.receiverId;
+    find('.pd-transport').hidden = !getFilmTimeline(play).hasMotion;
     range.max = String(animationLength(play));
+    suggest(play,revised || !!source.value);
     showMoments(play);
     paint(0);
     controls();
@@ -245,6 +303,11 @@ export function openPlayDesigner({initial={}, guard, workspace, request, commit,
     const newSeed = designSeed({count:Number(size.value),book:side.value,formation:form,example:source.value,
       category:side.value===initial.book ? initial.category : undefined,
       title:event.target!==source ? title.value : undefined},locale);
+    // Changing the example must not silently replace a coach's custom name.
+    if (event.target === source) {
+      if (title.value !== baseTitle) newSeed.title = title.value;
+      else baseTitle = newSeed.title;
+    }
     versions = [{play:newSeed}];
     discussion = [];
     say();
@@ -271,7 +334,7 @@ export function openPlayDesigner({initial={}, guard, workspace, request, commit,
     onClose?.();
   }
   function dismiss() {
-    if (!saving && (versions.length===1 || win.confirm(tr('放弃未保存的 AI 草稿？','Discard the unsaved AI draft?')))) close();
+    if (!saving && (!unsaved() || win.confirm(tr('放弃未保存的 AI 草稿？','Discard the unsaved AI draft?')))) close();
   }
   function back(event) {
     dismiss();
@@ -282,7 +345,7 @@ export function openPlayDesigner({initial={}, guard, workspace, request, commit,
     }
   }
   function warn(event) {
-    if (versions.length>1 || saving) {
+    if (unsaved() || saving) {
       event.preventDefault();
       event.returnValue = '';
     }
@@ -375,7 +438,11 @@ export function openPlayDesigner({initial={}, guard, workspace, request, commit,
   });
   action('play').addEventListener('click',()=>{
     if (clock.running) pause();
-    else paint(clock.start(time,{duration:Number(range.max),speed:1}));
+    else paint(clock.start(time,{duration:Number(range.max),speed:Number(speed.value)}));
+  });
+  speed.addEventListener('change',()=>{
+    const at = clock.configure(Number(speed.value));
+    if (at !== null) paint(at);
   });
   range.addEventListener('input',()=>{clock.pause();paint(Number(range.value));});
   title.addEventListener('input',controls);

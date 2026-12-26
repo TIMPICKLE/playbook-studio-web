@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
-import { firstTaskChecklist, studioHome } from '../web/studio-home.js';
+import { firstTaskChecklist, playMatcher, studioHome } from '../web/studio-home.js';
 import zh from '../web/locales/onboarding.zh-CN.js';
 import en from '../web/locales/onboarding.en.js';
 import { starterWorkspace } from '../web/model.js';
@@ -47,6 +47,39 @@ test('guest filters real previews and dispatches the selected play after entry',
     q(`[data-home-action="${action}"]`).click();
     assert.deepEqual(events.slice(-2),['editor',[action,undefined]]);
   }
+});
+
+test('returning to a long library restores the same page, card, position and filter without retaining the AI prompt',async t=>{
+  const win=host(t), q=selector=>document.querySelector(selector);
+  const data={plays:Array.from({length:26},(_,i)=>({id:'p'+i,book:'defense',title:'Practice '+i,notes:'Nickel'}))};
+  let recentPlay;
+  const router=startGuestWorkspace({getHomeData:()=>data,getHomeContext:()=>({recentPlay}),
+    showEditor(){},showRoster(){},showAnalysis(){},onLeaveEditor(){},canLeave:()=>true,onEnter(){},
+    homeAction:(_,id)=>{recentPlay=data.plays.find(p=>p.id===id);}});
+  q('[data-home-filter=defense]').click();
+  q('.home-tools input').value='nickel';
+  q('.home-tools input').dispatchEvent(new win.Event('input'));
+  q('#home-prompt').value='Private draft';
+  q('.home-more').click();
+  win.scrollTo(0,680);
+  q('[data-play-id="p18"]').click();
+  router.open('home',true);
+  await new Promise(resolve=>win.requestAnimationFrame(resolve));
+  assert.equal(q('.home-tools input').value,'nickel');
+  assert.equal(q('#home-prompt').value,'');
+  assert.equal(q('[data-home-filter=defense]').getAttribute('aria-pressed'),'true');
+  assert.equal(document.querySelectorAll('.home-play').length,24);
+  assert.equal(document.querySelectorAll('[data-play-id]')[18].dataset.playId,'p18');
+  assert.equal(document.activeElement.dataset.playId,'p18');
+  assert.equal(win.scrollY,680);
+});
+
+test('format matching supports both locales and preserves numbered play names',()=>{
+  const play={title:'Practice 21',league:5,notes:'Quick read',personnel:'Two backs'};
+  for (const term of ['5 vs. 5','5-a-side','５×５ Quick','5人腰旗','5 人／每方','5v5 two backs']) {
+    assert.ok(playMatcher(term)(play),term);
+  }
+  for (const term of ['5v7','7 人制','Practice 1']) assert.equal(playMatcher(term)(play),false,term);
 });
 
 test('home separates local examples and play reviews, and clears filters without losing a design prompt', t => {

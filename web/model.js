@@ -422,6 +422,14 @@ export function createAnimationSampler(play) {
 export const animationLength = play => Math.max(6, play.ball.arriveAt, ...play.routes.filter(r => !r.optional).map(r => r.delay + r.duration));
 
 export function encodeWorkspace(data) { return JSON.stringify({ format: 'playbook-studio', version: VERSION, exportedAt: new Date().toISOString(), data }, null, 2); }
+
+// A diagram can travel between teams. Keep the names shown on the markers,
+// without adding another team's roster, formations or depth groups on import.
+export function encodeSinglePlay({team, settings}, play) {
+  const copy = clone(play);
+  for (const marker of copy.players) delete marker.rosterId;
+  return encodeWorkspace({team, settings, plays:[copy], roster:[], formations:[], depthChart:{groups:[]}});
+}
 const num = (v, min, max, name) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? v : fail(`${name}超出范围`);
 const col = v => colorOK(v) ? v : fail('颜色格式不正确');
 export function validatePlayers(value) {

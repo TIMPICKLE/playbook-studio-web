@@ -140,3 +140,71 @@ test('a coach can inspect a draft pass and bring the measurement into a revision
   assert.equal(q('.pd-inspect').hidden,true);
   assert.equal(q('#pd-prompt').value,'先看左边');
 });
+
+test('protects manual notes and a renamed play before generation, even when switching examples',t=>{
+  const {win,q,click}=fixture(t);
+  let prompts=0;
+  win.confirm=()=>{ prompts++;return false; };
+  const leave=()=>win.dispatchEvent(new win.Event('beforeunload',{cancelable:true}));
+  q('#pd-prompt').value='Use a late crossing route';
+  q('dialog').dispatchEvent(new win.Event('cancel',{cancelable:true}));
+  assert.equal(q('#pd-prompt').value,'Use a late crossing route');
+  assert.equal(leave(),false);
+  q('#pd-prompt').value='5v5 quick pass';
+  assert.equal(leave(),true);
+  q('#pd-title').value='Thursday install';
+  q('#pd-source').value='flag';
+  q('#pd-source').dispatchEvent(new win.Event('change'));
+  assert.equal(q('#pd-title').value,'Thursday install');
+  click('close');
+  assert.ok(q('dialog'));
+  assert.equal(prompts,2);
+  assert.equal(leave(),false);
+});
+
+test('closing an in-flight first draft requires confirmation and aborts only on acceptance',t=>{
+  let signal;
+  const {win,click,configure,q}=fixture(t,{generate:input=>{
+    signal=input.signal;
+    return new Promise(()=>{});
+  }});
+  configure();click('generate');
+  win.confirm=()=>false;
+  win.dispatchEvent(new win.Event('popstate'));
+  assert.equal(signal.aborted,false);
+  win.confirm=()=>true;
+  click('close');
+  assert.equal(signal.aborted,true);
+  assert.equal(q('dialog'),null);
+});
+
+test('changing speed preserves the clock on a local preview and leaves the source untouched',t=>{
+  const {q,win,click,requests,commits}=fixture(t,{initial:{example:'flag'}});
+  const speed=q('#pd-speed'), range=q('.pd-transport input');
+  assert.equal(speed.value,'1');
+  range.value='1.25';
+  range.dispatchEvent(new win.Event('input'));
+  click('play');
+  speed.value='0.5';
+  speed.dispatchEvent(new win.Event('change'));
+  assert.ok(Number(range.value)>=1.25);
+  click('play');
+  assert.equal(q('.pd-transport').hidden,false);
+  assert.equal(requests.length+commits.length,0);
+});
+
+test('moment focus marks only the relevant athletes, and prompt starters append without sending',t=>{
+  const {win,q,requests}=fixture(t,{initial:{example:'flag',instruction:'Check right'}});
+  const cue=q('.pd-cues button');
+  cue.click(); cue.click();
+  assert.deepEqual(q('#pd-prompt').value.split('\n'),['Check right',cue.title]);
+  q('[data-pd-moment=pass]').click();
+  const field=q('.pd-pitch');
+  assert.equal(field.querySelectorAll('.pd-ring').length,2);
+  assert.equal(field.querySelectorAll('[data-player].pd-dim').length,3);
+  const range=q('.pd-transport input');
+  range.value='0';
+  range.dispatchEvent(new win.Event('input'));
+  assert.equal(field.querySelector('.pd-ring,.pd-dim,.pd-focus'),null);
+  assert.equal(requests.length,0);
+});

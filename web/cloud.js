@@ -232,6 +232,14 @@ export class SharedWorkspace {
   }
   async handleAction(node) {
     const action = node.dataset.cloudAction;
+    // In-progress drawing is intentionally excluded from autosaves. Guard the
+    // cloud header's exits just as the editor guards its own navigation.
+    if (this.mode === 'editor' && this.hooks.hasRouteDraft?.()) {
+      if (action === 'home' && !this.dirty && !this.hooks.confirmDraft(() => this.performAction(node))) return;
+      if (['books','new','migrate','logout','history','use-remote','fork-conflict'].includes(action)) {
+        return this.hooks.toast(t('editor.finish_route_first'), {type:'info'});
+      }
+    }
     if (action === 'enter-roster') return this.setMode('roster');
     if (action === 'enter-editor') {
       const { homeAction, playId, reviewId } = node.dataset;

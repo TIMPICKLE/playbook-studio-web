@@ -20,6 +20,7 @@ button:not(:disabled):active,.button:not(:disabled):active{transform:translateY(
 .field-wrap>.pitch-svg{max-height:61dvh}
 .field-context{position:absolute;left:50%;top:13px;transform:translateX(-50%);display:flex;align-items:center;gap:3px;max-width:calc(100% - 20px);padding:5px;background:#f6f6f6f2;backdrop-filter:blur(12px);border:1px solid #ffffff55;box-shadow:0 5px 20px #15161830;border-radius:10px;z-index:3;white-space:nowrap;color:#333436;font-size:12px}
 .field-context:empty{display:none}
+.field-context .draft-history{display:flex;gap:4px}
 .field-context>span{padding:0 10px;font-weight:500}
 .field-context .context-player{display:flex;align-items:center;gap:8px;font:600 14px var(--mono)}
 .context-player small{font:10px var(--font);color:var(--muted)}

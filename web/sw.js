@@ -1,4 +1,4 @@
-const CACHE = 'playbook-studio-v26-play-design';
+const CACHE = 'playbook-studio-v27-practice';
 // Heavy graph, PDF.js, and Madden geometry modules are fetched and cached on first use.
 const FILES = [
   './play-design.js', './play-designer.js', './play-designer.css', './assistant-review.js', './assistant-tasks.js', './import-batch.js',

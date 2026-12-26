@@ -8,6 +8,59 @@ import { designExamples } from './play-design.js';
 const label = (zh, en) => getLocale() === 'en' ? en : zh;
 const pageSize = 12;
 const homeInputs = new WeakMap();
+const libraries = new WeakMap();
+
+// A library visit lives in this tab, separate from the playbook and the
+// editor's own search. A new login gets a fresh set of views.
+function libraryView(root, {user, book}) {
+  let library = libraries.get(root);
+  if (!library) {
+    library = {views: new Map()};
+    libraries.set(root, library);
+    const win = root.ownerDocument.defaultView;
+    win.addEventListener('scroll', () => {
+      const mounted = homeInputs.get(root.firstElementChild);
+      if (mounted) mounted.view.top = win.scrollY;
+    }, {passive: true});
+  }
+  if (library.user !== user) {
+    library.user = user;
+    library.views.clear();
+  }
+  const key = book?.id;
+  if (!library.views.has(key)) library.views.set(key, {filter:'all', query:'', limit:pageSize});
+  library.current = library.views.get(key);
+  return library.current;
+}
+
+export function homeSide(root) {
+  const side = libraries.get(root)?.current?.filter;
+  return ['offense','defense','special'].includes(side) ? side : undefined;
+}
+
+const normalizeSearch = text => text.normalize('NFKC').toLowerCase().replace(/[‐‑–—]/g,'-');
+export const playSearchLabel = () => label('搜索战术、阵型、人数、人员组或笔记','Search by play, formation, format, personnel or notes');
+
+// Both surfaces accept the same football shorthand, including pasted 5×5
+// and full-width digits. Preserve multi-word title searches such as "Drill 1".
+export function playMatcher(query, fallback) {
+  const normalized = normalizeSearch(query.trim())
+    .replace(/(\d+)\s*(?:v(?:s\.?)?|x|×|对)\s*(\d+)\b/g, '$1v$2 ')
+    .replace(/(\d+)\s*(?:人(?:制|\s*\/\s*每方)?|[- ]?a[- ]side|per side)/g, '$1人 ');
+  if (!normalized) return () => true;
+  const sizes = [];
+  const phrase = normalized.replace(/(?:^|\s)(\d+)(?:人|v(\d+))(?=\s|$)/g, (_, a, b) => {
+    sizes.push(Number(a));
+    if (b) sizes.push(Number(b));
+    return ' ';
+  }).trim().replace(/\s+/g, ' ');
+  return play => {
+    const size = getPlayLeague(play, fallback);
+    if (sizes.some(n => n !== size)) return false;
+    return !phrase || normalizeSearch([play.title,play.formation,play.category,play.personnel,play.notes,
+      size === 5 ? 'flag 腰旗' : ''].join(' ')).replace(/\s+/g, ' ').includes(phrase);
+  };
+}
 
 // Lucide paths for the standalone, unbundled editor.
 const paths = {
@@ -18,6 +71,7 @@ const paths = {
   search:'M21 21l-4.34-4.34M19 11a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
   users:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
   star:'m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z',
+  down:'m6 9 6 6 6-6',
 };
 const icon = key => `<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[key]}"/></svg>`;
 
@@ -50,20 +104,23 @@ function designBar() {
     </div></section>`;
 }
 
-function results({data, recentPlay, canEdit = true}, filter = 'all', query = '', limit = pageSize) {
+function results({data, recentPlay, canEdit = true}, {filter = 'all', query = '', limit = pageSize, pinnedId = recentPlay?.id} = {}) {
   const plays = data?.plays ?? (recentPlay ? [recentPlay] : []);
   const recent = recentPlay && plays.find(p => p.id === recentPlay.id);
-  const ordered = recent ? [recent, ...plays.filter(p => p !== recent)] : plays;
-  const matches = ordered.filter(p => (filter === 'all' || (filter === 'favorite' ? p.favorite : p.book === filter)) &&
-    [p.title,p.formation,p.category,p.personnel,`${getPlayLeague(p,data?.settings?.league)}v${getPlayLeague(p,data?.settings?.league)}`].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+  const pinned = pinnedId && plays.find(p => p.id === pinnedId);
+  const ordered = pinned ? [pinned, ...plays.filter(p => p !== pinned)] : plays;
+  const matchesQuery = playMatcher(query, data?.settings?.league);
+  const matches = ordered.filter(p => (filter === 'all' || (filter === 'favorite' ? p.favorite : p.book === filter)) && matchesQuery(p));
   const sides = {...filters(), special:label('特勤','Special teams')};
-  const cards = matches.slice(0,limit).map((play,index) => {
+  const visible = matches.slice(0,limit);
+  const tourTarget = visible.includes(recent) ? recent : visible[0];
+  const cards = visible.map((play,index) => {
     const preview = Array.isArray(play.players) && Array.isArray(play.routes)
       ? fieldSVG({zones:[],annotations:[],...play}, {showGrid:true}, {thumbnail:true,prefix:`home-${index}`}) : '';
     const resume = play === recent && canEdit;
     const action = resume ? onboardingLabels(getLocale()).continueEditing : label('打开战术','Open play');
     const info = [sides[play.book],play.formation,`${getPlayLeague(play,data?.settings?.league)} ${label('人／每方','per side')}`].filter(Boolean).join(' · ');
-    return `<article class="home-play ${play === recent ? 'studio-choice-editor' : ''}">
+    return `<article class="home-play ${play === tourTarget ? 'studio-choice-editor' : ''}">
       ${play === recent ? `<h2>${resume ? e(action) : label('最近打开','Recent')}</h2>` : ''}
       <button type="button" data-cloud-action="enter-editor" ${play.id ? `data-home-action="open" data-play-id="${e(play.id)}"` : ''} aria-label="${e(action)}: ${e(play.title)}">
         <span class="home-diagram" inert>${preview}</span>
@@ -78,10 +135,10 @@ function results({data, recentPlay, canEdit = true}, filter = 'all', query = '',
     ${matches.length > limit ? `<button class="home-more" type="button">${label('显示更多','Show more')} · ${limit} / ${matches.length}</button>` : ''}`;
 }
 
-export function studioHome(options = {}) {
+export function studioHome(options = {}, view = {}) {
   const {user,book,cloudUrl,data,canEdit = true,firstTask} = options;
   const empty = user && !book;
-  const search = label('搜索战术、阵型','Search plays or formations');
+  const search = label('搜索战术、阵型、人数或笔记','Search plays, formats or notes');
   const account = user
     ? `<span>${t('cloud.hello')}${e(user.name || user.username || t('cloud.player'))}</span><button type="button" data-cloud-action="logout">${t(user.authMode === 'password' ? 'cloud.signOut' : 'cloud.switchAccount')}</button>`
     : cloudUrl ? `<a href="${e(cloudUrl)}" target="_top">${t('cloud.demoTeamSignIn')}</a>` : '';
@@ -94,7 +151,7 @@ export function studioHome(options = {}) {
       <div class="studio-home-account">${account}</div>
     </header>
     <main class="home-library">
-      <div class="home-title"><div><h1>${e(book?.title || label('我的战术本','My playbook'))}</h1>
+      <div class="home-title"><div><h1>${user && book ? `<button class="home-book" type="button" data-cloud-action="books" aria-haspopup="dialog" aria-label="${t('cloud.switchBookLabel')}${e(book.title)}" title="${t('cloud.switchBook')}">${e(book.title)}${icon('down')}</button>` : e(book?.title || label('我的战术本','My playbook'))}</h1>
         <span>${user ? (book ? t(canEdit ? 'cloud.teamPlays' : 'cloud.readonly') : t('cloud.noBooksIntro')) : t('cloud.demoBadge')} ${data ? `· ${data.plays.length} ${label('个战术',data.plays.length === 1 ? 'play' : 'plays')}` : ''}</span></div>
         ${empty ? `<button data-cloud-action="migrate">${t('cloud.importExisting')}</button><button class="home-primary" data-cloud-action="new">${t('cloud.newTeamBook')}</button>` : canEdit ? `
           <button type="button" data-cloud-action="enter-editor" data-home-action="import">${icon('upload')}${label('导入','Import')}</button>
@@ -103,9 +160,9 @@ export function studioHome(options = {}) {
       ${empty ? `<section class="studio-choice-editor"><h2>${t('cloud.editBook')}</h2><button data-cloud-action="enter-editor">${t('cloud.enterBook')} →</button></section>` : `
       ${canEdit && data ? designBar() : ''}
       <div class="home-tools"><div class="home-tabs" role="group" aria-label="${label('战术筛选','Filter plays')}">
-        ${Object.entries(filters()).map(([key,text])=>`<button type="button" data-home-filter="${key}" aria-pressed="${key === 'all'}">${text}</button>`).join('')}
-      </div><label>${icon('search')}<input type="search" aria-label="${search}" placeholder="${search}"></label></div>
-      <div class="home-results">${results(options)}</div>
+        ${Object.entries(filters()).map(([key,text])=>`<button type="button" data-home-filter="${key}" aria-pressed="${key === (view.filter || 'all')}">${text}</button>`).join('')}
+      </div><label>${icon('search')}<input type="search" autocomplete="off" aria-label="${playSearchLabel()}" placeholder="${search}"></label></div>
+      <div class="home-results">${results(options,view)}</div>
       ${canEdit ? firstTaskChecklist(firstTask) : ''}`}
       <details class="home-shortcuts"><summary>${label('更多工具','More tools')}</summary>
         <button type="button" data-cloud-action="enter-analysis">${label('对阵分析','Analysis')}</button>
@@ -115,45 +172,67 @@ export function studioHome(options = {}) {
 }
 
 export function mountHome(root, options) {
-  // A teammate's save can re-render Home in the middle of typing. Keep inputs
-  // only across a refresh of this mounted book. Leaving Home drops the key.
-  const userId=options.user?.id, bookId=options.book?.id;
-  const previous=homeInputs.get(root.firstElementChild);
-  const restore=userId && bookId && previous?.userId===userId && previous.bookId===bookId ? previous.read() : null;
-  root.innerHTML = studioHome(options);
+  // Only keep the design prompt and caret during a live refresh of this
+  // mounted book. Returning from another page restores the library, not drafts.
+  const view = libraryView(root, options);
+  const previous = homeInputs.get(root.firstElementChild);
+  const restore = previous?.view === view ? previous.read() : null;
+  const win = root.ownerDocument.defaultView;
+  if (restore) view.query = restore.query;
+  // A new "Recent" badge shouldn't move a card out from under a reader
+  // who was already part-way down a long list.
+  if (!view.top && view.limit === pageSize) view.pinnedId = options.recentPlay?.id ?? null;
+  root.innerHTML = studioHome(options, view);
+  const page = root.firstElementChild;
   const search = root.querySelector('input[type=search]');
   if (!search) return;
   const list = root.querySelector('.home-results');
   const buttons = root.querySelectorAll('[data-home-filter]');
   const prompt = root.querySelector('#home-prompt');
-  let filter = restore?.filter || 'all', limit = restore?.limit || pageSize;
-  if (userId && bookId) homeInputs.set(root.firstElementChild,{userId,bookId,read() {
+  search.value = view.query;
+  homeInputs.set(page,{view,read() {
     const active=root.ownerDocument.activeElement;
     const focus=active===search?'search':active===prompt?'prompt':null;
-    return {filter,limit,query:search.value,text:prompt?.value,focus,
+    return {query:search.value,text:prompt?.value,focus,
       selection:focus?[active.selectionStart,active.selectionEnd]:null};
   }});
   if (restore) {
-    search.value=restore.query;
     if (prompt) prompt.value=restore.text || '';
-    if (search.value || filter!=='all' || limit>pageSize) {
-      for (const button of buttons) button.setAttribute('aria-pressed',String(button.dataset.homeFilter===filter));
-      list.innerHTML=results(options,filter,search.value,limit);
-    }
     if (restore.focus) {
       const field=restore.focus==='search'?search:prompt;
       field?.focus({preventScroll:true});
       field?.setSelectionRange(...restore.selection);
     }
+  } else if (view.top || view.returnId) {
+    // Both routers reset scroll and focus after mounting the destination.
+    const {top,returnId} = view;
+    const initialFocus = root.ownerDocument.activeElement;
+    win.requestAnimationFrame(() => {
+      if (root.firstElementChild !== page || root.hidden) return;
+      const active = root.ownerDocument.activeElement;
+      if (active !== initialFocus && !active?.matches('[data-cloud-action^="enter-"],body')) return;
+      const target = [...list.querySelectorAll('[data-play-id]')].find(btn => btn.dataset.playId === returnId);
+      target?.focus({preventScroll:true});
+      win.scrollTo?.({top:top || 0,behavior:'instant'});
+    });
   }
+  page.addEventListener('click', event => {
+    const button = event.target.closest('[data-cloud-action]');
+    if (!button) return;
+    view.top = win.scrollY;
+    view.returnId = button.dataset.playId || button.dataset.reviewId;
+  });
   function update(more = false) {
-    limit = more ? limit + pageSize : pageSize;
-    list.innerHTML = results(options,filter,search.value,limit);
-    if (more) list.querySelectorAll('[data-home-action="open"]')[limit-pageSize]?.focus();
+    view.limit = more ? view.limit + pageSize : pageSize;
+    view.query = search.value;
+    view.returnId = undefined;
+    if (!more) view.pinnedId = options.recentPlay?.id ?? null;
+    list.innerHTML = results(options,view);
+    if (more) list.querySelectorAll('[data-home-action="open"]')[view.limit-pageSize]?.focus();
   }
   search.addEventListener('input', () => update());
   buttons.forEach(button => button.addEventListener('click', () => {
-    filter = button.dataset.homeFilter;
+    view.filter = button.dataset.homeFilter;
     buttons.forEach(item => item.setAttribute('aria-pressed',String(item === button)));
     update();
   }));

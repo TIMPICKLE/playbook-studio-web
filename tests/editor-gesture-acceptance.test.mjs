@@ -517,6 +517,104 @@ test('a route draft protects page exit until it is cancelled, then a clean edito
   assert.equal(blocked(),false,'discarding a draft releases the page-exit guard');
 });
 
+test('route points have local undo/redo and do not consume committed play history', async t => {
+  const f = await host(t);
+  const before = f.data(), player = before.plays[0].players.find(p => p.label === 'X');
+  const key = (key, modifiers) => f.key(f.q('#field .pitch-svg'), key, modifiers);
+  const point = (x,y) => f.pointer(f.q('#field'), 'pointerdown', {x,y});
+  const disabled = name => f.q(`#field-context [data-action="${name}-point"]`).disabled;
+  f.key(f.q(`#field [data-player="${player.id}"]`), 'Enter');
+  f.action('tool:route');
+  point(25,40);
+  point(42,35);
+  assert.equal(f.q('.editor-status').dataset.state, 'unsaved');
+  assert.equal(disabled('undo'), false);
+  assert.equal(f.q('.play-actions [data-action="undo"]').disabled, true);
+  f.action('favorite');
+  assert.equal(f.q('.play-actions [data-action="undo"]').disabled, true);
+  const saved = f.data();
+  assert.notEqual(saved.plays[0].favorite, before.plays[0].favorite);
+  assert.equal(f.q('.editor-status').dataset.state, 'unsaved');
+  key('z', {ctrlKey:true});
+  f.action('undo-point');
+  assert.equal(disabled('undo'), true);
+  assert.equal(disabled('redo'), false);
+  key('z', {metaKey:true});
+  key('Delete');
+  assert.deepEqual(f.data(), saved);
+  assert.ok(f.q('[data-action="finish-route"]').disabled);
+  f.action('redo-point');
+  key('z',{metaKey:true,shiftKey:true});
+  assert.equal(disabled('redo'), true);
+  key('Backspace');
+  point(41,30);
+  assert.equal(disabled('redo'), true, 'a new point clears the stale redo branch');
+  f.action('duplicate');
+  assert.ok(f.q('[data-action="keep-drawing"]'));
+  f.action('keep-drawing');
+  f.action('select-route:' + saved.plays[0].routes.find(r => r.playerId === player.id).id);
+  f.action('keep-drawing');
+  assert.deepEqual(f.data(), saved);
+  key('Enter');
+  const added = f.data().plays[0].routes.at(-1);
+  assert.equal(added.playerId, player.id);
+  assert.equal(added.points.length, 3);
+  assert.ok(Math.abs(added.points.at(-1).x - 41) < .01);
+  assert.equal(f.q('.editor-status').dataset.state, 'saved');
+  f.action('undo');
+  assert.deepEqual(f.data(), saved, 'one undo removes the completed route');
+  f.action('undo');
+  assert.deepEqual(f.data(), before);
+});
+
+test('a rejected main route keeps its waypoints and can still be added as an option', async t => {
+  const seed = starterWorkspace(), play = seed.plays[0];
+  const actor = play.players.find(p => p.label === 'X');
+  const line = (id,kind,points,delay) => ({
+    id, kind, playerId:actor.id, points, delay, duration:2,
+    color:actor.color, smooth:false, endCap:'arrow', optional:false,
+  });
+  // Moving this follow-up back to X's initial position would leave the field.
+  const cut = {x:60, y:67};
+  play.routes = play.routes.filter(r => r.playerId !== actor.id);
+  play.routes.push(line('pre-snap','motion',[{x:actor.x,y:actor.y},cut],0),
+    line('follow-up','route',[cut,{x:4,y:52}],2));
+  const f = await host(t,{raw:encodeWorkspace(seed)}), before = f.data();
+  f.key(f.q(`#field [data-player="${actor.id}"]`),'Enter');
+  f.action('tool:route');
+  f.pointer(f.q('#field'),'pointerdown',{x:27,y:37});
+  f.action('finish-route');
+  assert.equal(f.q('#toast').dataset.type, 'warning');
+  assert.equal(f.q('.editor-status').dataset.state, 'unsaved');
+  assert.deepEqual(f.data(),before);
+  const mode = f.q('#draft-mode');
+  mode.value = 'optional';
+  mode.dispatchEvent(new f.win.Event('change',{bubbles:true}));
+  f.action('finish-route');
+  const route = f.data().plays[0].routes.at(-1);
+  assert.equal(route.optional, true);
+  assert.equal(route.kind, 'route');
+  assert.ok(Math.abs(route.points.at(-1).x - 27) < .01);
+});
+
+test('route completion keeps the backup action and writes exactly once on storage recovery', async t => {
+  const failures = {write:true}, f = await host(t,{failures}), before = f.data();
+  f.key(f.q('#field [data-player]'), 'Enter');
+  f.action('tool:route');
+  f.pointer(f.q('#field'), 'pointerdown', {x:32,y:42});
+  f.action('finish-route');
+  assert.deepEqual(f.data(), before);
+  assert.equal(f.q('#toast').dataset.type, 'error');
+  assert.ok(f.q('#toast [data-action="download-json"]'));
+  assert.ok(f.q('.editor-status [data-action="retry-save"]'));
+  assert.ok(f.q('[data-prop="duration"]'), 'the finished route can still be edited');
+  failures.write = false;
+  f.action('retry-save');
+  assert.equal(f.data().plays[0].routes.length, before.plays[0].routes.length+1);
+  f.action('undo');
+  assert.deepEqual(f.data(), before);
+});
+
 test('a committed new zone refreshes its SVG and selected properties and remains one reversible edit',async t=>{
   const f=await host(t),before=f.data(),svg=f.q('#field .pitch-svg'),field=f.q('#field'),viewport=f.q('.pitch-viewport');
   f.action('tool:zone');

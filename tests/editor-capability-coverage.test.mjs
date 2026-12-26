@@ -29,7 +29,7 @@ const terminalFeatures = [
   ['new','play_create'], ['duplicate','play_duplicate'], ['delete-play','play_delete'],
   ['save-formation','formation_save'], ['madden:add','catalog_import'],
   ['tool','tool_set'], ['clear-selection','selection_set'], ['select-route','selection_set'],
-  ['finish-route','draft_action'], ['cancel-draft','draft_action'], ['undo-point','draft_action'],
+  ['finish-route','draft_action'], ['cancel-draft','draft_action'], ['undo-point','draft_action'], ['redo-point','draft_action'],
   ['undo','history_action'], ['redo','history_action'],
   ['edit-mode','playback_set'], ['rehearse-mode','playback_set'],
   ['play','playback_set'], ['reset','playback_set'], ['loop','playback_set'],
