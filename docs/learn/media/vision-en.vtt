@@ -1,0 +1,25 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:06.733
+Prepare a clear diagram with visible players and arrows, then choose Import. This Mesh example uses a locally simulated model response.
+
+00:00:06.733 --> 00:00:13.333
+Choose Recognize images or PDF. For real analysis, open Model settings, choose a vision-capable model and enter your API key.
+
+00:00:13.333 --> 00:00:21.067
+Choose images or PDF and open Mesh.png. Check that the thumbnail contains all players and arrows. Use up to six pages and 25 MB per file.
+
+00:00:21.067 --> 00:00:27.467
+Change Game rules from Auto-detect to 11v11. Under Notes for the model, ask for offense only to narrow the review.
+
+00:00:27.467 --> 00:00:34.600
+Choose Start analysis. This recording uses a local simulation. Real analysis sends page images and crops to your provider and may incur API fees.
+
+00:00:34.600 --> 00:00:41.867
+Compare the original on the left with the candidate on the right. Count 11 players, then press Rehearse and inspect the two shallow crossing routes.
+
+00:00:41.867 --> 00:00:49.267
+Needs review candidates start unchecked. Read the warning below the preview, tick the checkbox when satisfied, and verify the count at the bottom right.
+
+00:00:49.267 --> 00:00:56.467
+Check that the count is 1, then choose Import selected. Verify the new title in the editor and refine individual routes and pass timing as needed.

@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 263" width="360" height="263" role="img">
+  <title>球员</title>
+  <defs>
+    <linearGradient id="ground" x2="1" y2="1">
+      <stop stop-color="#1d2a33"/><stop offset="1" stop-color="#0b1015"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".7" cy=".4" r=".6">
+      <stop stop-color="#ffd057" stop-opacity=".105"/><stop offset="1" stop-color="#ffd057" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="field" width="50" height="50" patternUnits="userSpaceOnUse">
+      <path d="M0 0h50 M0 25h6" stroke="#8d9ca9" stroke-width="1.4" opacity=".22"/>
+    </pattern>
+    <marker id="arrow" viewBox="0 0 12 12" refX="10" refY="6" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="16" orient="auto">
+      <path d="M1 1 10 6 1 11" fill="none" stroke="#ffd057" stroke-width="2"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: Arial, "PingFang SC", "Microsoft YaHei", sans-serif; font-weight: 700; fill: #f4f8fa }
+    .small { font: bold 15px monospace; letter-spacing: 1px; fill: #ffd057 }
+    .flow { fill: none; stroke: #ffd057; stroke-width: 4; stroke-linejoin: round; stroke-linecap: round }
+    .track { stroke: #bdcbd3; stroke-width: 2; fill: none; opacity: .46 }
+    @media (prefers-reduced-motion: no-preference) {
+      .run { stroke-dasharray: 100; animation: draw 5s ease-in-out infinite }
+      @keyframes draw { 0%, 6% { stroke-dashoffset: 100 } 46%, 92% { stroke-dashoffset: 0 } 100% { stroke-dashoffset: -100 } }
+
+    }
+  </style>
+  <rect width="100%" height="100%" rx="20" fill="url(#ground)"/>
+  <rect width="100%" height="100%" rx="20" fill="url(#glow)"/>
+  <rect width="100%" height="100%" rx="20" fill="url(#field)"/>
+  <text x="23" y="31" class="small">02   /   PLAYER</text>
+  <path stroke="#ffd057" d="M320 34 338 16 M322 16H338V32" stroke-width="3" fill="none"/>
+
+    <path class="track" d="M315 142V66 M74 142 128 88H310"/>
+    <path stroke="#c9deeb" stroke-dasharray="4 5" stroke-width="2" d="M175 152 134 67"/>
+    <path class="flow" opacity=".3" d="M286 142 211 67H73" marker-end="url(#arrow)"/><path class="flow run" pathLength="100" d="M286 142 211 67H73"/>
+    <circle cx="175" cy="152" r="9" fill="#132029" stroke="#e3ebef" stroke-width="3"/><circle cx="286" cy="142" r="9" fill="#132029" stroke="#e3ebef" stroke-width="3"/><circle cx="74" cy="142" r="9" fill="#132029" stroke="#e3ebef" stroke-width="3"/><circle cx="315" cy="142" r="9" fill="#132029" stroke="#e3ebef" stroke-width="3"/>
+    <circle cx="134" cy="67" r="24" stroke="#ffd057" stroke-width="2" fill="none" opacity=".5"/>
+    <circle cx="134" cy="67" r="17" fill="#ffd057"/><text x="134" y="74" font-size="20" text-anchor="middle" style="fill:#10161b">Y</text>
+  <text x="22" y="205" font-size="37" letter-spacing="-1">球员</text>
+  <text x="23" y="237" font-size="19" style="fill:#c5d1d9;font-weight:500">选位置 · 半速练习</text>
+  <circle cx="314" cy="213" r="23" fill="#ffd057"/><path d="M308 203v20l16 -10Z" fill="#10232b"/>
+</svg>

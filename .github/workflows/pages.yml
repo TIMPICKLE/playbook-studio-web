@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
     paths:
+      - 'docs/learn/**'
+      - 'samples/coach-film/pilot-a.json'
       - 'web/**'
       - 'scripts/prepare-pages.mjs'
       - '.github/workflows/pages.yml'

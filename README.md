@@ -2,15 +2,106 @@
 
 <div align="center">
 
-<img src="docs/assets/brand/playbook-studio-logo-light.svg" alt="Playbook Studio" width="420">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/playbook-studio-logo-dark-transparent.svg">
+  <img src="docs/assets/brand/playbook-studio-logo-light.svg" alt="Playbook Studio" width="420">
+</picture>
 
 # Playbook Studio
 
 一套给美式橄榄球队用的战术板。教练画路线、定格讲解，球员打开手机就能反复练自己的那一段。
 
-[观看宣传片](#宣传片) · [在线体验版本](https://playbook-d8gv8tvxiac9ddb6d-1539632452.ap-shanghai.app.tcloudbase.com/editor/index.html) · [体验账号](#在线体验) · [AI 功能详解](docs/AI_GUIDE.md) · [使用指南](docs/USER_GUIDE.md) · [部署手册](docs/AGENT_DEPLOYMENT.md) · [Agent 本地部署 Skill](skills/playbook-studio-local-deploy/SKILL.md)
+[视频教程](#视频教程) · [观看宣传片](#宣传片) · [在线体验版本](https://playbook-d8gv8tvxiac9ddb6d-1539632452.ap-shanghai.app.tcloudbase.com/editor/index.html) · [体验账号](#在线体验) · [使用指南](docs/USER_GUIDE.md) · [部署手册](docs/AGENT_DEPLOYMENT.md)
 
 </div>
+
+## 视频教程
+
+**点一张卡，按你的角色跟练。** 教练从画路线开始，球员直接看手机回放，领队从首发名单开始。
+
+<p align="center">
+  <a href="https://timpickle.github.io/playbook-studio-web/learn/?lesson=editor&amp;track=coach"><img width="32%" src="docs/assets/learn/coach-zh.svg" alt="教练，画路线与定格讲解"></a>
+  <a href="https://timpickle.github.io/playbook-studio-web/learn/?lesson=player&amp;track=player"><img width="32%" src="docs/assets/learn/player-zh.svg" alt="球员，选位置与半速练习"></a>
+  <a href="https://timpickle.github.io/playbook-studio-web/learn/?lesson=roster&amp;track=team"><img width="32%" src="docs/assets/learn/team-zh.svg" alt="领队，排首发与管理战术本"></a>
+</p>
+
+**20 节 · 162 步 · 约 18 分钟**　展开分组，点模块名看操作视频。点步骤跳到对应画面，还可以循环这一步、复制链接给队友，或在本机标记已练。
+
+<details open>
+<summary><strong>01　画第一套战术</strong>　画线 · 时序 · 腰旗 · 手机</summary>
+
+| 操作视频 | 跟着做 | 时长 |
+|:--|:--|--:|
+| [▶ 首页与引导](https://timpickle.github.io/playbook-studio-web/learn/?lesson=start) | 用 11v11 Mesh 找战术，返回时保留筛选 | 0:44 |
+| [▶ 路线编辑](https://timpickle.github.io/playbook-studio-web/learn/?lesson=editor) | 先复制，再画两段跑动，撤销最后一个点 | 0:48 |
+| [▶ 传球时序](https://timpickle.github.io/playbook-studio-web/learn/?lesson=timing) | 让 Y 晚启动，调整 QB 出手和接球时间 | 0:51 |
+| [▶ 5 人腰旗](https://timpickle.github.io/playbook-studio-web/learn/?lesson=flag) | 布置右侧三接球手，再补齐五名防守球员 | 0:52 |
+| [▶ 手机画板](https://timpickle.github.io/playbook-studio-web/learn/?lesson=mobile) | 用手指选 QB、落点、撤销和收笔 | 0:48 |
+
+</details>
+
+<details>
+<summary><strong>02　讲清一次配合</strong>　演练 · 讲解 · 分享 · 球员</summary>
+
+| 操作视频 | 跟着做 | 时长 |
+|:--|:--|--:|
+| [▶ 战术演练](https://timpickle.github.io/playbook-studio-web/learn/?lesson=rehearsal) | 拖到 2.0 秒，半速看球飞到 Y 手里 | 0:53 |
+| [▶ 数字球场](https://timpickle.github.io/playbook-studio-web/learn/?lesson=digital) | 切换 3D、明暗与网格，定格出手 | 0:42 |
+| [▶ 教练讲解台](https://timpickle.github.io/playbook-studio-web/learn/?lesson=film) | 聚焦 H 和 Y，固定参考帧再倒回一秒 | 0:49 |
+| [▶ 只读分享](https://timpickle.github.io/playbook-studio-web/learn/?lesson=sharing) | 创建七天团队链接，复制后再撤销 | 1:02 |
+| [▶ 球员视角](https://timpickle.github.io/playbook-studio-web/learn/?lesson=player) | 在手机选 Y，只循环出手到接球的一秒 | 0:49 |
+
+</details>
+
+<details>
+<summary><strong>03　设计与读图</strong>　设计 · AI · 战局 · Madden</summary>
+
+| 操作视频 | 跟着做 | 时长 |
+|:--|:--|--:|
+| [▶ 战术设计师](https://timpickle.github.io/playbook-studio-web/learn/?lesson=designer) | 试跑腰旗范例，检查交叉间距并另存 | 0:52 |
+| [▶ 模型接入](https://timpickle.github.io/playbook-studio-web/learn/?lesson=model) | 填写服务配置，只改教练笔记，再退回上一版 | 1:09 |
+| [▶ 板内助手](https://timpickle.github.io/playbook-studio-web/learn/?lesson=assistant) | 看本地复盘，拖动分隔线比较镜像前后 | 0:58 |
+| [▶ 战局分析](https://timpickle.github.io/playbook-studio-web/learn/?lesson=analysis) | 固定进攻，替换防守，用资料核查判断 | 0:55 |
+| [▶ Madden 战术库](https://timpickle.github.io/playbook-studio-web/learn/?lesson=madden) | 筛可编辑条目，对照原图校正路线 | 0:53 |
+
+</details>
+
+<details>
+<summary><strong>04　带队与交付</strong>　名单 · 权限 · 导入 · 打印</summary>
+
+| 操作视频 | 跟着做 | 时长 |
+|:--|:--|--:|
+| [▶ 名单与首发](https://timpickle.github.io/playbook-studio-web/learn/?lesson=roster) | 录入 18 号，给 X 指定首发和替补 | 1:07 |
+| [▶ 成员与历史版本](https://timpickle.github.io/playbook-studio-web/learn/?lesson=team) | 加只读成员，下载备份，核对恢复目标 | 1:04 |
+| [▶ JSON 导入](https://timpickle.github.io/playbook-studio-web/learn/?lesson=import) | 下载样例，追加战术，演练验证接球 | 0:46 |
+| [▶ 图片识别](https://timpickle.github.io/playbook-studio-web/learn/?lesson=vision) | 下载练习图，选规则，核对预览后导入 | 0:57 |
+| [▶ 导出与打印](https://timpickle.github.io/playbook-studio-web/learn/?lesson=export) | 备份 JSON、导出 PNG、排九格腕带卡 | 1:00 |
+
+跟练素材　[pilot-a.json](samples/coach-film/pilot-a.json) · [Mesh.png](docs/learn/Mesh.png)
+
+</details>
+
+视频为中文界面无声录屏，配中英文字幕和逐步讲解。团队、分享与模型演示使用本地模拟数据。课程页标出了实际操作需要的账号或模型。
+
+### 读图挑战 · 谁跑得更深？
+
+看 H 和 Y 的轨迹。四分卫在 **2.0 秒** 出手，谁在开球线（LOS）前方跑得更深？点你的选择，看完再去讲解台验证。
+
+[![Mesh 路线示意图，进攻方向向上。H 为薄荷绿，Y 为金色。](docs/assets/learn/mesh.svg)](https://timpickle.github.io/playbook-studio-web/learn/?lesson=film#step-2)
+
+<details>
+<summary><strong>我选 H</strong></summary>
+
+**答对了。** H 的纵深是 7.5 码，Y 是 4.5 码，相差 3.0 码。倒回 1.0 秒，两人只差 1.0 码。 [固定出手帧，倒回一秒 →](https://timpickle.github.io/playbook-studio-web/learn/?lesson=film#step-5)
+
+</details>
+
+<details>
+<summary><strong>我选 Y</strong></summary>
+
+**Y 接到了球，H 跑得更深。** 沿着图上的横线读数，Y 在开球线前 4.5 码，H 在 7.5 码。 [切到 Y 的手机视角，慢放接球 →](https://timpickle.github.io/playbook-studio-web/learn/?lesson=player#step-4)
+
+</details>
 
 ## 宣传片
 
@@ -36,6 +127,9 @@
 
 ## 跟着练一次
 
+<details>
+<summary>查看首页、教练与球员的操作截图</summary>
+
 在**首页**搜索阵型、人员组、人数或教练笔记里的词，可以试试 `11v11` 或 `5 人腰旗`。选中「防守」再点「新建战术」，新战术会从防守阵型起步。在同一标签页返回战术本时，原来的搜索和筛选仍在。云端用户还能点标题切换战术本。
 
 ![战术本首页，包含战术缩略图、搜索、攻防筛选和三个本地范例](docs/assets/readme/studio-play-library.webp)
@@ -49,7 +143,12 @@
   <img src="docs/assets/readme/player-rehearsal.webp" alt="球员选中 Y，打开 0.5 倍速，循环练习 2.0 秒至 3.0 秒的传接球" width="38%">
 </p>
 
+</details>
+
 ## 能做什么
+
+<details>
+<summary>展开桌面截图与完整功能表</summary>
 
 ![深色工作室主题的桌面工作台：顶部模块导航、左侧战术本与 Madden 入口、中央球场、右侧属性与 AI 助手任务区](docs/assets/readme/studio-workspace-dark.webp)
 
@@ -71,6 +170,8 @@
 | **导出与打印** | PNG、SVG、JSON，以及 A4 战术本、腕带卡和 Call Sheet |
 
 支持简体中文与英文，统一采用 **Dark Studio** 深色工作室界面。手机和 iPad 提供专为触控重设计的移动工作台与 `⋯` 溢出菜单；桌面支持传统平面球场与数字化 3D 战术板切换。[UX 改造与验证记录 →](docs/UX_REDESIGN.md) · [非 AI 严格验收记录 →](docs/acceptance/README.md)
+
+</details>
 
 ## 在线体验
 

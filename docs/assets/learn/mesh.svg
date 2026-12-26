@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 286" width="1000" height="286" role="img">
+  <title>Mesh · H / Y · 2.0 s</title>
+  <defs>
+    <linearGradient id="ground" x2="1" y2="1">
+      <stop stop-color="#1d2a33"/><stop offset="1" stop-color="#0b1015"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".7" cy=".4" r=".6">
+      <stop stop-color="#9ef0c7" stop-opacity=".105"/><stop offset="1" stop-color="#9ef0c7" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="field" width="50" height="50" patternUnits="userSpaceOnUse">
+      <path d="M0 0h50 M0 25h6" stroke="#8d9ca9" stroke-width="1.4" opacity=".22"/>
+    </pattern>
+    <marker id="arrow" viewBox="0 0 12 12" refX="10" refY="6" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="16" orient="auto">
+      <path d="M1 1 10 6 1 11" fill="none" stroke="#9ef0c7" stroke-width="2"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: Arial, "PingFang SC", "Microsoft YaHei", sans-serif; font-weight: 700; fill: #f4f8fa }
+    .small { font: bold 15px monospace; letter-spacing: 1px; fill: #9ef0c7 }
+    .flow { fill: none; stroke: #9ef0c7; stroke-width: 4; stroke-linejoin: round; stroke-linecap: round }
+    .track { stroke: #bdcbd3; stroke-width: 2; fill: none; opacity: .46 }
+    @media (prefers-reduced-motion: no-preference) {
+      .run { stroke-dasharray: 100; animation: draw 5s ease-in-out infinite }
+      @keyframes draw { 0%, 6% { stroke-dashoffset: 100 } 46%, 92% { stroke-dashoffset: 0 } 100% { stroke-dashoffset: -100 } }
+
+      .h { animation: h 5s linear infinite }
+      .y { animation: y 5s linear infinite }
+      @keyframes h { 0%,6% { transform:translate(242px,140px) } 32% { transform:translate(102px,0) } 46%,92% { transform:none;opacity:1 } 98% { opacity:0 } 100% { transform:translate(242px,140px) } }
+      @keyframes y { 0%,6% { transform:translate(184px,85px) } 30% { transform:translate(89px,0) } 46%,92% { transform:none;opacity:1 } 98% { opacity:0 } 100% { transform:translate(184px,85px) } }
+    }
+  </style>
+  <rect width="100%" height="100%" rx="20" fill="url(#ground)"/>
+  <rect width="100%" height="100%" rx="20" fill="url(#glow)"/>
+  <rect width="100%" height="100%" rx="20" fill="url(#field)"/>
+  <text x="34" y="43" class="small" style="font-size:21px">MESH  /  11v11</text>
+  <text x="967" y="43" text-anchor="end" class="small" style="fill:#ffd057;font-size:21px">QB  ·  2.0 s</text>
+  <path stroke="#a0adbb" opacity=".55" stroke-width="1.5" d="M95 63H943 M95 133H943"/>
+  <path stroke="#a0adbb" stroke-width="2.2" stroke-dasharray="9 6" d="M95 203H943"/>
+  <g text-anchor="end" font-size="17"><text x="79" y="69">10 yd</text><text x="79" y="139">5 yd</text><text x="79" y="209">LOS</text></g>
+  <path class="flow" opacity=".32" d="M845 238 705 98H185" marker-end="url(#arrow)"/>
+  <path class="flow" opacity=".32" style="stroke:#ffd057" d="M745 225 650 140H242"/>
+  <path d="m258 132 -16 8 16 8" stroke="#ffd057" fill="none" stroke-width="2"/>
+  <path class="flow run" pathLength="100" d="M845 238 705 98H603"/>
+  <path class="flow run" pathLength="100" style="stroke:#ffd057" d="M745 225 650 140H561"/>
+  <circle cx="845" cy="238" r="11" fill="#132029" stroke="#9ef0c7" stroke-width="3"/><circle cx="745" cy="225" r="11" fill="#132029" stroke="#ffd057" stroke-width="3"/>
+  <g text-anchor="middle" font-size="22">
+    <g class="h"><circle cx="603" cy="98" r="22" fill="#9ef0c7"/><text x="603" y="106" style="fill:#111922">H</text></g>
+    <g class="y"><circle cx="561" cy="140" r="22" fill="#ffd057"/><text x="561" y="148" style="fill:#111922">Y</text></g>
+    <circle cx="480" cy="244" r="22" fill="#e4ebef"/><text x="480" y="251" font-size="18" style="fill:#111922">QB</text>
+  </g>
+  <circle cx="405" cy="190" r="10" fill="#132029" stroke="#c5d2de" stroke-width="3"/><circle cx="442" cy="190" r="10" fill="#132029" stroke="#c5d2de" stroke-width="3"/><circle cx="480" cy="190" r="10" fill="#132029" stroke="#c5d2de" stroke-width="3"/><circle cx="518" cy="190" r="10" fill="#132029" stroke="#c5d2de" stroke-width="3"/><circle cx="555" cy="190" r="10" fill="#132029" stroke="#c5d2de" stroke-width="3"/>
+</svg>

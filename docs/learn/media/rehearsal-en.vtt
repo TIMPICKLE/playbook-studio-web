@@ -1,0 +1,25 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:05.733
+Open the sample Mesh and choose Rehearse below the field. Playback replaces the drawing tools.
+
+00:00:05.733 --> 00:00:15.867
+Press Play. Follow the receivers before release, then watch when the ball leaves QB.
+
+00:00:15.867 --> 00:00:21.867
+Drag back to 2.0 s. Locate H and Y relative to the yard lines as the quarterback releases the ball.
+
+00:00:21.867 --> 00:00:28.000
+Choose 0.5×. The clock still shows play time, so one second of the throw takes about two seconds to watch.
+
+00:00:28.000 --> 00:00:34.400
+Play again and pause near Y’s catch. Space also plays or pauses while the editor has focus.
+
+00:00:34.400 --> 00:00:41.000
+Fine-tune the slider to 3.0 s. In the original Mesh example Y now has the ball. Scrubbing does not rewrite the play.
+
+00:00:41.000 --> 00:00:47.133
+Turn on Loop beside the speed control. At the end, playback restarts. For just one interval, use the shared player view.
+
+00:00:47.133 --> 00:00:53.000
+Choose Reset next to Play. Verify the clock is back at 0.0. Switch to Design to edit the paths.

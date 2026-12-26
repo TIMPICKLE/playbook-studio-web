@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1014">
+  <title>Playbook Studio · 训练室</title>
+  <link rel="icon" href="../icon.svg">
+  <link rel="stylesheet" href="learn.css">
+  <script src="learn.js" type="module"></script>
+</head>
+<body>
+  <header>
+    <div class="bar wrap">
+      <a class="brand" href="../"><img width="36" height="36" src="../icon.svg" alt="">PLAYBOOK <span>STUDIO</span></a>
+      <span id="room"></span>
+      <nav>
+        <button id="catalog" aria-haspopup="dialog"></button>
+        <a id="language"></a>
+        <a id="code" href="https://github.com/TIMPICKLE/playbook-studio-web">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <noscript>请开启 JavaScript 以使用互动课程。You can also <a href="media/start.mp4">watch the first walkthrough</a>.</noscript>
+    <div id="loading" role="status">正在准备训练室 · Loading…</div>
+    <article hidden>
+      <div class="intro">
+        <div>
+          <div class="eyebrow" id="section"></div>
+          <h1></h1>
+          <div id="meta"></div>
+        </div>
+        <div class="links">
+          <a id="sample" hidden download></a>
+          <a id="practice" target="_blank" rel="noopener"></a>
+        </div>
+      </div>
+      <p id="notice" hidden></p>
+      <div class="workspace">
+        <div class="screen">
+          <div class="frame">
+            <video controls playsinline preload="metadata"></video>
+            <button id="cover">
+              <span class="play"><svg viewBox="0 0 28 28" aria-hidden="true"><path fill="currentColor" d="M7 3.7a1 1 0 0 1 1.5-.86l17 10.3a1 1 0 0 1 0 1.72l-17 10.3A1 1 0 0 1 7 24Z"/></svg></span>
+              <span class="cover-text"></span>
+            </button>
+            <span id="duration"></span>
+          </div>
+          <div class="transport">
+            <button id="loop" aria-pressed="false"></button>
+            <button id="copy"></button>
+            <a id="file" download></a>
+          </div>
+          <p id="current"></p>
+          <div id="status" role="status" hidden></div>
+        </div>
+        <section id="outline">
+          <div class="steps-heading"><h2 id="how"></h2><span id="counter"></span></div>
+          <ol id="steps"></ol>
+        </section>
+      </div>
+      <div class="review">
+        <section><h2 id="success"></h2><p id="goal"></p></section>
+        <section><h2 id="tip"></h2><p id="help"></p></section>
+      </div>
+      <div class="advance">
+        <button id="done" aria-pressed="false"></button>
+        <span id="progress" role="status"></span>
+        <a id="next"></a>
+      </div>
+      <div id="route"></div>
+    </article>
+  </main>
+  <dialog id="library" aria-labelledby="library-title">
+    <div class="dialog-bar"><h2 id="library-title"></h2><button id="close">×</button></div>
+    <div id="list"></div>
+  </dialog>
+</body>
+</html>

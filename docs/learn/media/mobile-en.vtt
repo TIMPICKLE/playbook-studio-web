@@ -1,0 +1,25 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:06.000
+Tap Route in the drawing toolbar below the field. Set the tool before tapping the player to avoid moving the marker.
+
+00:00:06.000 --> 00:00:12.000
+Select QB behind the line. Check the drawing toolbar says QB. The route begins at the player automatically.
+
+00:00:12.000 --> 00:00:17.867
+Tap slightly behind and left of QB to create the first leg of a rollout. Release before placing the next point.
+
+00:00:17.867 --> 00:00:23.733
+Place the second point up and to the left. The toolbar should count two waypoints, excluding the starting marker.
+
+00:00:23.733 --> 00:00:29.600
+Use the curved left arrow on the drawing toolbar. The endpoint disappears, while the first waypoint remains.
+
+00:00:29.600 --> 00:00:35.000
+Use the adjacent curved right arrow. To draw a different ending instead, undo and place a new point.
+
+00:00:35.000 --> 00:00:41.067
+Choose Finish to commit the route. Check the new path is visible and the save indicator shows no error before leaving.
+
+00:00:41.067 --> 00:00:47.067
+Use the title menu to find Duplicate, Export, Print, the language switch and the tour. Tap the menu again to close.
