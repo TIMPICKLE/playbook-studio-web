@@ -1,0 +1,28 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:07.200
+Choose 5v5 · Slant & flat on the home screen. This walkthrough uses dummy settings and locally simulated responses. No model service is contacted.
+
+00:00:07.200 --> 00:00:14.867
+Review the original routes and notes, then expand Connect model. For a real session you need your provider’s protocol, model ID and API key.
+
+00:00:14.867 --> 00:00:23.067
+Select a provider preset or choose Custom as shown. This demo uses OpenAI Chat Completions with a fictional API Base URL. Use the HTTPS base URL your provider specifies.
+
+00:00:23.067 --> 00:00:31.067
+In Available model ID, enter the identifier of a model that supports tool calls. Fill in API Key. Both values here are fictional. Replace them with your own settings.
+
+00:00:31.067 --> 00:00:37.867
+Choose Use settings. Check the model ID in the collapsed heading. This step does not test the service. Reloading the page clears the key.
+
+00:00:37.867 --> 00:00:45.200
+In What should change?, ask for two short quarterback cues. Read X first, then Y if X is covered. Explicitly keep every alignment and route unchanged.
+
+00:00:45.200 --> 00:00:53.000
+Choose Revise with AI and wait for the preview. This response is simulated. Real requests send your draft and instructions to the provider and may incur charges.
+
+00:00:53.000 --> 00:01:01.200
+Expand Latest changes and check the updated notes against the diagram. Only the quarterback cues should change. The draft stays separate until you choose Save as new play.
+
+00:01:01.200 --> 00:01:09.000
+For this exercise, choose Undo change and leave the draft unsaved. Check that the original notes return and the instruction is back in the text box for revision.

@@ -1,0 +1,28 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:06.733
+As an owner or editor, open Mesh in a cloud playbook, wait for sync, then choose Share. Check that the preview shows the intended play.
+
+00:00:06.733 --> 00:00:13.400
+Under Who can view, choose Team members only. Recipients must sign in and belong to this playbook. Editors can only create team links.
+
+00:00:13.400 --> 00:00:19.867
+Choose 1, 7 or 30 days under Link lifetime. Choose 7 days for a week of practice. The link stops working when it expires.
+
+00:00:19.867 --> 00:00:26.333
+Select Include coaching notes and check the crossing-route cue below the preview. Clear the box if players only need the diagram.
+
+00:00:26.333 --> 00:00:33.600
+Check the play, audience and lifetime, then choose Create link. The snapshot hides player names. Later edits to the play will stay out of this link.
+
+00:00:33.600 --> 00:00:41.467
+Choose Copy and wait for Link copied before closing, or let players scan the QR code. You cannot retrieve this URL later. The QR code in the video is a local demo.
+
+00:00:41.467 --> 00:00:48.600
+After practice, open Manage links in the Share play dialog. Several links can have the same title, so compare their audience and expiration time.
+
+00:00:48.600 --> 00:00:55.000
+Find the Mesh team link and choose Revoke on that row. If you selected the wrong link, choose Cancel and check the list again.
+
+00:00:55.000 --> 00:01:01.733
+Choose Confirm revoke. Check for Link revoked and make sure the row disappears. The URL and its matching QR code no longer give access.

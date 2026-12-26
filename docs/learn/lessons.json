@@ -1,0 +1,1456 @@
+[
+  {
+    "id": "start",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "steps": [
+      {
+        "at": 0,
+        "title": "先只看进攻",
+        "detail": "在首页战术卡上方选「进攻」。防守和特勤会暂时隐藏，卡片上的小图能帮你辨认阵型。",
+        "en": "Filter by offense",
+        "ex": "Choose Offense above the play cards. Scan the diagrams without defense or special teams in the way."
+      },
+      {
+        "at": 5.6,
+        "title": "用人数和名称找战术",
+        "detail": "点筛选栏右侧的搜索框，输入 11v11 Mesh。这里查现有战术，上方的大输入框则用于起草新战术。",
+        "en": "Search the library",
+        "ex": "Type 11v11 Mesh into the search field next to the filters. The larger field above starts a new draft."
+      },
+      {
+        "at": 12.067,
+        "title": "打开浅交叉",
+        "detail": "点击 Mesh · 浅交叉的球场缩略图。核对标题和 Gun Trips 阵型，暂时不用点卡片右下的「AI 复盘」。",
+        "en": "Open Mesh",
+        "ex": "Select the Mesh diagram, then check the title and Gun Trips formation above the field. Leave AI review for later."
+      },
+      {
+        "at": 19.267,
+        "title": "打开新手引导",
+        "detail": "点击语言选择旁的「新手引导」。高亮区域先介绍战术列表，右上角能随时退出引导。",
+        "en": "Start the tour",
+        "ex": "Use Quick tour next to the language selector. The first highlight identifies the play list."
+      },
+      {
+        "at": 24.733,
+        "title": "看懂画板区域",
+        "detail": "点「下一步」移到球场。左栏负责切换战术，中间调整站位，右栏随选中对象显示属性。",
+        "en": "Locate the field",
+        "ex": "Choose Next to focus on the field. The sidebar switches plays and the inspector shows properties for the selected object."
+      },
+      {
+        "at": 30.933,
+        "title": "退出引导",
+        "detail": "点跳过按钮或按 Esc 退出。引导只介绍控件，不会写入战术，也不会自动向模型发送请求。",
+        "en": "Leave the tour",
+        "ex": "Exit with the close control or Escape. The tour changes no plays and sends no model requests."
+      },
+      {
+        "at": 36.867,
+        "title": "回到刚才的列表",
+        "detail": "点左上角返回箭头。检查进攻筛选和 11v11 Mesh 搜索词都还在，再次点击同一张卡就能接着编辑。",
+        "en": "Return to the list",
+        "ex": "Use the back arrow at top left. The same tab retains the filter and 11v11 Mesh query when you return."
+      }
+    ],
+    "success": "只看到匹配的 Mesh 卡片，返回后仍能从原来的筛选继续。",
+    "successEn": "Only the matching Mesh card remains, with your filter restored after the visit.",
+    "tip": "搜不到时，先清空关键词并切到「全部」。在线战术本内容可能和本地示例不同。",
+    "tipEn": "Clear the query and switch to All if nothing matches. Team playbooks may not contain the local examples.",
+    "title": "找到第一套 Mesh",
+    "en": "Find your first Mesh play",
+    "duration": 43.467
+  },
+  {
+    "id": "editor",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "steps": [
+      {
+        "at": 0,
+        "title": "先复制一份 Mesh",
+        "detail": "点击标题右侧的双纸张图标。确认标题出现「副本」再动笔，这样原战术还能用来做对照。",
+        "en": "Duplicate Mesh",
+        "ex": "Use the two-sheet icon beside the play title. Confirm the copy is active before editing so the original is available for comparison."
+      },
+      {
+        "at": 6.6,
+        "title": "切到跑动工具",
+        "detail": "点球场下方的「跑动」或按 R。这个工具给一名球员添加移动路线，传球时机要在战术属性中另设。",
+        "en": "Choose Route",
+        "ex": "Choose Route below the field or press R. A route moves a player. Pass timing is set separately in the play properties."
+      },
+      {
+        "at": 12.733,
+        "title": "指定四分卫",
+        "detail": "找开球线后方的 QB，点棋子中心。确认画线工具条写着 QB，路线起点会自动贴在他的脚下。",
+        "en": "Pick the quarterback",
+        "ex": "Select QB behind the line. Check the drawing toolbar says QB. The route begins at the player automatically."
+      },
+      {
+        "at": 18.733,
+        "title": "点出第一个转折",
+        "detail": "在 QB 左侧、稍靠后的位置点一下。这里用一段向左移动练习画线。先松手，再点下一处。",
+        "en": "Place a first waypoint",
+        "ex": "Tap slightly behind and left of QB to create the first leg of a rollout. Release before placing the next point."
+      },
+      {
+        "at": 24.6,
+        "title": "加一个终点",
+        "detail": "往左上方点第二下。工具条应显示 2 个路线点，棋子本身不计入这个数字。",
+        "en": "Add the endpoint",
+        "ex": "Place the second point up and to the left. The toolbar should count two waypoints, excluding the starting marker."
+      },
+      {
+        "at": 30.467,
+        "title": "只撤销最后一个点",
+        "detail": "点画线工具条的向左弯箭头。终点消失，第一个转折还在。此时战术本的整步撤销会保持禁用。",
+        "en": "Undo one point",
+        "ex": "Use the curved left arrow on the drawing toolbar. The endpoint disappears, while the first waypoint remains."
+      },
+      {
+        "at": 36.333,
+        "title": "恢复终点",
+        "detail": "点相邻的向右弯箭头恢复第二个点。若想换一个方向，撤销后直接点新位置即可。",
+        "en": "Restore the endpoint",
+        "ex": "Use the adjacent curved right arrow. To draw a different ending instead, undo and place a new point."
+      },
+      {
+        "at": 41.733,
+        "title": "完成并核对路线",
+        "detail": "点「完成」提交整条线。确认 QB 的新路线仍在场上，保存状态没有报错，再离开当前战术。",
+        "en": "Finish the route",
+        "ex": "Choose Finish to commit the route. Check the new path is visible and the save indicator shows no error before leaving."
+      }
+    ],
+    "success": "QB 多了一条两段式跑动路线。完成后，主工具栏的撤销会一次撤回整条新线。",
+    "successEn": "QB has a two-leg route. After Finish, the main Undo command removes this entire edit.",
+    "tip": "如果误选了其他球员，先点画线工具条的 × 取消草稿，再重新选择。练习时使用副本，避免覆盖原路线。",
+    "tipEn": "If the wrong player is selected, cancel the draft with × and start again. Practice on a copy to preserve existing assignments.",
+    "title": "画出四分卫的两段跑动",
+    "en": "Draw a quarterback route",
+    "duration": 47.8
+  },
+  {
+    "id": "timing",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "steps": [
+      {
+        "at": 0,
+        "title": "复制用于对照的战术",
+        "detail": "打开 Mesh，使用标题旁的复制按钮创建练习副本。我们让 Y 比原来晚 0.3 秒出发，再调整出手。",
+        "en": "Work on a copy",
+        "ex": "Duplicate Mesh using the icon beside its title. We will delay Y by 0.3 seconds and adjust the throw."
+      },
+      {
+        "at": 6.6,
+        "title": "选中 Y",
+        "detail": "在中锋右侧找到 Y 并选中。右侧现在显示球员设置，向下可以找到属于他的路线列表。",
+        "en": "Select Y",
+        "ex": "Select Y to the right of the center. Scroll down the player inspector to see the routes owned by Y."
+      },
+      {
+        "at": 12.267,
+        "title": "从球员进入路线设置",
+        "detail": "点球员设置里的跑动路线。确认右侧变成「路线设置」且标记为 Y，这样就不会选错旁边 H 的路线。",
+        "en": "Inspect the route",
+        "ex": "Choose the running route in the inspector. Verify the route settings belong to Y, rather than the nearby H route."
+      },
+      {
+        "at": 18.6,
+        "title": "把启动延迟调到 0.5 秒",
+        "detail": "在「动画时序」把启动延迟从 0.2 改为 0.5，按 Tab 确认。保留 4.2 秒的跑动时长，只改变起跑时刻。",
+        "en": "Delay the start",
+        "ex": "Set the start delay to 0.5 instead of 0.2. Press Tab. Keeping duration at 4.2 seconds changes when the run begins."
+      },
+      {
+        "at": 25.733,
+        "title": "回到战术属性",
+        "detail": "点球场空白处取消选择。右侧会从单条路线切回整套战术。向下找「橄榄球移动轨迹」。",
+        "en": "Return to play properties",
+        "ex": "Click empty turf to clear the selection. Find the ball movement section in the play inspector."
+      },
+      {
+        "at": 31.333,
+        "title": "检查传球双方",
+        "detail": "展开「橄榄球移动轨迹」。本例确认持球人是 QB，接球人是 Y。只有画一条传球虚线不会指定接球人。",
+        "en": "Check passer and target",
+        "ex": "Expand ball movement. Confirm QB carries the ball and Y receives it. A dashed pass line alone does not assign the receiver."
+      },
+      {
+        "at": 37.733,
+        "title": "调整出手时间",
+        "detail": "把出手改为 2.3 秒，先保留 3.0 秒到达。出手必须早于到达，改完点到输入框外确认。",
+        "en": "Change the release",
+        "ex": "Set release to 2.3 seconds and keep arrival at 3.0 for now. Release must come first. Click away to confirm."
+      },
+      {
+        "at": 43.733,
+        "title": "同步延后接球",
+        "detail": "把到达改为 3.3 秒，让传球仍用 1 秒。接下来可进讲解台检查晚起跑的 Y 是否到达预期位置。",
+        "en": "Move the catch",
+        "ex": "Set arrival to 3.3 seconds so the flight still takes one second. Use the film room to check where Y is at arrival."
+      }
+    ],
+    "success": "副本中的 Y 在 0.5 秒起跑，QB 在 2.3 秒出手，球在 3.3 秒到达。",
+    "successEn": "Y starts at 0.5 s, QB releases at 2.3 s, and the ball arrives at 3.3 s.",
+    "tip": "启动延迟决定何时起跑，跑动时长决定跑完全程需要多久。两者都不会自动移动传球时间。",
+    "tipEn": "Delay controls when the player starts. Duration controls how long the run takes. Neither automatically moves the pass times.",
+    "title": "让路线跟上传球节奏",
+    "en": "Time the route and throw",
+    "duration": 50.133
+  },
+  {
+    "id": "flag",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "steps": [
+      {
+        "at": 0,
+        "title": "新建进攻战术",
+        "detail": "点首页「新建战术」。这次画一张右侧有三名接球手的腰旗战术图，战术本先选「进攻」。",
+        "en": "Start an offensive play",
+        "ex": "Choose New play on the home screen. Keep Offense selected for this flag play with three receivers lined up on the right."
+      },
+      {
+        "at": 6.133,
+        "title": "给站位取名",
+        "detail": "把默认名称改成「腰旗 · 右侧三接球」。名称写明强侧和接球人数，方便赛前从列表里查找。",
+        "en": "Name the look",
+        "ex": "Replace the default name with 腰旗 · 右侧三接球 (Flag · Trips Right). Including the strong side makes the play easier to find."
+      },
+      {
+        "at": 12.2,
+        "title": "把每方人数设为五人",
+        "detail": "打开「人数 / 每方」，选择「5 人制腰旗」。先看右侧预览，五个进攻位置里已经包括中锋和四分卫。",
+        "en": "Pick five players per side",
+        "ex": "Under Players per side choose 5v5 Flag. Check the preview on the right. The five offensive spots already include the center and QB."
+      },
+      {
+        "at": 18.8,
+        "title": "把三名接球手放在右侧",
+        "detail": "选「腰旗 5 人 · Trips」阵型卡。对照右侧预览，X、Y、Z 都在中锋 C 右侧，Y 稍微靠后。",
+        "en": "Line up in Trips",
+        "ex": "Select the Flag 5 · Trips card. In the preview, X, Y and Z line up to the right of center C, with Y slightly behind the line."
+      },
+      {
+        "at": 25.467,
+        "title": "确认五人进攻阵型",
+        "detail": "点「创建战术」，数一遍场上的 C、QB、X、Y、Z。腰旗中锋可以接球，系统不预设阻挡路线。",
+        "en": "Create the offense",
+        "ex": "Choose Create play. Verify C, QB, X, Y and Z on the board. The center can receive in this format and no blocking routes are preset."
+      },
+      {
+        "at": 32.067,
+        "title": "打开添加对象菜单",
+        "detail": "在场地上方点「添加对象」。要一次排好整组防守，找到菜单里带有「对方阵型」的选项。",
+        "en": "Open Add objects",
+        "ex": "Open Add objects above the field. Look for the opponents option to bring in an entire defense at once."
+      },
+      {
+        "at": 37.733,
+        "title": "补齐五名防守球员",
+        "detail": "点「添加 5 人对方阵型」。数一遍开球线两侧，进攻五人、防守五人，右侧三接球的站位应保持不变。",
+        "en": "Bring in the defense",
+        "ex": "Choose Add 5-player opponents. Count five players on each side of the line of scrimmage. The three receivers should still be on the right."
+      },
+      {
+        "at": 44.6,
+        "title": "调整深区防守站位",
+        "detail": "按住深区的 DB 向右拖，让他对准 Y，再松手。观察防守重心向三接球侧移动，其他九人留在原位。",
+        "en": "Shift the deep defender",
+        "ex": "Drag the deep DB to the right until aligned with Y, then release. Watch the defense shade toward Trips while the other nine players hold their spots."
+      }
+    ],
+    "success": "场上共 10 人，X、Y、Z 在右侧，深区的 DB 已移到 Y 正前方。",
+    "successEn": "The board has 10 players. X, Y and Z line up on the right and the deep DB is across from Y.",
+    "tip": "只想保留进攻时，从「添加对象」选择「移除对方阵型」。若要演练，先给接球手画一条路线。",
+    "tipEn": "For an offense-only diagram, choose Add objects → Remove opponents. Draw a receiver route before rehearsing.",
+    "title": "搭一套 5v5 腰旗阵型",
+    "en": "Build a 5v5 flag formation",
+    "duration": 51.867
+  },
+  {
+    "id": "mobile",
+    "viewport": {
+      "width": 430,
+      "height": 932
+    },
+    "steps": [
+      {
+        "at": 0,
+        "title": "切到跑动工具",
+        "detail": "在球场下方的「布阵与画线」工具条点「跑动」。先切换工具，再点球员，就不会误把棋子拖走。",
+        "en": "Choose Route",
+        "ex": "Tap Route in the drawing toolbar below the field. Set the tool before tapping the player to avoid moving the marker."
+      },
+      {
+        "at": 6,
+        "title": "指定四分卫",
+        "detail": "找开球线后方的 QB，点棋子中心。确认画线工具条写着 QB，路线起点会自动贴在他的脚下。",
+        "en": "Pick the quarterback",
+        "ex": "Select QB behind the line. Check the drawing toolbar says QB. The route begins at the player automatically."
+      },
+      {
+        "at": 12,
+        "title": "点出第一个转折",
+        "detail": "在 QB 左侧、稍靠后的位置点一下。这里用一段向左移动练习画线。先松手，再点下一处。",
+        "en": "Place a first waypoint",
+        "ex": "Tap slightly behind and left of QB to create the first leg of a rollout. Release before placing the next point."
+      },
+      {
+        "at": 17.867,
+        "title": "加一个终点",
+        "detail": "往左上方点第二下。工具条应显示 2 个路线点，棋子本身不计入这个数字。",
+        "en": "Add the endpoint",
+        "ex": "Place the second point up and to the left. The toolbar should count two waypoints, excluding the starting marker."
+      },
+      {
+        "at": 23.733,
+        "title": "只撤销最后一个点",
+        "detail": "点画线工具条的向左弯箭头。终点消失，第一个转折还在。此时战术本的整步撤销会保持禁用。",
+        "en": "Undo one point",
+        "ex": "Use the curved left arrow on the drawing toolbar. The endpoint disappears, while the first waypoint remains."
+      },
+      {
+        "at": 29.6,
+        "title": "恢复终点",
+        "detail": "点相邻的向右弯箭头恢复第二个点。若想换一个方向，撤销后直接点新位置即可。",
+        "en": "Restore the endpoint",
+        "ex": "Use the adjacent curved right arrow. To draw a different ending instead, undo and place a new point."
+      },
+      {
+        "at": 35,
+        "title": "完成并核对路线",
+        "detail": "点「完成」提交整条线。确认 QB 的新路线仍在场上，保存状态没有报错，再离开当前战术。",
+        "en": "Finish the route",
+        "ex": "Choose Finish to commit the route. Check the new path is visible and the save indicator shows no error before leaving."
+      },
+      {
+        "at": 41.067,
+        "title": "找到手机上的更多操作",
+        "detail": "点战术标题右侧的 ⋯。复制、导出、打印、语言切换和重看引导都在这里。再点 ⋯ 即可收起。",
+        "en": "Open the mobile menu",
+        "ex": "Use the title menu to find Duplicate, Export, Print, the language switch and the tour. Tap the menu again to close."
+      }
+    ],
+    "success": "QB 多了一条两段式跑动路线。完成后，主工具栏的撤销会一次撤回整条新线。",
+    "successEn": "QB has a two-leg route. After Finish, the main Undo command removes this entire edit.",
+    "tip": "如果误选了其他球员，先点画线工具条的 × 取消草稿，再重新选择。练习时使用副本，避免覆盖原路线。",
+    "tipEn": "If the wrong player is selected, cancel the draft with × and start again. Practice on a copy to preserve existing assignments.",
+    "title": "在手机上画一条路线",
+    "en": "Draw on a phone",
+    "duration": 47.067
+  },
+  {
+    "id": "rehearsal",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "steps": [
+      {
+        "at": 0,
+        "title": "切换到战术演练",
+        "detail": "打开自带的 Mesh，点击球场下方「战术演练」。绘图按钮会换成播放、速度和时间轴。",
+        "en": "Enter rehearsal",
+        "ex": "Open the sample Mesh and choose Rehearse below the field. Playback replaces the drawing tools."
+      },
+      {
+        "at": 5.733,
+        "title": "先看一遍完整配合",
+        "detail": "点播放，让战术从头跑一遍。先观察传球前两名接球手的横移，再看球何时离开 QB。",
+        "en": "Run the whole play",
+        "ex": "Press Play. Follow the receivers before release, then watch when the ball leaves QB."
+      },
+      {
+        "at": 15.867,
+        "title": "拖回 2.0 秒",
+        "detail": "抓住时间轴滑块往回拖到 2.0 秒。观察球刚离开四分卫时，H 和 Y 分别在哪条横线上。",
+        "en": "Seek to release",
+        "ex": "Drag back to 2.0 s. Locate H and Y relative to the yard lines as the quarterback releases the ball."
+      },
+      {
+        "at": 21.867,
+        "title": "切换为 0.5 倍速",
+        "detail": "从速度下拉菜单选 0.5×。时间轴仍显示战术时间，屏幕上看完 1 秒的传球需要约 2 秒。",
+        "en": "Switch to half speed",
+        "ex": "Choose 0.5×. The clock still shows play time, so one second of the throw takes about two seconds to watch."
+      },
+      {
+        "at": 28,
+        "title": "慢放到接球附近",
+        "detail": "再点播放，等球到达 Y 附近时点暂停。也可以用空格键播放或暂停，不必移开视线找按钮。",
+        "en": "Slow down the catch",
+        "ex": "Play again and pause near Y’s catch. Space also plays or pauses while the editor has focus."
+      },
+      {
+        "at": 34.4,
+        "title": "核对落点",
+        "detail": "将滑块微调到 3.0 秒，在原始 Mesh 示例中球应落到 Y 身上。拖动只改变预览，不会重写战术。",
+        "en": "Check the target",
+        "ex": "Fine-tune the slider to 3.0 s. In the original Mesh example Y now has the ball. Scrubbing does not rewrite the play."
+      },
+      {
+        "at": 41,
+        "title": "打开全程循环",
+        "detail": "点速度旁的循环图标，再播放就会在整套战术结束后重新开始。练习单独一段请使用球员分享页。",
+        "en": "Loop the full play",
+        "ex": "Turn on Loop beside the speed control. At the end, playback restarts. For just one interval, use the shared player view."
+      },
+      {
+        "at": 47.133,
+        "title": "回到开球前",
+        "detail": "点播放键旁的重置按钮，检查时钟回到 0.0 秒。需要继续改线时，切回「布阵与画线」。",
+        "en": "Reset the clock",
+        "ex": "Choose Reset next to Play. Verify the clock is back at 0.0. Switch to Design to edit the paths."
+      }
+    ],
+    "success": "可从任意时刻暂停回看，并用半速确认 2.0 至 3.0 秒发生的传接球。",
+    "successEn": "You can inspect the pass from 2.0 to 3.0 s at half speed and reset without editing the play.",
+    "tip": "如果无法播放，检查是否只有静态站位或备选路线。先加一条主路线，或设置有效传球。",
+    "tipEn": "A static formation or optional routes alone cannot play. Add a primary route or a valid pass first.",
+    "title": "慢放出手与接球",
+    "en": "Replay the throw in slow motion",
+    "duration": 53
+  },
+  {
+    "id": "digital",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "steps": [
+      {
+        "at": 0,
+        "title": "找到显示模式",
+        "detail": "桌面打开 Mesh，点击右上角「显示模式」。先看当前选中项，切换只改变本机的显示偏好。",
+        "en": "Open Display mode",
+        "ex": "Open Mesh on desktop and select Display mode at top right. This preference applies to your device."
+      },
+      {
+        "at": 5.933,
+        "title": "切入数字球场",
+        "detail": "点「数字化模式」，等待棋子和球场材质出现。仍能在同一个编辑器里修改路线。",
+        "en": "Enable the digital field",
+        "ex": "Select Digital and let the field and pieces load. The same editor remains available for editing routes."
+      },
+      {
+        "at": 12.667,
+        "title": "对比明暗球场",
+        "detail": "点场地上方的明暗按钮，换到冷银浅色。投影时可以用它改善背景和棋子的对比度。",
+        "en": "Compare light and dark",
+        "ex": "Toggle the field theme above the board to see the silver field. Check which theme works better on a projector."
+      },
+      {
+        "at": 18.4,
+        "title": "简化画面",
+        "detail": "点击网格按钮切换辅助线。少一些参照线时更容易跟住跑动方向，布阵时可以再打开。",
+        "en": "Reduce visual detail",
+        "ex": "Toggle the grid above the field. Fewer guides can make the paths easier to follow. Turn it back on for alignment."
+      },
+      {
+        "at": 24.267,
+        "title": "回到石墨深色",
+        "detail": "再点一次明暗切换，回到深色。观察起始站位和传球关系，两种外观共用一份战术。",
+        "en": "Return to graphite",
+        "ex": "Toggle the theme again to return to graphite. Both presentations use the same formation and pass."
+      },
+      {
+        "at": 29.667,
+        "title": "进入战术演练",
+        "detail": "在球场下方点「战术演练」，确认时间轴已经出现，当前时间为 0.0 秒。",
+        "en": "Switch to rehearsal",
+        "ex": "Choose Rehearse below the field. Check that the timeline appears and the play clock starts at 0.0 s."
+      },
+      {
+        "at": 35.067,
+        "title": "拖到四分卫出手",
+        "detail": "拖到 2.0 秒，检查球位和两名接球手的交叉路线。此时暂停，再导出 PNG 就能保留这个时刻。",
+        "en": "Seek to release",
+        "ex": "Drag to 2.0 s to inspect the ball and crossing routes. Export a PNG while paused to capture this moment."
+      }
+    ],
+    "success": "能切换球场材质、明暗和网格，并在数字球场停到 2.0 秒。",
+    "successEn": "You can change the field, theme and grid, then freeze the digital presentation at 2.0 s.",
+    "tip": "手机和 iPad 使用传统模式。桌面如遇性能问题，可在「显示模式」切回传统模式，继续正常演练。",
+    "tipEn": "Phones and iPads use the traditional board. On slower desktops, select Traditional in Display mode to continue rehearsing.",
+    "title": "切换数字球场",
+    "en": "Switch to the digital field",
+    "duration": 41.4
+  },
+  {
+    "id": "film",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "steps": [
+      {
+        "at": 0,
+        "title": "打开讲解台",
+        "detail": "在电脑上打开原始 Mesh · 浅交叉，点标题右侧「讲解」。先找下方时间轴和场上的 H、Y。",
+        "en": "Open the film room",
+        "ex": "Open the original Mesh on desktop and select Film next to its title. Locate H, Y and the timeline."
+      },
+      {
+        "at": 6.2,
+        "title": "定格在出手瞬间",
+        "detail": "点「出手」停在 2.0 秒，球还在 QB 手里。先猜一猜，两名横穿球场的接球手谁跑得更深？",
+        "en": "Freeze at release",
+        "ex": "Choose Release to pause at 2.0 s, with the ball still at QB. Which crossing receiver is farther downfield?"
+      },
+      {
+        "at": 12.333,
+        "title": "先聚焦 H",
+        "detail": "点 H 的棋子，观察高亮路线。从开球线往前量，H 此时已经跑到约 7.5 码深的位置。",
+        "en": "Focus on H",
+        "ex": "Select the H marker and follow the highlighted path. H is approximately 7.5 yards beyond the line of scrimmage."
+      },
+      {
+        "at": 18.267,
+        "title": "再加入 Y",
+        "detail": "保留 H，再点 Y。Y 的纵深约为 4.5 码。右侧的 3.0 码是两人的纵深差，横向距离另算。",
+        "en": "Add Y to the comparison",
+        "ex": "Keep H selected and pick Y. Y is 4.5 yards deep. The 3.0-yard difference measures depth, independent of lateral distance."
+      },
+      {
+        "at": 24.667,
+        "title": "固定 2.0 秒作参照",
+        "detail": "点击固定参考帧的图钉。把出手这一帧留在场上，接下来移动时间轴时就有参照。",
+        "en": "Pin the release frame",
+        "ex": "Use the pin to keep the release positions on the field as a reference while you move the clock."
+      },
+      {
+        "at": 30.067,
+        "title": "倒回 1.0 秒",
+        "detail": "向左拖时间轴至 1.0 秒。此时两人只差约 1.0 码，对照参考帧就能看出间距何时拉开。",
+        "en": "Rewind to 1.0 s",
+        "ex": "Drag the timeline left to 1.0 s. The receivers are only 1.0 yard apart in depth. Compare with the pinned frame."
+      },
+      {
+        "at": 36.067,
+        "title": "跟到接球位置",
+        "detail": "点「到达」跳到 3.0 秒。把视线从参考位置移到 Y 的当前站位，确认球最后落在谁手上。",
+        "en": "Follow the catch",
+        "ex": "Choose Arrival to jump to 3.0 s. Follow Y from the reference position to the catch and confirm possession."
+      },
+      {
+        "at": 42.067,
+        "title": "回到编辑器",
+        "detail": "点击「返回编辑」或按 Esc。刚才的定格、聚焦和对照只用于讲解，原战术的时间设置会保留。",
+        "en": "Return to editing",
+        "ex": "Use Back to editor or Escape. Focusing and pinning the play for discussion leaves the original timings intact."
+      }
+    ],
+    "success": "能说明 H 与 Y 的纵深差如何从 1.0 码变成 3.0 码，并在 3.0 秒找到接球的 Y。",
+    "successEn": "Explain how the depth gap grows from 1.0 to 3.0 yards, then locate Y at the 3.0 s catch.",
+    "tip": "没有「出手」按钮时，检查是否在桌面打开了带有效传球的原始 Mesh。已改过路线的副本读数可能不同。",
+    "tipEn": "Use the original Mesh with a valid pass on desktop. An edited copy may produce different depths or omit release entirely.",
+    "title": "定格浅交叉的纵深差",
+    "en": "Measure spacing at release",
+    "duration": 48.067
+  },
+  {
+    "id": "sharing",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "steps": [
+      {
+        "at": 0,
+        "title": "打开单条战术分享",
+        "detail": "用管理员或编辑者账号打开云端战术本，选中 Mesh，等同步完成再点「分享」。左侧预览只显示这一条战术。",
+        "en": "Share a single play",
+        "ex": "As an owner or editor, open Mesh in a cloud playbook, wait for sync, then choose Share. Check that the preview shows the intended play."
+      },
+      {
+        "at": 6.733,
+        "title": "只允许团队成员查看",
+        "detail": "在「谁可以查看」中选「仅团队成员」。查看者需要登录，并且已经加入这份战术本。编辑者只能创建团队链接。",
+        "en": "Limit access to members",
+        "ex": "Under Who can view, choose Team members only. Recipients must sign in and belong to this playbook. Editors can only create team links."
+      },
+      {
+        "at": 13.4,
+        "title": "设置七天有效期",
+        "detail": "打开「有效期」，按练习周期选 1、7 或 30 天。这次选 7 天，足够队员在本周训练前反复查看。",
+        "en": "Set a seven-day lifetime",
+        "ex": "Choose 1, 7 or 30 days under Link lifetime. Choose 7 days for a week of practice. The link stops working when it expires."
+      },
+      {
+        "at": 19.867,
+        "title": "检查随附的教练笔记",
+        "detail": "勾选「包含教练笔记」，在预览下核对交叉路线的提示。只想给队员看路线图时，取消勾选即可。",
+        "en": "Review coaching notes",
+        "ex": "Select Include coaching notes and check the crossing-route cue below the preview. Clear the box if players only need the diagram."
+      },
+      {
+        "at": 26.333,
+        "title": "创建只读快照",
+        "detail": "确认战术名称、受众和时限后点「创建链接」。快照会隐藏球员姓名，此后编辑器里的改动不会同步到旧链接。",
+        "en": "Create a read-only snapshot",
+        "ex": "Check the play, audience and lifetime, then choose Create link. The snapshot hides player names. Later edits to the play will stay out of this link."
+      },
+      {
+        "at": 33.6,
+        "title": "复制链接或展示二维码",
+        "detail": "点「复制」，看到「链接已复制」后再关闭，也可以现场让队员扫码。关闭后无法再取回原链接，片中二维码仅供本地演示。",
+        "en": "Copy the link or show the QR code",
+        "ex": "Choose Copy and wait for Link copied before closing, or let players scan the QR code. You cannot retrieve this URL later. The QR code in the video is a local demo."
+      },
+      {
+        "at": 41.467,
+        "title": "找到有效链接",
+        "detail": "训练结束后，在「分享战术」窗口点「管理分享链接」。同名战术可能有多个链接，可用受众和到期时间区分。",
+        "en": "Find the active link",
+        "ex": "After practice, open Manage links in the Share play dialog. Several links can have the same title, so compare their audience and expiration time."
+      },
+      {
+        "at": 48.6,
+        "title": "选择要撤销的链接",
+        "detail": "找到 Mesh 的团队链接，在同一行点「撤销」。此时还可以点「取消」，返回列表重新核对。",
+        "en": "Pick a link to revoke",
+        "ex": "Find the Mesh team link and choose Revoke on that row. If you selected the wrong link, choose Cancel and check the list again."
+      },
+      {
+        "at": 55,
+        "title": "确认撤销并检查结果",
+        "detail": "点「确认撤销」。看到「链接已撤销」且这一行从列表消失，就表示原链接和指向它的二维码已失效。",
+        "en": "Confirm revocation",
+        "ex": "Choose Confirm revoke. Check for Link revoked and make sure the row disappears. The URL and its matching QR code no longer give access."
+      }
+    ],
+    "success": "创建后能看到团队范围、到期时间和二维码。撤销后，链接从有效列表消失。",
+    "successEn": "The result shows the audience, expiration time and QR code. Revoking the link removes it from the active list.",
+    "tip": "队员扫码后打不开时，先核对登录账号是否属于这份战术本，再检查链接是否到期或已撤销。如果路线已经更新，先等同步完成，再创建新快照并重新发送。",
+    "tipEn": "If a player cannot open a team link, verify their signed-in account belongs to this playbook. Check expiration and revocation. If the play changed, wait for sync, then create and send a fresh snapshot.",
+    "title": "创建并撤销分享链接",
+    "en": "Create and revoke a share",
+    "duration": 61.733
+  },
+  {
+    "id": "player",
+    "viewport": {
+      "width": 430,
+      "height": 932
+    },
+    "steps": [
+      {
+        "at": 0,
+        "title": "选中自己的位置 Y",
+        "detail": "用手机打开教练发来的链接，在「我的位置」点 Y。只看高亮的跑动路线。本课的队内分享快照为本地模拟。",
+        "en": "Focus on your position",
+        "ex": "Open the coach’s link on your phone. Tap Y under My position to highlight your route. This lesson uses a locally simulated team share."
+      },
+      {
+        "at": 6.667,
+        "title": "跳到四分卫出手时刻",
+        "detail": "点「QB 出手」，画面停在第 2 秒。先找到球，再看 Y 跑到 20 码线附近时，距离中锋 C 还有多远。",
+        "en": "Jump to the release",
+        "ex": "Tap QB release to stop at two seconds. Locate the ball, check the yard line nearest Y, and note how far Y is from the center."
+      },
+      {
+        "at": 13.533,
+        "title": "对照接球位置",
+        "detail": "点「Y 接球」，时间跳到第 3 秒。对比刚才的画面，看看球在空中的这一秒，Y 向左移动了多远。",
+        "en": "Compare the catch",
+        "ex": "Tap Y catch to jump to three seconds. Compare the previous frame with this one and see how far Y moved to the left during the pass."
+      },
+      {
+        "at": 20.133,
+        "title": "打开半速慢放",
+        "detail": "点进度条下方正中的「0.5×」，确认按钮亮起。这样就能用两秒看清一秒的传球过程，战术本身的时间保持不变。",
+        "en": "Turn on slow motion",
+        "ex": "Tap 0.5× in the center below the timeline. The highlighted button means one second of play takes two seconds to watch. Play timestamps stay the same."
+      },
+      {
+        "at": 27.4,
+        "title": "只循环传球这一段",
+        "detail": "确认片段为「QB 出手 → Y 接球」，点「循环这段」。观察进度条上的高亮区间，接球后会自动回到出手时刻。",
+        "en": "Loop only the pass",
+        "ex": "Verify QB release → Y catch in the segment picker and tap Loop segment. Watch the highlighted interval on the timeline. Each catch leads back to the release."
+      },
+      {
+        "at": 35,
+        "title": "暂停检查路线",
+        "detail": "点进度条下方最左边的暂停键，观察 Y 和球之间的距离。片段仍然选中，再点播放键就能从这里继续练习。",
+        "en": "Pause to inspect the route",
+        "ex": "Tap Pause at the left end of the controls to study the gap between Y and the ball. The segment remains selected so Play can resume your drill."
+      },
+      {
+        "at": 42,
+        "title": "回到全队视图",
+        "detail": "点「我的位置」下的「全队」，解除单人高亮和片段循环。保持当前时间，看看其他球员如何为 Y 拉开空间。",
+        "en": "Return to the whole team",
+        "ex": "Tap All under My position to clear the individual focus and segment loop. At the same instant, see how teammates create space for Y."
+      }
+    ],
+    "success": "你能定位出手和接球，半速循环第 2 至 3 秒，再回到全队查看同一时刻。",
+    "successEn": "Jump to release and catch, loop seconds 2–3 at half speed, then inspect the same instant with the entire team visible.",
+    "tip": "回到「全队」后仍保留慢放速度，再点「0.5×」恢复正常速度。若队内链接提示登录，请使用球队账号。本课分享快照为本地模拟。",
+    "tipEn": "Returning to All keeps slow motion on. Tap 0.5× again for normal speed. If prompted, sign in with your team account. This lesson uses a locally simulated share.",
+    "title": "只看自己的接球任务",
+    "en": "Isolate your assignment",
+    "duration": 48.6
+  },
+  {
+    "id": "designer",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "steps": [
+      {
+        "at": 0,
+        "title": "从腰旗范例起步",
+        "detail": "在首页起草区选择 5 人腰旗范例。左侧是可演练的场地，先用现成草稿检查节奏，无需连接模型。",
+        "en": "Load a flag example",
+        "ex": "Choose the five-player flag example in the home draft area. Use the sample to check timing before connecting a model."
+      },
+      {
+        "at": 6.133,
+        "title": "先把速度减半",
+        "detail": "打开播放速度，选 0.5×。接下来观察 X 和 Y 的跑动，留意他们最靠近的一瞬间。",
+        "en": "Halve the speed",
+        "ex": "Set the playback speed to 0.5×. Watch X and Y, paying attention to the moment they are closest."
+      },
+      {
+        "at": 12,
+        "title": "播放草稿",
+        "detail": "点击播放，先看路线再看球。时间轴按战术时间计时，半速播放不会改写出手或到达时间。",
+        "en": "Run the draft",
+        "ex": "Press Play and follow the routes and ball. The play clock stays in play time even at half speed."
+      },
+      {
+        "at": 19.733,
+        "title": "检查最近间距",
+        "detail": "点击 X 与 Y 的间距提示。播放会停在两人最靠近的时刻，结合场上站位判断是否需要错开启动。",
+        "en": "Check the tightest spacing",
+        "ex": "Select the X and Y spacing cue. Playback pauses at their closest approach so you can decide whether to stagger their releases."
+      },
+      {
+        "at": 26.133,
+        "title": "核对快传窗口",
+        "detail": "点击传球提示，核对 QB 到 X 的传球。范例里 1.1 秒出手，1.8 秒到达，球在空中约 0.7 秒。",
+        "en": "Check the passing window",
+        "ex": "Select the QB to X cue. Release is at 1.1 s and arrival at 1.8 s, giving a 0.7-second flight."
+      },
+      {
+        "at": 33,
+        "title": "带着数据提问",
+        "detail": "点「带数据追问 AI」，检查输入框里带入的时刻和球员。可以继续修改问题，这一步不会发送请求。",
+        "en": "Prepare a follow-up",
+        "ex": "Select Ask AI with this data. Check the players and times inserted into the prompt. You can edit the question before sending it."
+      },
+      {
+        "at": 39.467,
+        "title": "命名这份草稿",
+        "detail": "把战术名称改成「腰旗 · X 快传」。这次保留范例的跑位，输入框里未发送的问题不会改动战术。",
+        "en": "Name your draft",
+        "ex": "Enter a recognizable name such as Flag · Quick X. An unsent prompt does not change the sample routes."
+      },
+      {
+        "at": 45.667,
+        "title": "保存为新战术",
+        "detail": "点「保存为新战术」。在编辑器核对新名称和五人站位，原来的 Mesh 仍然保留在战术本中。",
+        "en": "Save a new play",
+        "ex": "Save as new play. Check its title and five-player formation in the editor. The original Mesh stays in your library."
+      }
+    ],
+    "success": "能用两张提示卡分别定位间距与传球，并把腰旗范例另存成可编辑的新战术。",
+    "successEn": "You can inspect both spacing and passing cues, then save an editable flag play.",
+    "tip": "找不到这两个时刻时，回到首页打开 5 人腰旗范例。不同草稿的提示卡由各自路线和传球生成。",
+    "tipEn": "If the cues are different, reopen the five-player flag example. Each draft has cues based on its own routes and pass.",
+    "title": "用设计师检查路线间距",
+    "en": "Check spacing in the designer",
+    "duration": 51.667
+  },
+  {
+    "id": "model",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "steps": [
+      {
+        "at": 0,
+        "title": "用本地范例开始",
+        "detail": "在工作台点「5v5 · 斜插配短外切」。本课用虚拟配置和本地模拟回复演示如何修改教练笔记，未调用真实模型。",
+        "en": "Open the 5v5 example",
+        "ex": "Choose 5v5 · Slant & flat on the home screen. This walkthrough uses dummy settings and locally simulated responses. No model service is contacted."
+      },
+      {
+        "at": 7.2,
+        "title": "展开连接模型",
+        "detail": "先看右侧原有的路线和笔记，再展开左侧「连接模型」。使用真实服务时，请准备好服务商提供的协议、模型 ID 和 API Key。",
+        "en": "Expand Connect model",
+        "ex": "Review the original routes and notes, then expand Connect model. For a real session you need your provider’s protocol, model ID and API key."
+      },
+      {
+        "at": 14.867,
+        "title": "选择服务商和协议",
+        "detail": "可直接选服务商预设。这里选「自定义」，协议用 OpenAI Chat Completions，在 API Base URL 填演示地址。",
+        "en": "Choose a provider and protocol",
+        "ex": "Select a provider preset or choose Custom as shown. This demo uses OpenAI Chat Completions with a fictional API Base URL. Use the HTTPS base URL your provider specifies."
+      },
+      {
+        "at": 23.067,
+        "title": "输入模型 ID 和密钥",
+        "detail": "在「可用模型 ID」填支持工具调用的模型标识，再填 API Key。画面中两项均为示例值，实际使用时请换成自己的配置。",
+        "en": "Enter the model ID and key",
+        "ex": "In Available model ID, enter the identifier of a model that supports tool calls. Fill in API Key. Both values here are fictional. Replace them with your own settings."
+      },
+      {
+        "at": 31.067,
+        "title": "使用当前配置",
+        "detail": "点「使用此配置」。设置收起后，检查标题里的模型 ID。此时尚未请求模型，刷新页面后需要重新填写密钥。",
+        "en": "Use the settings",
+        "ex": "Choose Use settings. Check the model ID in the collapsed heading. This step does not test the service. Reloading the page clears the key."
+      },
+      {
+        "at": 37.867,
+        "title": "限定只改教练笔记",
+        "detail": "在「想调整哪里？」中写清要求。请模型只改教练笔记，先看 X，受阻再找 Y，同时保留所有站位和路线。",
+        "en": "Limit the edit to notes",
+        "ex": "In What should change?, ask for two short quarterback cues. Read X first, then Y if X is covered. Explicitly keep every alignment and route unchanged."
+      },
+      {
+        "at": 45.2,
+        "title": "生成并检查草稿",
+        "detail": "点「用 AI 调整」，等预览更新。本例使用模拟回复。实际生成会把草稿和指令发给所选服务商，可能产生费用。",
+        "en": "Revise the draft",
+        "ex": "Choose Revise with AI and wait for the preview. This response is simulated. Real requests send your draft and instructions to the provider and may incur charges."
+      },
+      {
+        "at": 53,
+        "title": "核对本次修改",
+        "detail": "展开「本次修改」，对照路线图和新笔记，确认只改了四分卫提示。这里仍是草稿，点「保存为新战术」才会写入战术本。",
+        "en": "Review the changes",
+        "ex": "Expand Latest changes and check the updated notes against the diagram. Only the quarterback cues should change. The draft stays separate until you choose Save as new play."
+      },
+      {
+        "at": 61.2,
+        "title": "退回上一版",
+        "detail": "本例不保存，点「退回上一版」。原笔记会重新出现，刚才的指令也会回到输入框，方便改写后再试。",
+        "en": "Undo the change",
+        "ex": "For this exercise, choose Undo change and leave the draft unsaved. Check that the original notes return and the instruction is back in the text box for revision."
+      }
+    ],
+    "success": "预览中的教练笔记已更新。退回后原笔记恢复，修改指令仍在输入框中，战术本未改动。",
+    "successEn": "The preview showed revised coaching notes. Undo restored the original notes and the instruction, leaving the playbook untouched.",
+    "tip": "「使用此配置」只收起设置。若生成失败，先核对服务商、协议和模型 ID，再确认模型支持工具调用。刷新页面或更改自定义地址后，要重新输入 API Key。",
+    "tipEn": "Use settings does not verify connectivity. If generation fails, check the provider, protocol and model ID, then confirm the model supports tool calls. Re-enter your key after a reload or after editing a custom base URL.",
+    "title": "接入模型并撤回一次修改",
+    "en": "Connect a model and undo an edit",
+    "duration": 69
+  },
+  {
+    "id": "assistant",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "steps": [
+      {
+        "at": 0,
+        "title": "从画布唤出助手",
+        "detail": "在示例的 Mesh 浅交叉战术里点画布上的 AI。接下来用本地复盘和内置镜像，无需配置模型。",
+        "en": "Open the board assistant",
+        "ex": "Open AI on the sample Mesh board. Local review and the built-in mirror command both work without a model."
+      },
+      {
+        "at": 6.2,
+        "title": "展开本地复盘",
+        "detail": "点「本地复盘」。先看 Y 和 H 的最小间距，再看传球时间，判断两人何时交叉、球何时到达。",
+        "en": "Read the local review",
+        "ex": "Expand Local review. Compare the closest spacing between Y and H with the planned release and arrival times."
+      },
+      {
+        "at": 12.333,
+        "title": "定位两人交叉的瞬间",
+        "detail": "点「Y · H 最小间距」。画布定位到 1.2 秒，两人相距 2.5 码。检查两条横切路线是否留出通过的空间。",
+        "en": "Inspect the crossing",
+        "ex": "Select the Y and H spacing card. At 1.2 seconds the receivers are 2.5 yards apart. Check whether each has space to cross."
+      },
+      {
+        "at": 19.333,
+        "title": "核对传球时间",
+        "detail": "再点「QB → Y 计划传球」。示例在 2.0 秒出手、3.0 秒到达，核对 Y 的位置是否符合接球计划。",
+        "en": "Check the throw",
+        "ex": "Select the planned QB to Y pass. The throw leaves at 2.0 seconds and arrives at 3.0. Check Y against the intended catch point."
+      },
+      {
+        "at": 26.2,
+        "title": "生成镜像预览",
+        "detail": "点「镜像当前战术」，观察阵型和路线一起左右翻转。此时还在预览，想保留原版可直接点「放弃」。",
+        "en": "Preview a mirrored play",
+        "ex": "Choose Mirror this play. Watch the formation and routes flip together. Discard the preview if you want to keep the original."
+      },
+      {
+        "at": 32.467,
+        "title": "并排核对改动",
+        "detail": "点「对比原图」。分隔线左侧是原图，右侧是镜像提案，先找到 QB，再对照两侧的接球手。",
+        "en": "Compare both versions",
+        "ex": "Click Compare. The original is on the left and the proposal on the right. Locate the QB and compare the receivers on each side."
+      },
+      {
+        "at": 38.867,
+        "title": "拖动分隔线",
+        "detail": "按住画布中央的双向箭头，先向右再向左拖。沿同一条跑位线比较起点、折点和最后的接球位置。",
+        "en": "Drag the divider",
+        "ex": "Drag the center handle right and then left. Follow one route and compare its start, break and catch point."
+      },
+      {
+        "at": 44.8,
+        "title": "确认并应用",
+        "detail": "确认站位和路线后点「应用」。镜像版会写入当前战术，右侧出现「撤销改图」后再继续。",
+        "en": "Apply the change",
+        "ex": "After checking the alignment and routes, click Apply to commit the mirror to this play. Wait for Undo play edit to appear."
+      },
+      {
+        "at": 51,
+        "title": "撤销刚才的镜像",
+        "detail": "点「撤销改图」，对照最初的接球手站位。用这一步练习回退，确认战术已恢复再继续修改。",
+        "en": "Undo the mirror",
+        "ex": "Click Undo play edit. Compare the receiver positions with the opening diagram and confirm that the original play is back."
+      }
+    ],
+    "success": "能在本地复盘里定位间距和传球，拖动分隔线比较镜像，并在应用后恢复原阵型。",
+    "successEn": "You can inspect spacing and timing, compare the mirror with the original, then apply and undo the edit.",
+    "tip": "预览阶段用「放弃」，应用之后用「撤销改图」。需要模型回答时，再到「模型设置」填写自己的连接信息。",
+    "tipEn": "Discard cancels a pending preview. Undo play edit reverts an applied change. Configure a provider in Model settings only for model responses.",
+    "title": "预览并撤销整套镜像",
+    "en": "Preview and undo a mirror edit",
+    "duration": 57.2
+  },
+  {
+    "id": "analysis",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "steps": [
+      {
+        "at": 0,
+        "title": "在浅交叉战术中打开助手",
+        "detail": "打开示例战术本的 Mesh，点画布上的 AI。先用本地图面和规则资料检查对局，全程无需填写密钥。",
+        "en": "Start with Mesh",
+        "ex": "Open the sample Mesh play and click AI on the board. The diagram and local reference cards work without an API key."
+      },
+      {
+        "at": 6.4,
+        "title": "打开专业战局分析",
+        "detail": "点「专业战局分析」。左侧确认进攻为 Mesh、防守为 Cover 3，右侧叠图可见 5 条进攻跑位线和 6 个防守区域。",
+        "en": "Open matchup analysis",
+        "ex": "Open matchup analysis. Confirm Mesh versus Cover 3. The local brief shows five offensive routes and six defensive zones."
+      },
+      {
+        "at": 13.867,
+        "title": "保持进攻，替换防守",
+        "detail": "把「防守战术」改成 Nickel Blitz。简报里的防守区域从 6 个变成 0 个，在图上找出指向 QB 的冲传线。",
+        "en": "Change only the defense",
+        "ex": "Select Nickel Blitz. The brief drops from six zones to zero. Trace the pressure paths toward the QB."
+      },
+      {
+        "at": 21.267,
+        "title": "测试另一侧的压力",
+        "detail": "勾选「左右镜像防守图」，观察冲传线换到另一侧后与 QB 的相对位置。镜像只改变本次叠图。",
+        "en": "Mirror the pressure",
+        "ex": "Check Mirror defense. Compare the pressure path with the QB on the other side. The saved defense stays unchanged."
+      },
+      {
+        "at": 27.267,
+        "title": "还原对局基准",
+        "detail": "取消镜像，把防守切回 Cover 3。核对简报里的 11 人对 11 人，先把画面上能看见的事实记下来。",
+        "en": "Return to the baseline",
+        "ex": "Clear the mirror and switch back to Cover 3. Confirm 11 players on each side in the brief before interpreting the coverage."
+      },
+      {
+        "at": 34,
+        "title": "区分区域与匹配规则",
+        "detail": "假设教练已确认采用匹配规则，在「防守覆盖」选 Cover 3 · Match。仅凭三个深区无法判断，拿不准就选「未确认」。",
+        "en": "State the coverage assumption",
+        "ex": "For a confirmed matching rule, select Cover 3 · Match. Three deep zones alone cannot establish the rule. Otherwise leave coverage unconfirmed."
+      },
+      {
+        "at": 41.6,
+        "title": "在对局资料里查找依据",
+        "detail": "向下找到「对局资料」，在检索框输入 Mesh。先读卡片的标题和来源，再判断它能解释这次对局的哪一部分。",
+        "en": "Search the local references",
+        "ex": "Scroll to the matchup references and search for Mesh. Check each card’s title and source before deciding what it can explain."
+      },
+      {
+        "at": 48.267,
+        "title": "展开规则，检查适用条件",
+        "detail": "点开 Mesh 间距与交叉时序卡，核对「适用条件」和「例外与核查」。接球手能否错开，需要回到演练里验证。",
+        "en": "Check the limits of a rule",
+        "ex": "Expand the Mesh spacing and timing card. Check when it applies and its exceptions. Rehearse to verify how the receivers cross."
+      }
+    ],
+    "success": "能切换和镜像防守，读出图面数量，并从资料卡查到核实 Mesh 交叉时序的依据。",
+    "successEn": "You can switch and mirror defenses, read the diagram counts and check the assumptions behind a Mesh reference.",
+    "tip": "不确定覆盖规则时选「未确认」。本地简报和资料卡用于核对事实，只有配置模型并点击「分析这组对局」才会发起模型请求。",
+    "tipEn": "Leave unknown coverage unconfirmed. The brief and references run locally. A model request requires a configured provider and the Analyze button.",
+    "title": "用同一套进攻比较两种防守",
+    "en": "Compare defenses against one play",
+    "duration": 55
+  },
+  {
+    "id": "madden",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "steps": [
+      {
+        "at": 0,
+        "title": "打开球队战术库",
+        "detail": "点左栏「Madden NFL 战术库」。本次用 Eagles 的 MESH，先确认顶部选中「当前球队」和 Eagles。",
+        "en": "Open the Madden library",
+        "ex": "Open Madden NFL in the sidebar. For this lesson, use the current team and select the Eagles."
+      },
+      {
+        "at": 7.467,
+        "title": "只看可编辑的 Gun",
+        "detail": "保持「仅可编辑」勾选，在阵型大类里选 Gun。这样找到的战术可以继续移动球员和改线。",
+        "en": "Filter for editable Gun plays",
+        "ex": "Keep the editable-only filter checked and choose Gun as the formation group. These plays support player and route edits."
+      },
+      {
+        "at": 13.6,
+        "title": "选定具体阵型",
+        "detail": "在右侧的具体阵型中选 Gun Bunch TE。同名战术可能有多套站位，先用阵型排除不需要的版本。",
+        "en": "Choose Gun Bunch TE",
+        "ex": "Choose Gun Bunch TE in the next menu. Plays with the same name can use different alignments."
+      },
+      {
+        "at": 20.067,
+        "title": "按战术名搜索",
+        "detail": "在阵型左侧的搜索框输入 MESH。搜索结果应剩 1 项，卡片上方显示 Gun / Bunch TE。",
+        "en": "Search for MESH",
+        "ex": "Type MESH into the play search to the left of the filters. Check the single result for Gun / Bunch TE."
+      },
+      {
+        "at": 26.667,
+        "title": "放大核对原图",
+        "detail": "点 MESH 的缩略图，确认有「可编辑」标记。沿红、黄两条横切路线找起点，看清它们交错的位置。",
+        "en": "Inspect the source diagram",
+        "ex": "Click the MESH thumbnail and check the editable badge. Trace the red and yellow shallow routes to where they cross."
+      },
+      {
+        "at": 33,
+        "title": "加入可编辑版",
+        "detail": "点「加入可编辑战术」，等底栏出现「查看」。系统会根据原图中可见的内容重建球员和路线。",
+        "en": "Import the editable play",
+        "ex": "Click Add editable play and wait for View. The reconstruction uses positions and routes visible in the source diagram."
+      },
+      {
+        "at": 39.067,
+        "title": "在画布上打开",
+        "detail": "点「查看」回到工作台。左侧选中刚加入的 MESH，画布上的球员和跑位线可以分别选中。",
+        "en": "Open it on the board",
+        "ex": "Click View to return to the board. The imported MESH play is selected in the sidebar. Players and routes can now be selected separately."
+      },
+      {
+        "at": 45.867,
+        "title": "对照原图校正路线",
+        "detail": "点标题旁的「原图对照」，核对横切路线和站位。时序使用演示值，演练前请调整时间并自行设置接球目标。",
+        "en": "Check against the original",
+        "ex": "Open Compare source beside the title. Verify routes and splits, then adjust timing and set the pass target before rehearsal."
+      }
+    ],
+    "success": "当前战术是 Eagles 的 MESH，能打开原图核对站位，并单独调整跑位线。",
+    "successEn": "The imported Eagles MESH play supports source comparison and individual route edits.",
+    "tip": "搜不到时先清空阵型再搜索。只有原图的条目可以收藏和打印，若要改线，请保留「仅可编辑」。",
+    "tipEn": "If there are no results, clear the formation filters. Keep the editable-only filter on for route work. Image-only entries can be saved and printed.",
+    "title": "把战术库原图变成可编辑战术",
+    "en": "Open an editable library play",
+    "duration": 52.267
+  },
+  {
+    "id": "roster",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "steps": [
+      {
+        "at": 0,
+        "title": "打开球员管理",
+        "detail": "从工作台点「球员管理」。本例要把 18 号外接手周扬排到 Spread 进攻组的 X 位，让原首发 Alex 担任替补。",
+        "en": "Open player management",
+        "ex": "Choose Player management on the home screen. We’ll add number 18 as the starting X receiver in the Spread offense and keep the original starter, Alex, as his backup."
+      },
+      {
+        "at": 7.933,
+        "title": "切换到球员名单",
+        "detail": "点「球员名单」。添加前可以按姓名、号码或位置搜索，看看这名队员是否已经登记，避免重复添加。",
+        "en": "Check the player roster",
+        "ex": "Open Player roster. Use the search box to check the name, jersey number or position before adding a player, especially if several coaches manage the roster."
+      },
+      {
+        "at": 15.533,
+        "title": "新建球员记录",
+        "detail": "确认名单中还没有周扬，点「添加球员」。如果队员已经在名单里，用原记录旁的「编辑」更新号码或位置。",
+        "en": "Add a player",
+        "ex": "Once you have ruled out duplicates, choose Add player. For an existing player, use Edit on their row to change the number or position."
+      },
+      {
+        "at": 22.2,
+        "title": "填写姓名、号码与位置",
+        "detail": "姓名填「周扬」，号码填 18，位置填 WR。WR 表示外接手，接下来还要在具体的人员组里指定他的场上位置。",
+        "en": "Enter the player details",
+        "ex": "Enter 周扬, number 18, and WR for wide receiver. The roster position describes the player. You’ll assign his starting spot separately in a personnel group."
+      },
+      {
+        "at": 29.667,
+        "title": "保存并核对名单",
+        "detail": "点「保存」，再在名单的搜索框输入 18。核对结果中的姓名和位置，确认是周扬、WR，再去人员组安排首发。",
+        "en": "Save and check the row",
+        "ex": "Choose Save, then type 18 into the roster search box. Check the name and WR position in the matching row. Use Edit here to correct any typo."
+      },
+      {
+        "at": 36.6,
+        "title": "回到进攻组阵型图",
+        "detail": "点「DEPTH CHART」，确认当前人员组是 Spread。若选中的是其他组，先切换到 Spread，再看阵型图。",
+        "en": "Return to Spread",
+        "ex": "Choose DEPTH CHART and check the selected personnel group. If another group is active, switch to Spread before assigning a starter on its formation diagram."
+      },
+      {
+        "at": 44.2,
+        "title": "选中 X 并打开调整",
+        "detail": "点阵型图上的 X，查看该位置的当前首发和替补。在位置详情中点「调整」，核对弹窗里显示的是 X。",
+        "en": "Edit the X receiver spot",
+        "ex": "Select X on the formation diagram to see its starter and backups. Choose Adjust in the position details and check that the dialog is for X."
+      },
+      {
+        "at": 51.067,
+        "title": "安排首发和替补",
+        "detail": "在「首发」下拉框里选 18 号周扬。点「增加替补顺位」，再在「第 1 替补」中选原首发 10 号 Alex。",
+        "en": "Set the starter and backup",
+        "ex": "Select number 18, 周扬, in the Starter menu. Choose Add backup, then select the previous starter, number 10 Alex, in the new backup row."
+      },
+      {
+        "at": 58,
+        "title": "保存并检查阵型图",
+        "detail": "点「保存」，在阵型图中重新看 X。详情里应显示周扬首发，Alex 为第 1 替补。其他人员组可单独排阵。",
+        "en": "Verify the formation",
+        "ex": "Choose Save and check X on the diagram. The position details should list 周扬 as the starter and Alex as the first backup. Other personnel groups keep their own assignments."
+      }
+    ],
+    "success": "球员名单里有 18 号外接手周扬，Spread 的 X 位由他首发，10 号 Alex 作为替补。",
+    "successEn": "The roster lists number 18 as a wide receiver, and X in the Spread group shows him as its starter with Alex as backup.",
+    "tip": "下拉框里找不到球员时，先回到同一战术本的「球员名单」核对姓名，确认已经保存。若名单里有他但阵型图没显示，检查选中的人员组和首发顺位。",
+    "tipEn": "If the player is missing in the menu, return to Player roster in the same playbook and check the saved name. If the roster is correct but the diagram is empty, check which group you selected and whether you assigned the starter row.",
+    "title": "给 X 安排首发与替补",
+    "en": "Set the depth chart at X",
+    "duration": 66.2
+  },
+  {
+    "id": "team",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "steps": [
+      {
+        "at": 0,
+        "title": "打开成员与权限",
+        "detail": "用管理员账号打开云端战术本，核对顶部名称后点「成员与权限」。本例把周扬加入海风队进攻组。",
+        "en": "Open member settings",
+        "ex": "Open the cloud playbook as its owner. Check the title, then choose Members and permissions. This example adds a player to the offense playbook."
+      },
+      {
+        "at": 7.067,
+        "title": "添加已有账号",
+        "detail": "队员已有登录账号时点「添加已有账号」，他可以继续用原密码登录。第一次加入的队员可选「新建成员账号」。",
+        "en": "Use an existing account",
+        "ex": "Choose Add existing account if the player already has a login. They keep their password. Use Create member account for someone who needs a login."
+      },
+      {
+        "at": 14.2,
+        "title": "填写登录账号",
+        "detail": "在「已有登录账号」中填入对方的用户名。这里输入 player_18，队员的显示名称和球衣号码都不能代替登录账号。",
+        "en": "Enter the username",
+        "ex": "Type the existing username, here player_18. The player’s display name and jersey number do not identify a login."
+      },
+      {
+        "at": 21.333,
+        "title": "为队员选择只读权限",
+        "detail": "在「当前战术本权限」中选「只读成员」，让队员查看和演练。需要画路线、改战术的助教可选「编辑者」。",
+        "en": "Choose Viewer for a player",
+        "ex": "Select Viewer under Playbook permission to let the player study and rehearse. Choose Editor for an assistant coach who needs to change plays."
+      },
+      {
+        "at": 28.333,
+        "title": "加入当前战术本",
+        "detail": "确认用户名和权限后点「加入当前战术本」。回到团队成员列表，检查周扬这一行显示「只读成员」。",
+        "en": "Add the player",
+        "ex": "Choose Add to playbook and check that the new row shows the intended username and Viewer role. This permission applies only to this playbook."
+      },
+      {
+        "at": 35.333,
+        "title": "核对权限并完成",
+        "detail": "要改权限，在成员行里重新选角色，再点「应用权限」。这里保留周扬的只读权限，点「完成」返回战术本。",
+        "en": "Check the member list",
+        "ex": "To change a role later, select it on the member’s row and choose Apply permission. Keep Viewer for this player and choose Done."
+      },
+      {
+        "at": 41.733,
+        "title": "查看历史版本",
+        "detail": "等同步完成后点「历史版本」。云端保留最近 20 个已保存版本，按修改人和时间找到本次调整前的版本。",
+        "en": "Find an earlier revision",
+        "ex": "Wait for sync, then open Version history. Use the author and timestamp to identify the right entry among the last 20 saved versions."
+      },
+      {
+        "at": 48.333,
+        "title": "先备份当前版本",
+        "detail": "在当前版本 8 这一行点「下载备份」。先保留这份 JSON 文件，再决定是否将全队的战术本恢复到版本 7。",
+        "en": "Back up the current version",
+        "ex": "Choose Download backup on the current version, here version 8. Keep the JSON file before deciding whether to restore version 7 for everyone."
+      },
+      {
+        "at": 55.267,
+        "title": "核对要恢复的版本",
+        "detail": "在版本 7 旁点「恢复」并核对弹窗。只有点「恢复并同步」才会更新全队的战术本，并生成新版本，原版本仍保留。",
+        "en": "Review the restore prompt",
+        "ex": "Choose Restore beside version 7 and check its number in the dialog. Only Restore and sync updates the shared playbook. It creates a new version and keeps the previous one in history."
+      }
+    ],
+    "success": "周扬在本战术本中显示为只读成员，版本 8 的备份已下载。演示停在恢复确认框。",
+    "successEn": "The player is listed as a Viewer, and the version 8 backup has downloaded. The demonstration stops at the restore prompt.",
+    "tip": "看不到「成员与权限」或「恢复」时，先检查当前战术本和顶部角色。只有管理员能管理成员和恢复版本。只想留一份旧稿时，在对应行点「下载备份」即可。",
+    "tipEn": "If member settings or Restore are missing, check the playbook and your role. Only its owner can manage members or restore versions. To keep a private copy of an earlier revision, download its backup and leave the shared playbook unchanged.",
+    "title": "分配权限与核对历史版本",
+    "en": "Manage roles and check history",
+    "duration": 63.867
+  },
+  {
+    "id": "import",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "steps": [
+      {
+        "at": 0,
+        "title": "从首页打开导入菜单",
+        "detail": "先把示例 pilot-a.json 保存到电脑。点首页「导入」，进入编辑器并展开文件类型菜单。",
+        "en": "Open the import menu",
+        "ex": "Save pilot-a.json to your computer first. Choose Import on the home screen to open the file menu in the editor."
+      },
+      {
+        "at": 6.333,
+        "title": "选择 JSON 备份",
+        "detail": "点「打开 JSON 备份」，选中 pilot-a.json。程序会先校验文件，你可以在写入前查看内容摘要。",
+        "en": "Select the JSON backup",
+        "ex": "Choose Open JSON backup and select pilot-a.json. The editor checks the file and shows a summary before making changes."
+      },
+      {
+        "at": 13.2,
+        "title": "核对数量再追加",
+        "detail": "确认摘要为 1 个战术、0 个自定义阵型、0 名名单成员。点「追加导入」，保留原有战术和球队设置。",
+        "en": "Check the totals and append",
+        "ex": "Expect 1 play, 0 custom formations and 0 roster members. Choose Append import to keep existing plays and team settings."
+      },
+      {
+        "at": 19.667,
+        "title": "按名称找到新战术",
+        "detail": "在左侧搜索框输入 Play A，查看结果中的阵型。应显示 Gun Trips，场上有 11 名进攻球员。",
+        "en": "Find the imported play",
+        "ex": "Type Play A in the sidebar search. Look for Gun Trips on the play card and count 11 offensive players on the field."
+      },
+      {
+        "at": 26.4,
+        "title": "切换到战术演练",
+        "detail": "点场地下方的「战术演练」，看到时间轴后先找到 Y。他在屏幕右侧，跑动路线向左横穿。",
+        "en": "Switch to rehearsal",
+        "ex": "Choose Rehearse below the field. When the timeline appears, locate Y on the right. His route cuts across to the left."
+      },
+      {
+        "at": 32.4,
+        "title": "播放并暂停看出手",
+        "detail": "点播放键，跟着 Y 向左看。第 2 秒四分卫 QB 出手，等球飞向 Y 时再点同一个键暂停。",
+        "en": "Pause after the throw",
+        "ex": "Press Play and follow Y to the left. The QB releases the pass at two seconds. Press the same button again while the ball is in flight."
+      },
+      {
+        "at": 39.067,
+        "title": "拖到第 3 秒看接球",
+        "detail": "把时间轴拖到第 3 秒，观察球和 Y 的位置是否重合。还可以向左回拖，反复检查出手与接球的时机。",
+        "en": "Inspect the catch",
+        "ex": "Drag the timeline to three seconds and check that Y and the ball meet. Scrub back to compare the release and catch as often as needed."
+      }
+    ],
+    "success": "搜索能找到 Play A，原有战术仍保留，播放到第 3 秒时 Y 接到球。",
+    "successEn": "Play A is searchable, the original plays remain, and Y receives the pass at three seconds.",
+    "tip": "追加导入会新建副本。若选错文件或重复导入，立即点「撤销」退回这一批，然后清空搜索框查看原列表。",
+    "tipEn": "Appending creates copies. If you picked the wrong file or imported twice, immediately press Undo and clear the search to see your original list.",
+    "title": "从 JSON 追加一套战术",
+    "en": "Append a play from JSON",
+    "duration": 45.733
+  },
+  {
+    "id": "vision",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "steps": [
+      {
+        "at": 0,
+        "title": "从首页进入导入",
+        "detail": "准备一张站位和箭头清晰的战术图，点首页「导入」。本课用 Mesh 浅交叉示范，识别结果在本地模拟。",
+        "en": "Open Import from home",
+        "ex": "Prepare a clear diagram with visible players and arrows, then choose Import. This Mesh example uses a locally simulated model response."
+      },
+      {
+        "at": 6.733,
+        "title": "进入图像识别",
+        "detail": "点「识别图片或 PDF」。正式使用前，点「模型设置」选择支持图片的模型，并填入自己的 API 密钥。",
+        "en": "Open image recognition",
+        "ex": "Choose Recognize images or PDF. For real analysis, open Model settings, choose a vision-capable model and enter your API key."
+      },
+      {
+        "at": 13.333,
+        "title": "选图并检查缩略图",
+        "detail": "点「选择图片或 PDF」载入 Mesh.png。查看缩略图，确认球员和箭头完整。一次最多 6 页，每个文件不超过 25 MB。",
+        "en": "Load the diagram",
+        "ex": "Choose images or PDF and open Mesh.png. Check that the thumbnail contains all players and arrows. Use up to six pages and 25 MB per file."
+      },
+      {
+        "at": 21.067,
+        "title": "指定比赛规则",
+        "detail": "把「比赛规则」从「自动识别」改为 11v11。在「识别要求」里写明只看进攻，缩小需要核对的范围。",
+        "en": "Set the game format",
+        "ex": "Change Game rules from Auto-detect to 11v11. Under Notes for the model, ask for offense only to narrow the review."
+      },
+      {
+        "at": 27.467,
+        "title": "开始识别并等待预览",
+        "detail": "点「开始识别」。这里用本地模拟结果。实际识别会把页面图片和裁剪图发送给模型服务商，可能产生 API 费用。",
+        "en": "Start analysis",
+        "ex": "Choose Start analysis. This recording uses a local simulation. Real analysis sends page images and crops to your provider and may incur API fees."
+      },
+      {
+        "at": 34.6,
+        "title": "对照原图演练",
+        "detail": "左边看原图，右边看识别结果。核对 11 名球员，再点「演练」，重点看两条浅交叉路线的方向和转折点。",
+        "en": "Rehearse beside the original",
+        "ex": "Compare the original on the left with the candidate on the right. Count 11 players, then press Rehearse and inspect the two shallow crossing routes."
+      },
+      {
+        "at": 41.867,
+        "title": "勾选核对过的战术",
+        "detail": "带「待核对」的结果默认未选中。读完下方提示，确认线路可用后勾选左侧复选框，留意右下角的数量。",
+        "en": "Select the reviewed play",
+        "ex": "Needs review candidates start unchecked. Read the warning below the preview, tick the checkbox when satisfied, and verify the count at the bottom right."
+      },
+      {
+        "at": 49.267,
+        "title": "导入所选战术",
+        "detail": "确认按钮上的数量是 1，点「导入所选」。回到编辑器查看新战术名称，逐条微调路线和出手时间。",
+        "en": "Import your selection",
+        "ex": "Check that the count is 1, then choose Import selected. Verify the new title in the editor and refine individual routes and pass timing as needed."
+      }
+    ],
+    "success": "编辑器打开新导入的 Mesh，场上有 11 人，可选中球员继续修改路线。",
+    "successEn": "The editor opens the imported Mesh play with 11 players. Select a player to continue editing routes.",
+    "tip": "本课识别结果为本地模拟。遇到「开始识别」不可点，先确认缩略图已加载，再到「模型设置」检查图片支持、模型名和密钥。",
+    "tipEn": "This lesson uses a locally mocked response. If Start analysis is disabled, check the thumbnail, then verify image support, model name and API key in Model settings.",
+    "title": "识别战术图并校对",
+    "en": "Review an image import",
+    "duration": 56.467
+  },
+  {
+    "id": "export",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "steps": [
+      {
+        "at": 0,
+        "title": "打开导出选项",
+        "detail": "在示例战术本选中 Mesh，点右上角「导出」。要继续改图就选 JSON，只看图则选 PNG 或 SVG。",
+        "en": "Choose a format",
+        "ex": "Select Mesh in the sample playbook and open Export at the top right. Use JSON for editing, PNG or SVG for viewing."
+      },
+      {
+        "at": 6.733,
+        "title": "只发这一套战术",
+        "detail": "点「当前战术」下载单套 JSON。它保留图上姓名，不包含球队名单、人员组或阵型模板。",
+        "en": "Share one editable play",
+        "ex": "Choose Current play to download a JSON file. It keeps names on the diagram and omits the roster, personnel groups and formation templates."
+      },
+      {
+        "at": 13.6,
+        "title": "备份整本战术",
+        "detail": "换设备前点「完整战术本」。示例会一次打包 8 个战术、阵型和名单，下载后另存一份带日期的副本。",
+        "en": "Back up the playbook",
+        "ex": "Choose Full playbook before changing devices. This example includes eight plays, formations and the roster. Keep a dated copy."
+      },
+      {
+        "at": 20,
+        "title": "导出高清战术图",
+        "detail": "点「高清图片」保存 2000 × 1600 的平面 PNG，适合发到队群。需要放大排版时可改选 SVG。",
+        "en": "Save the diagram",
+        "ex": "Choose PNG for a flat 2000 × 1600 image to send to the team. Choose SVG if the diagram needs to scale for a slide."
+      },
+      {
+        "at": 26.733,
+        "title": "返回工作台",
+        "detail": "点右上角的关闭按钮。导出窗口一次只输出当前战术的图片，多套战术排到同一页要用「打印」。",
+        "en": "Return to the board",
+        "ex": "Close the export window at the top right. Use Print on the board to arrange several plays on one sheet."
+      },
+      {
+        "at": 32.667,
+        "title": "打开打印预览",
+        "detail": "点顶栏「打印」，先看当前战术的预览。左边的「内容范围」决定印哪些战术，右边的「打印版式」决定每页放几个。",
+        "en": "Open print preview",
+        "ex": "Choose Print in the toolbar. Scope controls which plays appear. Layout controls how they fit on each page."
+      },
+      {
+        "at": 39.4,
+        "title": "选择全部战术",
+        "detail": "把范围从「当前战术」切到「全部战术」。只想印本周要练的几套时，可先在工作台筛选，再选当前筛选结果。",
+        "en": "Include every play",
+        "ex": "Switch from the current play to all plays. For a practice subset, filter the board first and choose the filtered selection here."
+      },
+      {
+        "at": 45.867,
+        "title": "排成九格腕带卡",
+        "detail": "选「腕带卡 · 每页 9 个」，在预览里向下滚动，核对编号、名称和缩略图。示例的 8 套战术能排在一张纸上。",
+        "en": "Lay out wristband cards",
+        "ex": "Choose the nine-per-page wristband layout. Scroll to check numbers, names and thumbnails. All eight sample plays fit on one sheet."
+      },
+      {
+        "at": 52.8,
+        "title": "打开打印窗口",
+        "detail": "点「打开打印窗口」，在浏览器中选择 A4，关闭页眉页脚。先选「另存为 PDF」检查版面，再交给队员。",
+        "en": "Open the print dialog",
+        "ex": "Open the print dialog, choose A4 and disable headers and footers. Save a PDF to check the layout before handing it out."
+      }
+    ],
+    "success": "下载目录中有两份用途不同的 JSON 和一张 PNG，腕带预览能把 8 套战术排在同一页。",
+    "successEn": "The downloads include separate play and playbook JSON files plus a PNG. All eight sample plays fit on one wristband sheet.",
+    "tip": "腕带只显示一套时，检查范围是否还停在「当前战术」。要恢复整本和名单，请用「完整战术本」的 JSON。",
+    "tipEn": "If only one card appears, check the print scope. Restore the roster and all plays from the full playbook JSON.",
+    "title": "制作备份和九格腕带卡",
+    "en": "Back up and print wristbands",
+    "duration": 59.4
+  }
+]

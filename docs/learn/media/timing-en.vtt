@@ -1,0 +1,25 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:06.600
+Duplicate Mesh using the icon beside its title. We will delay Y by 0.3 seconds and adjust the throw.
+
+00:00:06.600 --> 00:00:12.267
+Select Y to the right of the center. Scroll down the player inspector to see the routes owned by Y.
+
+00:00:12.267 --> 00:00:18.600
+Choose the running route in the inspector. Verify the route settings belong to Y, rather than the nearby H route.
+
+00:00:18.600 --> 00:00:25.733
+Set the start delay to 0.5 instead of 0.2. Press Tab. Keeping duration at 4.2 seconds changes when the run begins.
+
+00:00:25.733 --> 00:00:31.333
+Click empty turf to clear the selection. Find the ball movement section in the play inspector.
+
+00:00:31.333 --> 00:00:37.733
+Expand ball movement. Confirm QB carries the ball and Y receives it. A dashed pass line alone does not assign the receiver.
+
+00:00:37.733 --> 00:00:43.733
+Set release to 2.3 seconds and keep arrival at 3.0 for now. Release must come first. Click away to confirm.
+
+00:00:43.733 --> 00:00:50.133
+Set arrival to 3.3 seconds so the flight still takes one second. Use the film room to check where Y is at arrival.

@@ -1,0 +1,28 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:07.067
+Open the cloud playbook as its owner. Check the title, then choose Members and permissions. This example adds a player to the offense playbook.
+
+00:00:07.067 --> 00:00:14.200
+Choose Add existing account if the player already has a login. They keep their password. Use Create member account for someone who needs a login.
+
+00:00:14.200 --> 00:00:21.333
+Type the existing username, here player_18. The player’s display name and jersey number do not identify a login.
+
+00:00:21.333 --> 00:00:28.333
+Select Viewer under Playbook permission to let the player study and rehearse. Choose Editor for an assistant coach who needs to change plays.
+
+00:00:28.333 --> 00:00:35.333
+Choose Add to playbook and check that the new row shows the intended username and Viewer role. This permission applies only to this playbook.
+
+00:00:35.333 --> 00:00:41.733
+To change a role later, select it on the member’s row and choose Apply permission. Keep Viewer for this player and choose Done.
+
+00:00:41.733 --> 00:00:48.333
+Wait for sync, then open Version history. Use the author and timestamp to identify the right entry among the last 20 saved versions.
+
+00:00:48.333 --> 00:00:55.267
+Choose Download backup on the current version, here version 8. Keep the JSON file before deciding whether to restore version 7 for everyone.
+
+00:00:55.267 --> 00:01:03.867
+Choose Restore beside version 7 and check its number in the dialog. Only Restore and sync updates the shared playbook. It creates a new version and keeps the previous one in history.

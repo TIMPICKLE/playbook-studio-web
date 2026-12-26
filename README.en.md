@@ -2,15 +2,106 @@
 
 <div align="center">
 
-<img src="docs/assets/brand/playbook-studio-logo-light.svg" alt="Playbook Studio" width="420">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/playbook-studio-logo-dark-transparent.svg">
+  <img src="docs/assets/brand/playbook-studio-logo-light.svg" alt="Playbook Studio" width="420">
+</picture>
 
 # Playbook Studio
 
 Draw an American football play, freeze the throw in the film room, and send each player a route to rehearse.
 
-[Watch video](#showcase-video) · [Live demo](https://playbook-d8gv8tvxiac9ddb6d-1539632452.ap-shanghai.app.tcloudbase.com/editor/index.html) · [Demo accounts](#live-demo) · [AI feature guide](docs/AI_GUIDE.en.md) · [User guide](docs/USER_GUIDE.en.md) · [Deployment](docs/AGENT_DEPLOYMENT.en.md) · [Agent deploy Skill](skills/playbook-studio-local-deploy/SKILL.md)
+[Walkthroughs](#walkthroughs) · [Watch video](#showcase-video) · [Live demo](https://playbook-d8gv8tvxiac9ddb6d-1539632452.ap-shanghai.app.tcloudbase.com/editor/index.html) · [Demo accounts](#live-demo) · [User guide](docs/USER_GUIDE.en.md) · [Deployment](docs/AGENT_DEPLOYMENT.en.md)
 
 </div>
+
+## Walkthroughs
+
+**Pick your role.** Coaches start with routes, players open the phone replay, and managers set the starting lineup.
+
+<p align="center">
+  <a href="https://timpickle.github.io/playbook-studio-web/learn/?lesson=editor&amp;lang=en&amp;track=coach"><img width="32%" src="docs/assets/learn/coach-en.svg" alt="Coach, draw and teach"></a>
+  <a href="https://timpickle.github.io/playbook-studio-web/learn/?lesson=player&amp;lang=en&amp;track=player"><img width="32%" src="docs/assets/learn/player-en.svg" alt="Player, rehearse your route"></a>
+  <a href="https://timpickle.github.io/playbook-studio-web/learn/?lesson=roster&amp;lang=en&amp;track=team"><img width="32%" src="docs/assets/learn/team-en.svg" alt="Manager, manage the roster and playbook"></a>
+</p>
+
+**20 videos · 162 steps · about 18 minutes.** Expand a group and choose a module. Select a step to jump to it, loop it, copy its link or mark the lesson as practiced on this device.
+
+<details open>
+<summary><strong>01　Draw a play</strong>　Home · Routes · Timing · Flag · Mobile</summary>
+
+| Video | What you’ll do | Length |
+|:--|:--|--:|
+| [▶ Home and tour](https://timpickle.github.io/playbook-studio-web/learn/?lesson=start&lang=en) | Search for 11v11 Mesh and keep your filter | 0:44 |
+| [▶ Route editor](https://timpickle.github.io/playbook-studio-web/learn/?lesson=editor&lang=en) | Copy a play, add two legs and undo a waypoint | 0:48 |
+| [▶ Pass timing](https://timpickle.github.io/playbook-studio-web/learn/?lesson=timing&lang=en) | Delay Y and retime release and arrival | 0:51 |
+| [▶ 5v5 flag](https://timpickle.github.io/playbook-studio-web/learn/?lesson=flag&lang=en) | Line up Trips Right and add five defenders | 0:52 |
+| [▶ Touch controls](https://timpickle.github.io/playbook-studio-web/learn/?lesson=mobile&lang=en) | Tap QB, add points, undo and finish | 0:48 |
+
+</details>
+
+<details>
+<summary><strong>02　Teach a play</strong>　Rehearsal · Digital field · Film · Sharing · Player</summary>
+
+| Video | What you’ll do | Length |
+|:--|:--|--:|
+| [▶ Rehearsal](https://timpickle.github.io/playbook-studio-web/learn/?lesson=rehearsal&lang=en) | Scrub to 2.0 s and watch the catch at half speed | 0:53 |
+| [▶ Digital field](https://timpickle.github.io/playbook-studio-web/learn/?lesson=digital&lang=en) | Change 3D, theme and grid settings before release | 0:42 |
+| [▶ Film room](https://timpickle.github.io/playbook-studio-web/learn/?lesson=film&lang=en) | Compare H and Y, pin release and rewind one second | 0:49 |
+| [▶ Share a play](https://timpickle.github.io/playbook-studio-web/learn/?lesson=sharing&lang=en) | Make a seven-day team link, copy it and revoke it | 1:02 |
+| [▶ Player view](https://timpickle.github.io/playbook-studio-web/learn/?lesson=player&lang=en) | Pick Y on a phone and loop the one-second pass | 0:49 |
+
+</details>
+
+<details>
+<summary><strong>03　Design and review</strong>　Designer · Models · Assistant · Analysis · Madden</summary>
+
+| Video | What you’ll do | Length |
+|:--|:--|--:|
+| [▶ Play designer](https://timpickle.github.io/playbook-studio-web/learn/?lesson=designer&lang=en) | Rehearse flag, check spacing and save a new play | 0:52 |
+| [▶ Model setup](https://timpickle.github.io/playbook-studio-web/learn/?lesson=model&lang=en) | Configure a provider, edit notes and undo | 1:09 |
+| [▶ Board assistant](https://timpickle.github.io/playbook-studio-web/learn/?lesson=assistant&lang=en) | Review locally and compare a mirrored preview | 0:58 |
+| [▶ Matchup analysis](https://timpickle.github.io/playbook-studio-web/learn/?lesson=analysis&lang=en) | Vary the defense and check the evidence | 0:55 |
+| [▶ Madden library](https://timpickle.github.io/playbook-studio-web/learn/?lesson=madden&lang=en) | Filter editable plays and check the original | 0:53 |
+
+</details>
+
+<details>
+<summary><strong>04　Manage a team</strong>　Roster · Roles · JSON · Images · Print</summary>
+
+| Video | What you’ll do | Length |
+|:--|:--|--:|
+| [▶ Depth chart](https://timpickle.github.io/playbook-studio-web/learn/?lesson=roster&lang=en) | Add number 18 and assign a starter and backup at X | 1:07 |
+| [▶ Team and history](https://timpickle.github.io/playbook-studio-web/learn/?lesson=team&lang=en) | Add a viewer and check backups before restoring | 1:04 |
+| [▶ JSON import](https://timpickle.github.io/playbook-studio-web/learn/?lesson=import&lang=en) | Download a sample, append it and verify the catch | 0:46 |
+| [▶ Image import](https://timpickle.github.io/playbook-studio-web/learn/?lesson=vision&lang=en) | Choose rules and verify a recognized diagram | 0:57 |
+| [▶ Export and print](https://timpickle.github.io/playbook-studio-web/learn/?lesson=export&lang=en) | Save JSON, export PNG and lay out wristbands | 1:00 |
+
+Practice files　[pilot-a.json](samples/coach-film/pilot-a.json) · [Mesh.png](docs/learn/Mesh.png)
+
+</details>
+
+Silent recordings use the Chinese interface with English and Chinese captions and step guides. Team data, share links and model replies are simulated. Lessons explain what you need for live use.
+
+### Read the play · Who runs deeper?
+
+Watch H and Y. At **2.0 s** the quarterback releases the ball. Who is farther downfield from the line of scrimmage (LOS)? Open your pick, then check the film.
+
+[![Mesh route sketch. Offense moves up. H is mint and Y is gold.](docs/assets/learn/mesh.svg)](https://timpickle.github.io/playbook-studio-web/learn/?lesson=film&lang=en#step-2)
+
+<details>
+<summary><strong>I pick H</strong></summary>
+
+**Correct.** H is 7.5 yards deep and Y is 4.5, a gap of 3.0 yards. A second earlier, the gap was only 1.0 yard. [Pin release and rewind →](https://timpickle.github.io/playbook-studio-web/learn/?lesson=film&lang=en#step-5)
+
+</details>
+
+<details>
+<summary><strong>I pick Y</strong></summary>
+
+**Y catches the ball, but H is deeper.** Read the horizontal yard lines. Y is 4.5 yards downfield and H is 7.5. [Watch Y’s catch on a phone →](https://timpickle.github.io/playbook-studio-web/learn/?lesson=player&lang=en#step-4)
+
+</details>
 
 ## Showcase video
 
@@ -36,6 +127,9 @@ Draw an American football play, freeze the throw in the film room, and send each
 
 ## Try it with your team
 
+<details>
+<summary>See the home screen, editor and player view</summary>
+
 Start on **Home**. Search by formation, format, personnel or a phrase from a coaching note. Try `11v11` or `5×5`. Filter by **Defense** before choosing **New play** to start on defense. Return to the library in the same tab to pick up the search where you left it. In a team workspace, select the book title to change playbooks.
 
 ![Play library with formation previews, search, filters and the three local starting examples](docs/assets/readme/studio-play-library.webp)
@@ -49,7 +143,12 @@ Start on **Home**. Search by formation, format, personnel or a phrase from a coa
   <img src="docs/assets/readme/player-rehearsal.webp" alt="Player view with Y highlighted and the two-to-three-second practice loop active" width="38%">
 </p>
 
+</details>
+
 ## What you can do
+
+<details>
+<summary>Open the desktop screenshot and feature list</summary>
 
 ![Dark Studio desktop workspace showing top module navigation, playbook sidebar and Madden entry, field stage, and shared Properties / AI Assistant task panel](docs/assets/readme/studio-workspace-dark.webp)
 
@@ -71,6 +170,8 @@ Start on **Home**. Search by formation, format, personnel or a phrase from a coa
 | **Export and print** | PNG, SVG and JSON; A4 playbooks, wristband cards and call sheets |
 
 English and Simplified Chinese are supported in a unified **Dark Studio** theme. Phones and iPads get a redesigned touch workspace with a `⋯` overflow menu; desktops support both the traditional flat field and the digital 3D board. [UX changes and validation →](docs/UX_REDESIGN.md) · [Non-AI acceptance records →](docs/acceptance/README.md)
+
+</details>
 
 ## Live demo
 

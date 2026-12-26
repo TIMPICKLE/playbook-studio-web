@@ -1,0 +1,28 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:06.733
+Select Mesh in the sample playbook and open Export at the top right. Use JSON for editing, PNG or SVG for viewing.
+
+00:00:06.733 --> 00:00:13.600
+Choose Current play to download a JSON file. It keeps names on the diagram and omits the roster, personnel groups and formation templates.
+
+00:00:13.600 --> 00:00:20.000
+Choose Full playbook before changing devices. This example includes eight plays, formations and the roster. Keep a dated copy.
+
+00:00:20.000 --> 00:00:26.733
+Choose PNG for a flat 2000 × 1600 image to send to the team. Choose SVG if the diagram needs to scale for a slide.
+
+00:00:26.733 --> 00:00:32.667
+Close the export window at the top right. Use Print on the board to arrange several plays on one sheet.
+
+00:00:32.667 --> 00:00:39.400
+Choose Print in the toolbar. Scope controls which plays appear. Layout controls how they fit on each page.
+
+00:00:39.400 --> 00:00:45.867
+Switch from the current play to all plays. For a practice subset, filter the board first and choose the filtered selection here.
+
+00:00:45.867 --> 00:00:52.800
+Choose the nine-per-page wristband layout. Scroll to check numbers, names and thumbnails. All eight sample plays fit on one sheet.
+
+00:00:52.800 --> 00:00:59.400
+Open the print dialog, choose A4 and disable headers and footers. Save a PDF to check the layout before handing it out.
