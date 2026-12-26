@@ -145,6 +145,31 @@ test('cloud editor restricts readers, saves editor changes, imports legacy JSON 
       assert.equal(q('.editor-status [data-save-label]').textContent, q('#cloud-status').textContent);
       assert.match(q('#cloud-status').textContent, /已同步/); assert.equal(win.localStorage.getItem(STORAGE_KEY), legacy);
     });
+    await t.test('a cloud route draft stays unsaved until finished or explicitly discarded', async () => {
+      const marker = q('#field [data-player]');
+      marker.dispatchEvent(new win.KeyboardEvent('keydown', {bubbles:true,key:'Enter'}));
+      q('[data-action="tool:route"]').click();
+      q('#field .pitch-svg').getBoundingClientRect = () => ({left:0,top:0,width:1000,height:800});
+      q('#field').dispatchEvent(new win.PointerEvent('pointerdown', {bubbles:true,button:0,pointerId:1,clientX:405,clientY:195}));
+      assert.equal(q('#cloud-status').dataset.state, 'unsaved');
+      assert.equal(q('.editor-status').dataset.state, 'unsaved');
+      q('[data-cloud-action="books"]').click(); await settle();
+      assert.equal(q('#book-card-picker'), null);
+      assert.match(q('#toast').textContent, /完成或取消/);
+      assert.ok(q('[data-action="finish-route"]:not(:disabled)'));
+      q('[data-cloud-action="home"]').click(); await settle();
+      q('[data-action="keep-drawing"]').click();
+      assert.equal(q('#app').hidden, false);
+      assert.ok(q('[data-action="finish-route"]:not(:disabled)'));
+      q('[data-cloud-action="home"]').click(); await settle();
+      q('[data-action="discard-draft"]').click(); await settle();
+      assert.equal(q('#app').hidden, true);
+      q('[data-cloud-action="enter-editor"]').click(); await settle();
+      q('[data-action="clear-selection"]')?.click();
+      assert.equal(q('#cloud-status').dataset.state, 'saved');
+      assert.equal(q('[data-action="finish-route"]'), null);
+      assert.equal(calls.filter(c => c.method === 'PUT').length, 1);
+    });
     await t.test('an in-flight poll cannot mark unfinished input as saved', async () => {
       q(':focus')?.blur();
       const deferred = Promise.withResolvers();

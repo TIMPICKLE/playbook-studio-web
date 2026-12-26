@@ -1,11 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { starterWorkspace, makePlay, formationPlayers, mirrorPlay, movePlayer, addRoute, pointAlong, sampledRoute, animatedPlayer, animatedBall, encodeWorkspace, decodeWorkspace, History, clone, escapeHTML } from '../web/model.js';
+import { starterWorkspace, makePlay, formationPlayers, mirrorPlay, movePlayer, addRoute, pointAlong, sampledRoute, animatedPlayer, animatedBall, encodeWorkspace, encodeSinglePlay, decodeWorkspace, prepareWorkspaceAppend, History, clone, escapeHTML } from '../web/model.js';
 import { fieldSVG, routePath } from '../web/field.js';
 
 test('all starter plays roundtrip through the actual backup validation', () => {
   const w = starterWorkspace(); assert.deepEqual(decodeWorkspace(encodeWorkspace(w)), w);
   assert.equal(w.plays.length, 8); assert.equal(new Set(w.plays.map(p => p.book)).size, 3);
+});
+test('a single play retains marker names without duplicating roster, depth groups or formations', () => {
+  const data = starterWorkspace({demoDepth:true}), play = data.plays[0];
+  const player = data.roster[0];
+  Object.assign(play.players[0], {rosterId:player.id, name:player.name});
+  data.formations.push({id:'custom', name:'Team formation', book:play.book, players:clone(play.players)});
+  const original = clone(data);
+  const imported = decodeWorkspace(encodeSinglePlay(data, play));
+  assert.equal(imported.plays.length, 1);
+  const batch = prepareWorkspaceAppend(data, imported);
+  assert.equal(batch.plays[0].players[0].name, player.name);
+  assert.equal(batch.plays[0].players[0].rosterId, undefined);
+  assert.deepEqual(batch.plays[0].routes, play.routes);
+  assert.deepEqual(batch.roster, []);
+  assert.deepEqual(batch.formations, []);
+  assert.deepEqual(batch.depthChart, data.depthChart);
+  assert.deepEqual(data, original);
+  assert.deepEqual(decodeWorkspace(encodeWorkspace(data)), original);
 });
 test('old backups can reload a converted line with stale run intent', () => {
   const workspace = starterWorkspace();

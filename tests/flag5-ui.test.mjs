@@ -122,6 +122,9 @@ test('5v5 flag UI carries its format through creation, opponents, formations, re
         click('export'); click('download-play');
         const exportedWorkspace = decodeWorkspace(await exported.text());
         assert.equal(exportedWorkspace.plays.length, 1);
+        assert.deepEqual(exportedWorkspace.roster, []);
+        assert.deepEqual(exportedWorkspace.depthChart.groups, []);
+        assert.deepEqual(exportedWorkspace.formations, []);
         assert.equal(exportedWorkspace.plays[0].league, 5);
         assert.deepEqual(exportedWorkspace.plays[0], current());
         click('close-modal');

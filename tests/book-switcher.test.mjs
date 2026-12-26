@@ -75,6 +75,20 @@ test('card switching loads the right workspace, guards pending changes and survi
   const reads=id=>calls.filter(c=>c.path===`/api/workspaces/${id}`&&c.method==='GET').length;
   try {
     await import(`../web/app.js?book-cards=${Date.now()}`);await settle();
+    await t.test('the library title switches books on Home and restores each book’s own filter',async()=>{
+      click('[data-home-filter="defense"]');
+      click('.home-book');
+      click('[data-book-id="b"]'); await settle();
+      finishB();await settle();
+      assert.equal(q('#app').hidden,true);
+      assert.equal(q('.home-book').textContent,'防守演练');
+      assert.equal(q('[data-home-filter="all"]').getAttribute('aria-pressed'),'true');
+      assert.equal(q('[data-home-action="new"]'),null);
+      click('.home-book');click('[data-book-id="a"]');await settle();
+      assert.equal(q('.home-book').textContent,'进攻战术本');
+      assert.equal(q('[data-home-filter="defense"]').getAttribute('aria-pressed'),'true');
+      assert.equal(calls.some(call=>call.method!=='GET'),false);
+    });
     click('[data-cloud-action="enter-editor"]');await settle();
     await t.test('current book is a card trigger and keyboard browsing does not switch data',async()=>{
       assert.equal(q('#cloud-workspace'),null);assert.match(q('.workspace-current-card strong').textContent,/进攻/);
@@ -83,9 +97,10 @@ test('card switching loads the right workspace, guards pending changes and survi
       assert.equal(win.document.activeElement.dataset.bookId,'c');assert.equal(reads('c'),0);assert.match(q('h1').textContent,/A · Mesh/);
     });
     await t.test('rapid selections cannot race, old data remains until success, and viewer permissions apply',async()=>{
+      const beforeB=reads('b');
       const trigger=q('.workspace-current-card');click('[data-book-id="b"]');await settle();
       assert.equal(q('.book-switcher').getAttribute('aria-busy'),'true');assert.match(q('h1').textContent,/A · Mesh/);
-      click('[data-book-id="c"]');assert.equal(reads('c'),0);assert.equal(reads('b'),1);
+      click('[data-book-id="c"]');assert.equal(reads('c'),0);assert.equal(reads('b'),beforeB+1);
       finishB();await settle();
       assert.equal(q('#book-card-picker'),null);assert.match(q('h1').textContent,/B · Mesh/);
       assert.equal(q('[data-prop="title"]').disabled,true);assert.equal(q('[data-action="undo"]').disabled,true);

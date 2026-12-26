@@ -1187,10 +1187,10 @@ html[data-visual-mode] :is(.panel-close, #main-content, [tabindex="-1"], .field-
     grid-column: 2 / -1;
     width: 100%;
   }
-  html[data-visual-mode] #field-context [data-action="undo-point"] {
+  html[data-visual-mode] #field-context .draft-history {
     grid-column: 1;
   }
-  html[data-visual-mode] #field-context :is([data-action="undo-point"], [data-action="cancel-draft"]) {
+  html[data-visual-mode] #field-context :is(.draft-history button, [data-action="cancel-draft"]) {
     background: var(--night-2);
   }
 }
@@ -1356,8 +1356,7 @@ html[data-visual-mode] :is(.panel-close, #main-content, [tabindex="-1"], .field-
   }
 }
 @media screen and (min-width: 601px) and (max-width: 755px) and (max-height: 500px) {
-  html[data-visual-mode] #field-context:has([data-action="finish-route"]) .context-player small,
-  html[data-visual-mode] #field-context [data-action="undo-point"] span {
+  html[data-visual-mode] #field-context:has([data-action="finish-route"]) .context-player small {
     display: none;
   }
 }

@@ -6,7 +6,7 @@
 
 # Playbook Studio
 
-美式橄榄球战术工作台：布阵、画线、3D 演练、教练讲解、AI 辅助分析与球队协作。
+一套给美式橄榄球队用的战术板。教练画路线、定格讲解，球员打开手机就能反复练自己的那一段。
 
 [观看宣传片](#宣传片) · [在线体验版本](https://playbook-d8gv8tvxiac9ddb6d-1539632452.ap-shanghai.app.tcloudbase.com/editor/index.html) · [体验账号](#在线体验) · [AI 功能详解](docs/AI_GUIDE.md) · [使用指南](docs/USER_GUIDE.md) · [部署手册](docs/AGENT_DEPLOYMENT.md) · [Agent 本地部署 Skill](skills/playbook-studio-local-deploy/SKILL.md)
 
@@ -14,40 +14,40 @@
 
 ## 宣传片
 
-<div align="center">
+**《出手之后的一秒》** · 40 秒 · 1080p · 原创配乐
 
-<a href="https://github.com/TIMPICKLE/playbook-studio-web/blob/main/docs/assets/readme/playbook-studio-promo.mp4">
-  <img src="docs/assets/readme/playbook-studio-promo-preview.gif" alt="Playbook Studio 64 秒高清宣传片预览：ReactDrops 光学玻璃开场、5v5 腰旗、3D 球场、教练讲解台、双引擎 AI 与 Madden 战术库" width="100%">
-</a>
+[![Mesh 浅交叉动态预览，H 和 Y 拉开间距，四分卫在 2.0 秒出手，球在 3.0 秒到达 Y，球员在手机上分段复盘](docs/assets/readme/playbook-studio-promo-preview.gif)](https://github.com/TIMPICKLE/playbook-studio-web/raw/main/docs/assets/readme/playbook-studio-promo.mp4)
 
-<br>
-
-<sub>
-  <strong>64 秒 · 1080p 高清宣传片（含 120 BPM 原创配乐）</strong>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/TIMPICKLE/playbook-studio-web/raw/main/docs/assets/readme/playbook-studio-promo.mp4"><strong>▶ 观看 / 下载完整有声 MP4</strong></a>
-  &nbsp;·&nbsp;
-  <a href="docs/assets/readme/playbook-studio-promo.mp4">查看视频文件</a>
-</sub>
-
-</div>
+[▶ 观看或下载有声完整版](https://github.com/TIMPICKLE/playbook-studio-web/raw/main/docs/assets/readme/playbook-studio-promo.mp4) · [查看仓库中的 MP4](docs/assets/readme/playbook-studio-promo.mp4)
 
 <details>
-<summary>宣传片 9 幕内容导览（00:00 – 01:04）</summary>
+<summary>按时间看演示</summary>
 
-| 时间码 | 章节 | 亮点内容 |
-|---|---|---|
-| `00:00` | **品牌开场** | ReactDrops WebGL 2 `Glass Slab Logo` 光学玻璃切片演绎最新版 `P` 路线战术徽标 |
-| `00:08` | **战术画布** | Mesh 浅交叉实时路线绘制、`3.0 YD` 纵深标尺与 5v5 / 11v11 切换 |
-| `00:15` | **5v5 腰旗专场** | 腰旗专属模板、一键添加 5 人对手、中锋可接球提示与按页新手引导 |
-| `00:21` | **数字 3D 球场** | 平面与 WebGL 3D 球场一键切换、拖轴演练、石墨深色 ↔ 冷银浅色双主题 |
-| `00:29` | **教练讲解台** | Coach Film Room 定格出手关键帧、`H / Y 3.0 码` 实测纵深差与投屏提问课件 |
-| `00:36` | **板内 AI 助手** | 自然语言改图与三重安全保障（先预览再应用 · 可演练微调 · 一键撤销） |
-| `00:43` | **AI 战局分析** | 免 API Key 高对比攻防叠图与简报、13 条教练原则与纯浏览器内存 BYOK |
-| `00:50` | **Madden 库与全端生态** | 13 支 NFL 球队 1,827 套战术、移动端触控工作台、DEPTH CHART 与 20 版本协作 |
-| `00:57` | **品牌定版** | 在线体验入口、MIT 开源与 Agent 一键本地部署 |
+| 时间 | 镜头 |
+|---|---|
+| 00:00 | 一条路线画出 Playbook Studio 的标志。 |
+| 00:04 | 在战术本里找到 Mesh，再用独立的 5 人腰旗范例看一次快传。 |
+| 00:12 | 回到 11 人制 Mesh，从平面战术板切入数字球场。 |
+| 00:16 | 跟住 H 和 Y。四分卫出手时，谁跑得更深？ |
+| 00:22 | 教练讲解台定格在 2.0 秒。H 跑到开球线前 7.5 码，Y 跑到 4.5 码。 |
+| 00:26 | 跟着传球看到 3.0 秒。球员在手机上选中 Y，半速循环练习这一秒。 |
 
 </details>
+
+## 跟着练一次
+
+在**首页**搜索阵型、人员组、人数或教练笔记里的词，可以试试 `11v11` 或 `5 人腰旗`。选中「防守」再点「新建战术」，新战术会从防守阵型起步。在同一标签页返回战术本时，原来的搜索和筛选仍在。云端用户还能点标题切换战术本。
+
+![战术本首页，包含战术缩略图、搜索、攻防筛选和三个本地范例](docs/assets/readme/studio-play-library.webp)
+
+1. **教练**打开 **Mesh · 浅交叉**，进入「讲解」，对比出手时 H 与 Y 的纵深。[查看操作步骤](#用-mesh-讲清一次出手)。
+2. **球员**打开教练发来的云端只读链接，在「我的位置」选择 **Y**。选中 **QB 出手 → Y 接球**，点 **0.5×** 和「循环这段」。画面在接球瞬间稍作停留，再从出手开始。切换位置或拖出片段即可退出分段循环。
+
+<p align="center">
+  <img src="docs/assets/readme/mobile-studio-workspace.webp" alt="教练在手机上编辑 Mesh 战术" width="38%">
+  &nbsp;&nbsp;
+  <img src="docs/assets/readme/player-rehearsal.webp" alt="球员选中 Y，打开 0.5 倍速，循环练习 2.0 秒至 3.0 秒的传接球" width="38%">
+</p>
 
 ## 能做什么
 
@@ -55,10 +55,10 @@
 
 | 功能 | 说明 |
 |---|---|
-| **战术编辑** | 支持 **5 人制腰旗** 与 6–12 人制；攻防球员、多选整组编辑、路线、阻挡、预动、传球、覆盖区域和文字；镜像、阵型模板、撤销与重做 |
+| **战术编辑** | 支持 **5 人制腰旗** 以及 6、7、8、9、11、12 人制。可整组选中球员，绘制路线、阻挡、预动、传球与覆盖区域，添加文字，镜像或套用阵型模板。 |
 | **教练讲解台** | 桌面全屏 Coach Film 演示与回放教学，定格出手／到达关键帧、对照两名球员纵深、固定参考帧并保存本机提问课件 |
 | **AI 战术设计** | 从首页描述打法，生成可编辑草稿，预演、追改或退回上一版，确认后保存为新战术。三套本地范例可直接演练。[设计方案与验收](docs/AI_PLAY_DESIGN.md) |
-| **首页** | 按名称、阵型或人数制搜索，筛选收藏、进攻、防守和特勤。点战术卡上的 **AI 复盘** 查看实测间距和传球时间。拥有编辑权限时可手动新建或导入。 |
+| **首页** | 按名称、阵型、人数、人员组或笔记搜索，筛选收藏、进攻、防守和特勤。点战术卡上的 **AI 复盘** 查看实测间距和传球时间。拥有编辑权限时可手动新建或导入。 |
 | **新手引导** | 手动启动，不自动弹出。桌面端在语言切换旁，移动端在 `⋯` 菜单中。 |
 | **导入战术** | **导入** 提供两条路径：导入战术本 JSON 无需模型；图片或 PDF 在独立窗口中识别，需要视觉模型和 API Key。 |
 | **云端只读分享** | `owner` 可创建公开或团队链接，`editor` 只能创建团队链接，`viewer` 不能创建链接。选择 1、7 或 30 天有效期，复制链接或展示二维码。可提前撤销链接。 |
@@ -88,7 +88,7 @@
 
 1. 打开[在线体验版本](https://playbook-d8gv8tvxiac9ddb6d-1539632452.ap-shanghai.app.tcloudbase.com/editor/index.html)，使用上方体验账号登录，选择 **Mesh · 浅交叉**。
 2. 选择内置示例或新建战术，拖动球员调整站位；「添加对象」可一次加入完整 **4–3 防守**（5 人腰旗支持一键添加 5 人对手）。
-3. 选中球员，按 `R` 并点击路线点，按 `Enter` 完成。
+3. 选中球员，按 `R` 并点击路线点。画线时按 `Ctrl/Cmd+Z` 撤销一个点，按 `Ctrl/Cmd+Shift+Z` 恢复。按 `Enter` 完成后，再撤销就会撤回这次编辑。
 4. 切到 **「战术演练」**，按空格播放／暂停，拖动时间轴检查跑位；桌面点击标题旁 **「讲解」** 进入全屏讲解台。
 5. 导出 JSON 备份；需要球队独立私有部署与持久化时，按下方 Skill 在本机部署完整服务。
 
@@ -112,9 +112,9 @@
 
 ### 在数字球场编辑与演练
 
-在桌面编辑器选择 **显示模式 → 数字化模式**。点击球场上方的明暗切换按钮，即可在石墨深色与冷银浅色之间切换。下图显示在数字球场中选中外接手 X 后的 Mesh 浅交叉：固定工具栏和播放条使用石墨实底，选中一枚哑光棋子时，其路线沿原色加粗，其余球员的任务仍清晰可读。
+在桌面编辑器选择 **显示模式 → 数字化模式**。点击球场上方的明暗切换按钮，即可在石墨深色与冷银浅色之间切换。选中一枚棋子后，它的路线会加粗，方便对照队友的站位。
 
-![桌面数字编辑器中选中外接手 X 后的 3D 球场、属性与绘图工具](docs/assets/readme/digital-workspace.webp)
+![桌面数字战术板中的 Mesh 浅交叉与 3D 球场](docs/assets/readme/digital-workspace.webp)
 
 - **改线**：让 AI 把 X 的 Go 改为 Post，重合的起跑段保持原位，新的内切段描亮一次。预览中按下鼠标即可接管，应用后可一键撤销。
 - **演练**：切到「战术演练」，拖动时间轴查看四分卫出手和接球时刻。暂停后导出 PNG 会保留当时的球位和路线（WebGL 就绪导出透视图，兼容视图导出平面图）。
@@ -125,6 +125,10 @@
 ## AI 功能
 
 首页起草、板内助手、战局分析和视觉导入共用浏览器模型连接。想试用时，可以先在首页选择 **5v5 · 斜插配短外切**，或点已有战术的 **AI 复盘**，这两步都无需密钥。模型生成需要自行配置支持工具调用的模型。
+
+**试练一份本地草稿。** 打开「斜插配短外切」，切到 **0.5×**，点 **1.8 秒**的计划传球，预览会突出显示 QB 和 X。点「拉开间距」等提示词可补充改图指令，也可以把复盘数据带进输入框。确认后再发给模型，保存时会新建一套战术。
+
+![AI 战术设计中的本地腰旗范例，定格传球后突出显示四分卫和接球目标](docs/assets/readme/studio-play-designer.webp)
 
 ### 1. 板内 AI 助手（编辑、演练与讲解控制）
 
@@ -170,14 +174,12 @@
 
 ## 移动端与数据保存
 
-- **移动端触控工作台**：重设计后的 Dark Studio 移动端界面针对手机和 iPad 触控优化，提供紧凑球场画布、底部触控工具条，以及标题栏 `⋯` 溢出菜单（镜像、复制、Madden 战术库、导出、打印与重看新手引导）。
+- **移动端触控工作台**：重设计后的 Dark Studio 移动端界面针对手机和 iPad 触控优化，提供紧凑球场画布、底部触控工具条，以及标题栏 `⋯` 溢出菜单（镜像、复制、Madden 战术库、导出、打印、切换语言与重看新手引导）。
 - **在线体验版本／本地完整部署**：以战术本为单位共享，管理员／编辑者／只读成员权限独立，支持恢复最近 20 个已保存版本。
 - **本地静态预览**：运行 `npm run start:local` 时数据保存在当前浏览器，不会自动跨设备同步；清理浏览器数据前请导出 JSON。
 - **显示与布局**：桌面支持画板缩放、展开与可调侧栏；数字化视图在 WebGL 不可用时自动切到可操作兼容视图。
 
-<p align="center">
-  <img src="docs/assets/readme/mobile-studio-workspace.webp" alt="移动端 Dark Studio 触控工作台" width="320">
-</p>
+**两种 JSON 各有用途。** 导出「当前战术」会保留图上的位置和姓名，省去球员名单、人员绑定、深度表与自定义阵型库。备份整支球队时请选择完整战术本。如果本地存储失败，请先重试保存或导出备份，再关闭页面。
 
 [云端协作与旧数据迁移](docs/USER_GUIDE.md#云端协作与数据保存) · [触摸设备说明](docs/TOUCH_WORKSPACE.md) · [数字化战术板](docs/DIGITAL_BOARD.md)
 
@@ -228,6 +230,8 @@ npm run dev         # Vinext 开发环境（含 mockAuth，仅用于开发）
 GitHub Pages 与公网部署方式见[部署手册附录](docs/AGENT_DEPLOYMENT.md#附录其他部署方式)。
 
 ## 文档导航
+
+[使用体验评审与复测步骤](docs/PRODUCT_REVIEW.md)
 
 | 文档 | 内容 |
 |---|---|

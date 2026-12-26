@@ -1,9 +1,12 @@
 import { validatePlay } from './model.js';
-import { fieldSVG, updateAnimation } from './field.js';
+import { fieldSVG, fieldHitCandidates, updateAnimation } from './field.js';
 import { createPlaybackClock } from './playback-clock.js';
 import { getFilmTimeline, formatFilmTime } from './coach-film-model.js';
 import { positionLabels, practiceGuide } from './share-practice.js';
 import { getLocale, setLocale } from './i18n.js';
+
+// A half-open clock would otherwise skip the catch at the loop boundary.
+const END_HOLD_SECONDS = .25;
 
 const copy = {
   loading:['正在加载战术…','Loading play…'], missing:['分享链接无效或已撤销','Invalid or revoked link'],
@@ -14,18 +17,40 @@ const copy = {
   credentials:['账号或密码不正确','Incorrect username or password'],
   username:['账号','Username'], password:['密码','Password'], login:['登录查看','Sign in to view'],
   retry:['重试','Retry'], position:['我的位置','My position'], all:['全队','All'], notes:['教练笔记','Coach notes'],
-  speed:['慢放 0.5×','Slow motion 0.5×'], loop:['循环播放','Loop playback'],
+  speed:['慢放 0.5×','Slow motion 0.5×'], loop:['循环全程','Loop the full play'],
+  segment:['选择练习片段','Choose a practice segment'], repeat:['循环这段','Loop segment'],
+  replaySegment:['从片段起点重播','Replay segment'],
   moments:['跳到关键时刻','Jump to key moments'], seconds:['秒','seconds'],
   created:['分享于','Shared'], expiry:['到期时间','Expires'], play:['播放','Play'], pause:['暂停','Pause'],
   replay:['重新播放','Replay'], seek:['播放进度','Seek'], fullscreen:['全屏','Fullscreen'], exit:['退出全屏','Exit fullscreen']
 };
 
+// Keep the authored times, including sub-second releases. A complete pass
+// remains a single drill even when another player finishes a route in flight.
+function practiceSegments(stops, timeline, ball) {
+  const ranges = [];
+  function add(from, to) {
+    if (!from || !to || to.at <= from.at) return;
+    if (from.at === 0 && to.at === timeline.duration) return;
+    ranges.push({from:from.at, to:to.at, name:`${from.label} → ${to.label}`, times:`${from.seconds} – ${to.seconds} s`});
+  }
+  for (let i=1; i<stops.length; i++) add(stops[i-1],stops[i]);
+  if (timeline.canPass && !ranges.some(r => r.from === ball.passAt && r.to === ball.arriveAt)) {
+    add(stops.find(m => m.at === ball.passAt), stops.find(m => m.at === ball.arriveAt));
+  }
+  return ranges;
+}
+
 export function mount(win) {
   const doc = win.document;
   const $ = selector => doc.querySelector(selector);
   const field = $('#field'), stage = $('#stage'), seek = $('#seek'), form = $('form');
-  const clock = createPlaybackClock(win, present);
-  const moments = $('#moments');
+  const moments = $('#moments'), segment = $('#segment'), repeat = $('#repeat-segment');
+  let ranges = [], clip = null, stops = [];
+  // The same monotonic clock runs either a whole play or a zero-based clip.
+  // The diagram, seek bar and spoken timestamps always use play time.
+  const absolute = elapsed => clip ? Math.min(clip.to,clip.from + elapsed) : elapsed;
+  const clock = createPlaybackClock(win, elapsed => present(absolute(elapsed)));
   let locale = getLocale(), state, share, selected, timeline, labels, time, timer, requestId = 0;
   let speed = 1, loop = false, currentMoment;
   const text = key => copy[key][locale === 'en' ? 1 : 0];
@@ -39,7 +64,10 @@ export function mount(win) {
 
   function syncScreen() {
     const full = doc.fullscreenElement === stage || stage.classList.contains('expanded');
+    const wasFull = $('header').inert;
+    $('header').inert = full;
     label('#fullscreen',full ? 'exit' : 'fullscreen',full);
+    if (wasFull && !full && share) $('#fullscreen').focus({preventScroll:true});
   }
 
   function translate() {
@@ -55,9 +83,10 @@ export function mount(win) {
     $('#created').textContent = `${text('created')} ${date.format(Date.parse(share.createdAt))}`;
     $('#expiry').textContent = `${text('expiry')} ${date.format(Date.parse(share.expiresAt))}`;
     label('#seek','seek');
-    label('#replay','replay');
+    label('#replay',clip ? 'replaySegment' : 'replay');
     label('#speed','speed');
     label('#loop','loop');
+    segment.setAttribute('aria-label',text('segment'));
     moments.setAttribute('aria-label',text('moments'));
     labels = positionLabels(share.play.players, locale);
     for (const button of $('#positions').querySelectorAll('[data-id]')) {
@@ -72,10 +101,13 @@ export function mount(win) {
     time = at;
     updateAnimation(field.firstElementChild,share.play,time);
     seek.value = String(time);
-    currentMoment?.removeAttribute('aria-current');
-    currentMoment = clock.running ? null : [...moments.children].find(node => Number(node.dataset.at) === time);
-    currentMoment?.setAttribute('aria-current','true');
-    const display = currentMoment ? formatFilmTime(time,true) : time.toFixed(clock.running ? 1 : 2);
+    const active = stops.find(stop => clock.running ? stop.at <= time : stop.at === time)?.button;
+    if (currentMoment !== active) {
+      currentMoment?.removeAttribute('aria-current');
+      currentMoment = active;
+      currentMoment?.setAttribute('aria-current','true');
+    }
+    const display = currentMoment && !clock.running ? formatFilmTime(time,true) : time.toFixed(clock.running ? 1 : 2);
     const reading = `${display} / ${timeline.lengthLabel} s`;
     if ($('#time').textContent !== reading) $('#time').textContent = reading;
     const spoken = `${display} ${text('seconds')}`;
@@ -84,10 +116,17 @@ export function mount(win) {
     if ($('#toggle').title !== text(key)) label('#toggle',key,clock.running);
   }
 
+  function showSegment() {
+    const range = ranges[segment.selectedIndex];
+    $('#segment-name').textContent = range?.name ?? '';
+    $('#segment-time').textContent = range?.times ?? '';
+  }
+
   function renderGuide(play) {
     const guide = practiceGuide(play,timeline,labels,selected,locale);
     $('#focus').textContent = guide.summary;
     moments.replaceChildren();
+    stops = [];
     for (const {at,label,seconds} of guide.moments) {
       const button = doc.createElement('button');
       button.dataset.at = String(at);
@@ -95,8 +134,23 @@ export function mount(win) {
       stamp.textContent = `${seconds} s`;
       button.append(label,stamp);
       moments.append(button);
+      stops.unshift({at,button});
     }
     moments.hidden = !guide.moments.length;
+    const previous = segment.selectedIndex;
+    ranges = practiceSegments(guide.moments,timeline,play.ball);
+    $('#practice').hidden = !ranges.length;
+    segment.replaceChildren();
+    for (const range of ranges) {
+      const option = doc.createElement('option');
+      option.textContent = `${range.name} · ${range.times}`;
+      segment.append(option);
+    }
+    if (ranges.length) {
+      const pass = ranges.findIndex(r => r.from === play.ball.passAt && r.to === play.ball.arriveAt);
+      segment.selectedIndex = previous >= 0 ? previous : Math.max(0,pass);
+    }
+    showSegment();
   }
 
   function draw() {
@@ -123,6 +177,8 @@ export function mount(win) {
   }
 
   function focusPlayer(id) {
+    if (clip) setClip(null);
+    segment.replaceChildren();
     selected = selected === id ? undefined : id;
     draw();
   }
@@ -137,7 +193,15 @@ export function mount(win) {
       timeline = labels = currentMoment = null;
       speed = 1;
       loop = false;
+      ranges = [];
+      stops = [];
+      clip = null;
+      segment.replaceChildren();
+      showSegment();
+      repeat.setAttribute('aria-pressed','false');
+      $('#practice').hidden = $('#clip').hidden = true;
       stage.classList.remove('expanded');
+      $('header').inert = false;
       if (doc.fullscreenElement === stage) doc.exitFullscreen().catch(() => {});
       field.replaceChildren();
       $('#positions').replaceChildren($('#all'));
@@ -195,7 +259,9 @@ export function mount(win) {
     const token = win.location.hash.slice(1);
     show('loading');
     if (!/^[\w~-]+$/.test(token)) return show('missing');
-    const options = {credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(20000)};
+    const controller = new AbortController();
+    const timeout = win.setTimeout(() => controller.abort(),20000);
+    const options = {credentials:'same-origin',cache:'no-store',signal:controller.signal};
     try {
       if (credentials) {
         const login = await win.fetch('/api/auth/login',{
@@ -213,6 +279,8 @@ export function mount(win) {
       }
     } catch {
       if (id === requestId) show('failed');
+    } finally {
+      win.clearTimeout(timeout);
     }
   }
 
@@ -233,8 +301,13 @@ export function mount(win) {
     if (button) focusPlayer(button.dataset.id);
   };
   field.onclick = event => {
-    const player = event.target.closest('[data-player]');
-    if (player) focusPlayer(player.dataset.player);
+    // A finger can cover several players on a narrow field. Pick the closest
+    // animated centre rather than whichever SVG hit circle was painted last.
+    const touch = event.pointerType === 'touch' || event.pointerType === 'pen' ||
+      (!event.pointerType && event.detail && win.matchMedia?.('(any-pointer: coarse)').matches);
+    const nearest = touch && fieldHitCandidates(field.firstElementChild,event,{playersOnly:true,minTargetPx:44})[0];
+    const id = nearest?.id || event.target.closest('[data-player]')?.dataset.player;
+    if (id) focusPlayer(id);
   };
   field.onkeydown = event => {
     if (event.target.dataset.player && ['Enter',' '].includes(event.key)) {
@@ -245,24 +318,63 @@ export function mount(win) {
     }
   };
   function start(at) {
-    if (timeline?.hasMotion) present(clock.start(at,{duration:timeline.duration,speed,loop}));
+    if (!timeline?.hasMotion) return;
+    const offset = clip?.from ?? 0;
+    const duration = clip ? clip.to - offset + END_HOLD_SECONDS : timeline.duration;
+    const elapsed = clock.start(clip && at >= clip.to ? 0 : Math.max(0,at-offset),{duration,speed,loop:!!clip || loop});
+    present(absolute(elapsed));
   }
   function pause() {
-    if (clock.running) present(clock.pause());
+    if (clock.running) present(absolute(clock.pause()));
   }
   function jump(at) {
     clock.pause();
+    if (clip && (at < clip.from || at > clip.to)) setClip(null);
     present(at);
   }
   function configure() {
     $('#speed').setAttribute('aria-pressed',String(speed === .5));
     $('#loop').setAttribute('aria-pressed',String(loop));
-    if (clock.running) present(clock.configure(speed,loop));
+    if (clock.running) present(absolute(clock.configure(speed,!!clip || loop)));
+  }
+  function setClip(range) {
+    pause();
+    clip = range;
+    loop = false;
+    repeat.setAttribute('aria-pressed',String(!!clip));
+    label('#replay',clip ? 'replaySegment' : 'replay');
+    const marker = $('#clip');
+    marker.hidden = !clip;
+    if (clip) {
+      marker.style.left = `${clip.from / timeline.duration * 100}%`;
+      marker.style.right = `${(1 - clip.to / timeline.duration) * 100}%`;
+    }
+    configure();
   }
   $('#toggle').onclick = () => clock.running ? pause() : start(time);
   $('#replay').onclick = () => start(0);
   $('#speed').onclick = () => { speed = speed === 1 ? .5 : 1; configure(); };
-  $('#loop').onclick = () => { loop = !loop; configure(); };
+  $('#loop').onclick = () => {
+    const resume = clip && clock.running;
+    if (clip) setClip(null);
+    loop = !loop;
+    configure();
+    if (resume) start(time);
+  };
+  segment.onchange = () => {
+    showSegment();
+    const range = ranges[segment.selectedIndex];
+    if (clip) {
+      const resume = clock.running;
+      setClip(range);
+      if (resume) start(range.from);
+      else jump(range.from);
+    } else jump(range.from);
+  };
+  repeat.onclick = () => {
+    setClip(clip ? null : ranges[segment.selectedIndex]);
+    if (clip) start(clip.from);
+  };
   seek.oninput = () => jump(Number(seek.value));
   moments.onclick = event => {
     const button = event.target.closest('[data-at]');

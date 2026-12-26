@@ -6,7 +6,7 @@
 
 # Playbook Studio
 
-An American football workspace for drawing plays, 3D rehearsal, coach film review, AI-assisted analysis and team collaboration.
+Draw an American football play, freeze the throw in the film room, and send each player a route to rehearse.
 
 [Watch video](#showcase-video) · [Live demo](https://playbook-d8gv8tvxiac9ddb6d-1539632452.ap-shanghai.app.tcloudbase.com/editor/index.html) · [Demo accounts](#live-demo) · [AI feature guide](docs/AI_GUIDE.en.md) · [User guide](docs/USER_GUIDE.en.md) · [Deployment](docs/AGENT_DEPLOYMENT.en.md) · [Agent deploy Skill](skills/playbook-studio-local-deploy/SKILL.md)
 
@@ -14,40 +14,40 @@ An American football workspace for drawing plays, 3D rehearsal, coach film revie
 
 ## Showcase video
 
-<div align="center">
+**One second after release** · 40 seconds · 1080p · Original score
 
-<a href="https://github.com/TIMPICKLE/playbook-studio-web/blob/main/docs/assets/readme/playbook-studio-promo.mp4">
-  <img src="docs/assets/readme/playbook-studio-promo-preview.gif" alt="Playbook Studio 64-second 1080p promo video preview featuring ReactDrops Glass Slab Logo opening, 5v5 flag football, 3D digital board, Coach Film Room, dual-engine AI and Madden play library" width="100%">
-</a>
+[![Animated preview of the Mesh sample. H and Y separate, the quarterback releases at 2.0 seconds, and the ball reaches Y at 3.0 seconds.](docs/assets/readme/playbook-studio-promo-preview.gif)](https://github.com/TIMPICKLE/playbook-studio-web/raw/main/docs/assets/readme/playbook-studio-promo.mp4)
 
-<br>
-
-<sub>
-  <strong>64s · 1080p full promotional film (with custom 120 BPM soundtrack)</strong>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/TIMPICKLE/playbook-studio-web/raw/main/docs/assets/readme/playbook-studio-promo.mp4"><strong>▶ Watch / Download full MP4 with audio</strong></a>
-  &nbsp;·&nbsp;
-  <a href="docs/assets/readme/playbook-studio-promo.mp4">View video file</a>
-</sub>
-
-</div>
+[▶ Watch or download the film with sound](https://github.com/TIMPICKLE/playbook-studio-web/raw/main/docs/assets/readme/playbook-studio-promo.mp4) · [Open the MP4 in the repository](docs/assets/readme/playbook-studio-promo.mp4)
 
 <details>
-<summary>9-scene chapter guide (00:00 – 01:04)</summary>
+<summary>Scene guide and English description</summary>
 
-| Time | Chapter | Highlights |
-|---|---|---|
-| `00:00` | **Opening** | ReactDrops WebGL 2 `Glass Slab Logo` ray-traced glass discs revealing the new `P`-route emblem |
-| `00:08` | **Tactical canvas** | Animated **Mesh** route drawing, `3.0 YD` depth caliper, and 5v5 / 11v11 format switcher |
-| `00:15` | **5v5 flag football** | Dedicated 5v5 templates, one-click 5-player opponents, and per-page guided quick tour |
-| `00:21` | **Digital 3D board** | Instant flat ↔ WebGL 3D toggle, live rehearsal timeline, Dark Graphite ↔ Cool Silver wipe |
-| `00:29` | **Coach film room** | Release keyframe freeze, live `H / Y 3.0 yd` depth telemetry, and on-device interactive lesson deck |
-| `00:36` | **AI board assistant** | Natural-language editing with 3 safety safeguards (preview first, rehearse & refine, one-click undo) |
-| `00:43` | **AI matchup analysis** | Zero-key Cover 3 × Mesh overlay & facts brief, 13 coaching principles, and browser-memory BYOK |
-| `00:50` | **Madden & mobile** | 13 NFL teams / 1,827 plays, Dark Studio touch workspace, DEPTH CHART & 20-version team sync |
-| `00:57` | **Finale** | Online live demo, MIT open source, and one-command Agent local deployment |
+| Time | What to watch |
+|---|---|
+| 00:00 | The route mark draws itself. One throw connects the coach’s view and the player’s view. |
+| 00:04 | Find Mesh in the play library. Try a separate 5v5 example in the designer and inspect a planned catch. |
+| 00:12 | Switch the 11-player Mesh play from the flat editor to the digital field. |
+| 00:16 | Follow H and Y. Which receiver is deeper when the quarterback lets go? |
+| 00:22 | Freeze the film at 2.0 seconds. H is 7.5 yards downfield and Y is 4.5 yards downfield. |
+| 00:26 | Follow the throw to Y at 3.0 seconds. Select Y on a phone and loop that second at half speed. |
 
 </details>
+
+## Try it with your team
+
+Start on **Home**. Search by formation, format, personnel or a phrase from a coaching note. Try `11v11` or `5×5`. Filter by **Defense** before choosing **New play** to start on defense. Return to the library in the same tab to pick up the search where you left it. In a team workspace, select the book title to change playbooks.
+
+![Play library with formation previews, search, filters and the three local starting examples](docs/assets/readme/studio-play-library.webp)
+
+1. **Coach** — Open **Mesh**, enter the film room and compare H and Y at release. [Follow the drill](#teach-one-throw-with-mesh).
+2. **Player** — Open the coach’s read-only cloud link. Select **Y**, choose the **QB release → Y catch** segment, tap **0.5×**, then **Loop segment**. Playback holds briefly at the catch. Select a different position or seek beyond the segment to leave the loop.
+
+<p align="center">
+  <img src="docs/assets/readme/mobile-studio-workspace.webp" alt="The coach’s touch editor on a phone" width="38%">
+  &nbsp;&nbsp;
+  <img src="docs/assets/readme/player-rehearsal.webp" alt="Player view with Y highlighted and the two-to-three-second practice loop active" width="38%">
+</p>
 
 ## What you can do
 
@@ -55,10 +55,10 @@ An American football workspace for drawing plays, 3D rehearsal, coach film revie
 
 | Feature | Capabilities |
 |---|---|
-| **Edit plays** | **5v5 flag football** and 6–12 player formats; multi-player selection & group edits; routes, blocks, motion, passes, coverage zones and text; mirroring, templates, undo and redo |
+| **Edit plays** | **5v5 flag football** and 6, 7, 8, 9, 11 or 12 players per side. Edit groups, draw routes and blocks, add motion, passes, coverage zones and text, or mirror a formation. |
 | **Coach film room** | Desktop full-screen teaching playback: jump to release/arrival markers, compare two players' depth, pin reference frames and author private on-device lessons |
 | **AI play designer** | Describe a play on Home, rehearse the editable draft, request changes or go back one version, then save it as a new play. Try three local examples without a model. |
-| **Home** | Search by name, formation or format. Filter by favorites, offense, defense or special teams. Choose **AI review** on a play card to check spacing and pass timing. Writers can still create manually or import. |
+| **Home** | Search by name, formation, format, personnel or notes. Filter by favorites, offense, defense or special teams. Choose **AI review** on a play card to check spacing and pass timing. Writers can still create manually or import. |
 | **Quick tour** | Start it manually beside the desktop language selector or in the mobile `⋯` menu. It never starts automatically. |
 | **Import plays** | **Import** offers two paths: load playbook JSON without a model, or open the separate image/PDF dialog with a vision model and API key. |
 | **Read-only cloud sharing** | An `owner` can create public or team links, an `editor` can create team links only, and a `viewer` cannot create links. Choose 1, 7 or 30 days, then copy the link or show the QR code. You can revoke the link early. |
@@ -88,7 +88,7 @@ Open the **[online demo](https://playbook-d8gv8tvxiac9ddb6d-1539632452.ap-shangh
 
 1. Open the [online demo](https://playbook-d8gv8tvxiac9ddb6d-1539632452.ap-shanghai.app.tcloudbase.com/editor/index.html), sign in with one of the demo accounts above, and select the **Mesh** sample play.
 2. Open a sample or create a play. Drag players into position; **Add objects** can add a complete **4–3 defense** (or 5-player opponents for 5v5 flag plays).
-3. Select a player, press `R`, click route points, then press `Enter` to finish.
+3. Select a player, press `R`, and click route points. While drawing, `Ctrl/Cmd+Z` undoes one point and `Ctrl/Cmd+Shift+Z` restores it. Press `Enter` to finish. Undo now acts on the completed edit.
 4. Switch to **Rehearse**, press Space to play or pause, and scrub the timeline; on desktop click **Film room** beside the play title for full-screen coaching playback.
 5. Export JSON backups. Follow the Agent Skill below to run your own full persistent local instance.
 
@@ -112,9 +112,9 @@ Release and arrival markers appear for a valid designed pass. Defense-only diagr
 
 ### Edit and rehearse on the digital field
 
-In the desktop editor, choose **Display mode → Digital**. Click the brightness button above the field to switch between dark graphite and cool silver. The screenshot shows receiver X selected in Mesh on the 3D digital board. Fixed toolbars and the timeline use solid graphite surfaces; selecting a matte puck emphasizes its routes in their original colors while keeping the other assignments readable.
+In the desktop editor, choose **Display mode → Digital**. Click the brightness button above the field to switch between dark graphite and cool silver. Select a player on the 3D board to highlight their routes. The formation stays visible for context.
 
-![The digital 3D editor with receiver X selected and its route emphasized](docs/assets/readme/digital-workspace.webp)
+![Mesh on the 3D digital field in the desktop editor](docs/assets/readme/digital-workspace.webp)
 
 - **Edit a route:** ask the AI to change X’s go route to a post. The shared stem stays in place as the route bends inside, and a single stroke traces the new break. Press the mouse button to take over during the preview, or undo the change after applying it.
 - **Rehearse a pass:** choose **Rehearse** and scrub between the quarterback’s release and the catch. Exporting a paused frame keeps the ball and routes at that instant (perspective PNG when WebGL is ready; flat diagram in compatibility view).
@@ -125,6 +125,10 @@ In the desktop editor, choose **Display mode → Digital**. Click the brightness
 ## AI features
 
 Home design, the board assistant, matchup analysis and visual import share a browser model connection. Start with **5v5 · Slant & flat** or choose **AI review** on a play card without a key. Generating drafts requires a tool-capable model.
+
+**Try a local draft.** Choose **Slant & flat**, slow playback to **0.5×**, then select the planned pass at **1.8 s**. The preview highlights QB and X. Use a suggestion to add a sentence to your prompt, or insert the measurement. You can edit both before sending. Saving creates a separate play.
+
+![5v5 local example in the designer, with the quarterback and intended receiver highlighted](docs/assets/readme/studio-play-designer.webp)
 
 ### 1. Board AI assistant (editing, rehearsal and film room)
 
@@ -170,14 +174,12 @@ Open **Players · DEPTH CHART** for starters and backups in each personnel group
 
 ## Mobile, storage and devices
 
-- **Mobile touch workspace:** the redesigned Dark Studio mobile layout optimizes field height and touch controls for phones and iPads, with a header `⋯` overflow menu for mirroring, duplicating, Madden library, export, print, and replaying the quick tour.
+- **Mobile touch workspace:** the redesigned Dark Studio mobile layout optimizes field height and touch controls for phones and iPads, with a header `⋯` overflow menu for mirroring, duplicating, Madden library, export, print, switching languages and replaying the quick tour.
 - **Online demo / full local deployment:** sharing and owner/editor/viewer permissions are scoped to each playbook, with recovery across the latest 20 saved versions.
 - **Local static preview:** when running `npm run start:local`, data stays in the current browser and does not sync across devices. Export JSON before clearing browser data.
 - **View and layout:** zoom and resize the field and panels on desktop; the digital view falls back to an interactive compatibility view when WebGL is unavailable.
 
-<p align="center">
-  <img src="docs/assets/readme/mobile-studio-workspace.webp" alt="Mobile Dark Studio touch workspace" width="320">
-</p>
+**Two JSON exports serve different purposes.** A single play keeps the labels and names on the diagram but leaves out the roster, player bindings, depth chart and formation collection. Choose the whole playbook to back up those records. On a storage error, retry the save or download a backup before closing the page.
 
 [Collaboration and migration](docs/USER_GUIDE.en.md#cloud-collaboration-and-storage) · [Touch devices](docs/TOUCH_WORKSPACE.md) · [Digital board](docs/DIGITAL_BOARD.md)
 
@@ -228,6 +230,8 @@ npm run dev         # Vinext development server (mockAuth enabled; dev only)
 See the [deployment appendix](docs/AGENT_DEPLOYMENT.en.md#appendix-other-deployment-options) for GitHub Pages and public hosting options.
 
 ## Documentation
+
+[Product review and test scenarios (Chinese)](docs/PRODUCT_REVIEW.md)
 
 | Guide | Contents |
 |---|---|

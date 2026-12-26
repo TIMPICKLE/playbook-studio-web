@@ -216,6 +216,7 @@ test('a still alignment has no six-second empty playback, including optional-onl
   choose($,p.players.find(player => player.label === 'X'));
   assert.match($('#focus').textContent,/备选/);
   assert.deepEqual(moments($),[]);
+  assert.equal($('#practice').hidden,true);
 });
 
 test('slow motion, loop and backgrounding preserve the exact frame without auto-resume',async t => {
@@ -279,6 +280,102 @@ test('a failed fullscreen request cannot lock the page after expiry',async t => 
   await new Promise(resolve => setImmediate(resolve));
   assert.equal($('#stage').classList.contains('expanded'),false);
   assert.equal($('#status').dataset.state,'expired');
+});
+
+test('fallback fullscreen restores keyboard access to the page and returns focus on Escape',async t => {
+  const {win,$} = await open(t,[share]);
+  $('#stage').requestFullscreen = async () => { throw new Error('Unavailable'); };
+  $('#fullscreen').click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok($('#stage').classList.contains('expanded'));
+  assert.equal($('header').inert,true);
+  $('#all').focus();
+  win.document.dispatchEvent(new win.KeyboardEvent('keydown',{key:'Escape'}));
+  assert.equal($('header').inert,false);
+  assert.equal(win.document.activeElement,$('#fullscreen'));
+});
+
+test('a phone tap uses the closest player centre at the current frame, not the top SVG node',async t => {
+  const {win,$} = await open(t,[share]);
+  const svg = $('#field svg');
+  svg.getScreenCTM = () => ({a:.36,b:0,c:0,d:.36,e:12,f:112});
+  const [a,b] = svg.querySelectorAll('[data-player]');
+  a.setAttribute('transform','translate(200 100)');
+  b.setAttribute('transform','translate(260 100)');
+  // 16 CSS pixels above A and 4 right, outside its painted symbol.
+  b.dispatchEvent(new win.PointerEvent('click',{bubbles:true,pointerType:'touch',clientX:88,clientY:132}));
+  assert.equal($('#positions [aria-pressed=true]').dataset.id,a.dataset.player);
+});
+
+test('segment rehearsal highlights release and holds the exact catch before looping in slow motion',async t => {
+  const mesh = starterWorkspace().plays[0];
+  const {win,$} = await open(t,[{...share,play:mesh}]);
+  let wall = 0, frame;
+  t.mock.method(win.performance,'now',() => wall);
+  t.mock.method(win,'requestAnimationFrame',draw => { frame = draw; return 1; });
+  t.mock.method(win,'cancelAnimationFrame',() => { frame = null; });
+  const at = () => Number($('#seek').value);
+  choose($,mesh.players.find(p => p.label === 'Y'));
+  assert.equal($('#practice').hidden,false);
+  assert.equal($('#segment-name').textContent,'QB 出手 → Y 接球');
+  $('#speed').click();
+  $('#repeat-segment').click();
+  assert.equal(at(),2);
+  assert.equal($('#clip').hidden,false);
+  assert.equal($('#repeat-segment').getAttribute('aria-pressed'),'true');
+  frame(wall = 1000);
+  assert.equal(at(),2.5);
+  assert.equal($('#moments [aria-current=true]').dataset.at,'2');
+  $('#language').click();
+  assert.equal($('#segment-name').textContent,'QB release → Y catch');
+  assert.equal($('#segment').getAttribute('aria-label'),'Choose a practice segment');
+  frame(wall = 2200);
+  assert.equal(at(),3);
+  assert.equal($('#moments [aria-current=true]').dataset.at,'3');
+  frame(wall = 3000);
+  assert.equal(at(),2.25);
+  $('#toggle').click();
+  assert.equal(frame,null);
+  $('#replay').click();
+  assert.equal(at(),2);
+  frame(wall = 3500);
+  $('#loop').click();
+  assert.equal(at(),2.25);
+  assert.equal($('#repeat-segment').getAttribute('aria-pressed'),'false');
+  assert.equal($('#loop').getAttribute('aria-pressed'),'true');
+  frame(wall = 5500);
+  assert.equal(at(),3.25);
+});
+
+test('drill selection follows the player, preserves authored timing and clears on an outside seek or expiry',async t => {
+  const mesh = starterWorkspace().plays[0];
+  mesh.ball.passAt = 2.125;
+  const {win,$} = await open(t,[{...share,play:mesh}]);
+  choose($,mesh.players.find(p => p.label === 'Y'));
+  $('#repeat-segment').click();
+  assert.equal($('#seek').value,'2.125');
+  $('#segment').selectedIndex = 0;
+  $('#segment').dispatchEvent(new win.Event('change'));
+  assert.equal($('#seek').value,'0.2');
+  $('#toggle').click();
+  $('#segment').selectedIndex = 2;
+  $('#segment').dispatchEvent(new win.Event('change'));
+  assert.equal($('#seek').value,'3');
+  assert.equal($('#toggle').getAttribute('aria-label'),'播放');
+  $('#moments [data-at="2.125"]').click();
+  assert.equal($('#clip').hidden,true);
+  assert.equal($('#seek').value,'2.125');
+  $('#repeat-segment').click();
+  $('#all').click();
+  assert.equal($('#clip').hidden,true);
+  assert.equal($('#toggle').getAttribute('aria-label'),'播放');
+  $('#repeat-segment').click();
+  t.mock.method(Date,'now',() => Date.parse(share.expiresAt));
+  win.dispatchEvent(new win.Event('pageshow'));
+  assert.equal($('#segment').options.length,0);
+  assert.equal($('#segment-name').textContent,'');
+  assert.equal($('#practice').hidden,true);
+  assert.equal($('#clip').hidden,true);
 });
 
 test('a pause between frames shows a compact clock and leaves the field at the sampled instant',async t => {

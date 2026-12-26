@@ -5,10 +5,10 @@ import { Window } from 'happy-dom';
 import { STORAGE_KEY, starterWorkspace, encodeWorkspace, decodeWorkspace } from '../web/model.js';
 import { ONBOARDING_STORAGE_KEY } from '../web/onboarding.js';
 
-test('first-play progress follows real actions while module navigation preserves the working play', {timeout:15000}, async t => {
-  const win=new Window({url:'http://localhost:3000/local.html',width:1440,height:1000});
+function fixture(t, data = starterWorkspace(), hash = '') {
+  const win=new Window({url:'http://localhost:3000/local.html'+hash,width:1440,height:1000});
   win.document.body.innerHTML=readFileSync(new URL('../web/index.html',import.meta.url),'utf8').split('<body>')[1].split('</body>')[0];
-  win.localStorage.setItem(STORAGE_KEY,encodeWorkspace(starterWorkspace()));
+  win.localStorage.setItem(STORAGE_KEY,encodeWorkspace(data));
   win.localStorage.setItem(ONBOARDING_STORAGE_KEY,JSON.stringify({dismissed:true,completed:[]}));
   const names=['window','document','navigator','localStorage','location','history','Image','Blob','requestAnimationFrame','cancelAnimationFrame'];
   const prior=Object.fromEntries(names.map(name=>[name,Object.getOwnPropertyDescriptor(globalThis,name)]));
@@ -22,6 +22,55 @@ test('first-play progress follows real actions while module navigation preserves
   });
   const q=selector=>win.document.querySelector(selector);
   const click=action=>{const node=q(`[data-action="${action}"]`);assert.ok(node,action);node.click();};
+  return {win,q,click};
+}
+
+test('home resumes the saved play, searches the same fields as the sidebar and creates from the selected unit', async t => {
+  const data=starterWorkspace(), recent=data.plays[2];
+  recent.notes='Two minute drill';
+  const {win,q,click}=fixture(t,data,'#home');
+  const original = win.localStorage.getItem(STORAGE_KEY);
+  win.localStorage.setItem('playbook-ui-session:v1:local',JSON.stringify({selectedId:recent.id,query:'Two minute'}));
+  await import(`../web/app.js?resume=${Date.now()}`);
+  const search=(selector,value)=>{
+    const input=q(selector);
+    input.value=value;
+    input.dispatchEvent(new win.Event('input',{bubbles:true}));
+  };
+  assert.equal(q('.studio-choice-editor [data-play-id]').dataset.playId,recent.id);
+  search('.home-tools input','１１ × １１ two minute');
+  assert.equal(win.document.querySelectorAll('.home-play').length,1);
+  q('.home-play button').click();
+  assert.equal(q('[data-prop="title"]').value,recent.title);
+  assert.equal(q('#search').value,'Two minute');
+  search('#search','11 人制 two minute');
+  assert.equal(win.document.querySelectorAll('.play-card').length,1);
+  q('[data-cloud-action="home"]').click();
+  assert.equal(q('.home-tools input').value,'１１ × １１ two minute');
+  search('.home-tools input','');
+  q('[data-home-filter="defense"]').click();
+  q('[data-home-action="new"]').click();
+  assert.equal(q('#new-book').value,'defense');
+  assert.equal(q('#new-formation').value,'4–3');
+  click('close-modal');
+  assert.equal(q('[data-prop="title"]').value,recent.title);
+  q('[data-cloud-action="home"]').click();
+  assert.equal(q('[data-home-filter="defense"]').getAttribute('aria-pressed'),'true');
+  assert.equal(win.localStorage.getItem(STORAGE_KEY),original);
+});
+
+test('a deleted play in a saved session does not mark the first card as recently opened', async t=>{
+  const {win,q}=fixture(t,starterWorkspace(),'#home');
+  win.localStorage.setItem('playbook-ui-session:v1:local',JSON.stringify({selectedId:'removed-play',query:'obsolete'}));
+  await import(`../web/app.js?stale=${Date.now()}`);
+  assert.ok(q('.home-play'));
+  assert.equal(q('.home-play h2'),null);
+  q('[data-cloud-action="enter-editor"]').click();
+  assert.equal(q('#search').value,'');
+});
+
+test('first-play progress follows real actions while module navigation preserves the working play', {timeout:15000}, async t => {
+  const {win,q,click}=fixture(t);
   const progress=()=>JSON.parse(win.localStorage.getItem('playbook-ui-progress:v1:local')||'{}');
   const navigate=mode=>{const node=q(`.workspace-nav button[data-workspace-mode="${mode}"]`);assert.ok(node);node.click();};
   await import(`../web/app.js?home-workflow-integration=${Date.now()}`);
