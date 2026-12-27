@@ -19,7 +19,7 @@ async function create(db) { const result = await call(db, '/workspaces', owner, 
 async function join(db, workspace, user, role) {
   const invitation = await call(db, `/workspaces/${workspace.id}/invites`, owner, 'POST', { email: user.email, role });
   assert.equal(invitation.status, 201); const token = new URL(invitation.body.url).searchParams.get('invite');
-  const accepted = await call(db, `/invites/${token}/accept`, user, 'POST', {}); assert.equal(accepted.status, 200);
+  const accepted = await call(db, `/invites/${token}/accept`, user, 'POST'); assert.equal(accepted.status, 200);
   return { token, invitation: invitation.body, record: accepted.body };
 }
 

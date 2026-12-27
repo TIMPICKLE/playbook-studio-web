@@ -33,9 +33,14 @@ function createHost({ reduced = false, failWorkspaces = false } = {}) {
         return Response.json({ user: authedUser });
       }
       if (path === '/api/auth/logout' && options.method === 'POST') {
+        assert.equal(options.body, undefined);
         logoutCalls++;
         authedUser = null;
         return Response.json({ success: true });
+      }
+      if (path === '/api/invites/example/accept' && options.method === 'POST') {
+        assert.equal(options.body, undefined);
+        return Response.json(record);
       }
       if (path === '/api/workspaces') {
         if (failWorkspaces) return Response.json({ error: '云端服务暂时不可用，请稍后重试' }, { status: 500 });
@@ -60,6 +65,21 @@ function createHost({ reduced = false, failWorkspaces = false } = {}) {
     },
   };
 }
+
+test('accepting an invitation opens the shared book without sending an unused JSON body', async t => {
+  const host = createHost();
+  t.after(() => host.close());
+  const { SharedWorkspace } = await import('../web/cloud.js');
+  const shared = new SharedWorkspace({ closeModal() {} });
+  shared.inviteToken = 'example';
+  history.replaceState(null, '', '?invite=example');
+  shared.renderBar = () => {};
+  shared.loadRecord = record => { assert.equal(record.id, 'book-c'); };
+  await shared.handleAction({ dataset: { cloudAction: 'accept-invite' } });
+  assert.equal(shared.inviteToken, '');
+  assert.equal(shared.books[0].id, 'book-c');
+  assert.equal(location.search, '?workspace=book-c');
+});
 
 test('Option A login kickoff curtain plays on login and replays after logout + password re-entry', async () => {
   const host = createHost();

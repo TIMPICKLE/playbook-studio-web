@@ -1,5 +1,5 @@
 import { decodeWorkspace, starterWorkspace } from '../web/model.js';
-import { MAX_BODY, ApiError, fail, json, readJson } from './http.mjs';
+import { MAX_BODY, ApiError, fail, json, readJson, discardRejectedLocalBody } from './http.mjs';
 import { readShare, manageShares } from './shares.mjs';
 import { resolveIdentity, handleAuth, createAccountStatements, resetAccount } from './auth.mjs';
 import { buildMatchup, limitedResponse, modelEndpoint } from './matchup.mjs';
@@ -393,6 +393,7 @@ export async function handleApi(request, env, user) {
     fail(404, '接口不存在');
   } catch (error) {
     if (error instanceof ApiError) {
+      await discardRejectedLocalBody(request);
       const payload = {error:error.message, ...(error.code ? {code:error.code} : {})};
       if (error.retryAfter) return json({...payload, retryAfter:error.retryAfter}, error.status, {'Retry-After':String(error.retryAfter)});
       return json(payload, error.status);
