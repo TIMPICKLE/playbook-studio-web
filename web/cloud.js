@@ -82,10 +82,11 @@ export class SharedWorkspace {
     if(mode!=='editor')this.hooks.showEditor(false);
     if(mode!=='analysis')this.hooks.showAnalysis?.(false);
     if(mode!=='roster')this.hooks.showRoster?.(false);
+    // Replace the home page before the next view measures the available height.
+    this.renderBar();
     if(mode==='editor')this.hooks.showEditor(!!this.current);
     if(mode==='analysis')this.hooks.showAnalysis?.(true);
     if(mode==='roster')this.hooks.showRoster?.(!!this.current&&!this.accessError);
-    this.renderBar();
     if (mode === 'home') document.querySelector(`[data-cloud-action="enter-${previous}"]`)?.focus({ preventScroll: true });
     window.scrollTo?.(0, 0);
   }

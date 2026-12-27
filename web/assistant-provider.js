@@ -1,6 +1,6 @@
 import { validateFilmCommand } from './coach-film-commands.js';
 import { runBoardAssistant, BOARD_AGENT_LIMITS } from './assistant-harness.js';
-import { providerMessages } from './locales/assistant-provider.js';
+import { providerFailureMessage, providerMessages, workspaceLimitError } from './locales/assistant-provider.js';
 import { validatePlay, COLORS, clone, decodeWorkspace, defaultBallHolder, encodeWorkspace } from './model.js';
 import { submitResultTool } from './assistant-schema.js';
 import { buildModelRequest, parseModelResponse, resolveModelEndpoint } from './model-protocol.js';
@@ -52,6 +52,7 @@ export function boardAssistantInput({ instruction, board, locale, mode, previous
 }
 
 function transport(config, locale, fetchImpl, readResponse, signal, onRequest) {
+  const lang = words(locale);
   const max = BOARD_AGENT_LIMITS.replyTokens;
   return async (messages, definitions, allowTools, {forceSubmit = false} = {}) => {
     const makeRequest = (history, tools, toolChoice) => buildModelRequest(config,history,{tools,toolChoice,maxTokens:max,browser:config.browser === true});
@@ -82,9 +83,10 @@ function transport(config, locale, fetchImpl, readResponse, signal, onRequest) {
         // Race the body reader too: provider headers alone are not a completed
         // response, and custom readers need not implement AbortSignal support.
         return await Promise.race([operation(),aborted]);
-      } catch {
+      } catch (error) {
         if (signal?.aborted) throw signal.reason || new DOMException('The assistant request was cancelled.', 'AbortError');
-        throw new Error(timedOut ? words(locale).timeout : reading ? words(locale).invalid : words(locale).network);
+        if (timedOut || error?.name === 'TimeoutError') throw new Error(lang.timeout);
+        throw new Error(reading ? lang.invalidResponse : lang.network);
       } finally {
         clearTimeout(timer);
         signal?.removeEventListener('abort', abort);
@@ -97,17 +99,21 @@ function transport(config, locale, fetchImpl, readResponse, signal, onRequest) {
       const detail = String(data?.error?.message || data?.message || '');
       const unsupportedChoice = forceSubmit && [400,422].includes(response.status) &&
         /tool[_ -]?choice|forced? tool|function selection/i.test(detail) && /not supported|unsupported|does not support|not allowed/i.test(detail);
-      if (!unsupportedChoice) throw new Error(words(locale).failed + ' (HTTP ' + response.status + ')');
+      if (!unsupportedChoice) throw new Error(providerFailureMessage(locale, response.status, data));
       textFallback = true;
       const submit = definitions.find(tool=>tool.function?.name==='submit_result') || submitResultTool;
       const fallbackMessages = [...messages,{role:'user',content:'This provider cannot force a tool. Return only the inner result object as JSON according to this generated contract: '+JSON.stringify(submit.function.parameters.properties.result)}];
       const fallback = makeRequest(fallbackMessages,config.protocol === 'anthropic' ? definitions : [],'auto');
       delete fallback.body.tool_choice;
       ({response,data} = await send(fallback));
-      if (!response.ok) throw new Error(words(locale).failed + ' (HTTP ' + response.status + ')');
+      if (!response.ok) throw new Error(providerFailureMessage(locale, response.status, data));
     }
     try { return {...parseModelResponse(config,data),textFallback}; }
-    catch (error) { throw new Error(words(locale).invalid + (error?.message ? ' ' + error.message : '')); }
+    catch (error) {
+      if (error?.code === 'MODEL_TRUNCATED') throw new Error(lang.truncated);
+      if (error?.code === 'MODEL_REFUSAL') throw new Error(lang.refused);
+      throw new Error(lang.invalidResponse);
+    }
   };
 }
 
@@ -134,7 +140,8 @@ async function cloudBoardTurn(path, body, {request, fetchImpl, signal, onTool, o
     headers:{'Content-Type':'application/json'}, body:JSON.stringify({...body, stream:true}), signal});
   if (!response.ok) {
     let payload; try { payload = await response.json(); } catch { payload = {}; }
-    throw Object.assign(new Error(payload.error || words(locale).failed), {status:response.status});
+    throw workspaceLimitError(locale, response.status, payload)
+      || Object.assign(new Error(payload?.error || words(locale).failed), {status:response.status});
   }
   const reader = response.body.getReader(), decoder = new TextDecoder();
   let pending = '', result;

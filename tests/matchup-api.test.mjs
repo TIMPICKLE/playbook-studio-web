@@ -101,6 +101,13 @@ test('analysis calls are bounded per user and do not persist API credentials',as
   const {db,off,body,path}=await setup(t);let count=0;
   stubFetch(t,async(_url,opts)=>{count++;if(JSON.parse(opts.body).messages.length===2)return contextTool();return modelResponse({choices:[{message:{content:JSON.stringify(goodResult(`offense:route:${off.routes[0].id}`))}}]});});
   for(let i=0;i<12;i++)assert.equal((await call(db,path,owner,body)).status,200);
-  assert.equal((await call(db,path,owner,body)).status,429);assert.equal(count,24);
+  const limited=await call(db,path,owner,body);
+  assert.equal(limited.status,429);
+  assert.equal(limited.body.code,'ai_rate_limit');
+  assert.ok(limited.body.retryAfter>0 && limited.body.retryAfter<=60);
+  assert.match(limited.body.error,/\d+ 秒后重试/);
+  const en=await call(db,path,owner,{...body,locale:'en'});
+  assert.match(en.body.error,/in \d+ seconds?\./);
+  assert.equal(count,24);
   const stored=db.sql.prepare('SELECT key,started_at,attempts FROM auth_throttles').all();assert.doesNotMatch(JSON.stringify(stored),/fake-test-key/);
 });

@@ -100,10 +100,10 @@ test('DOM integration: edit, route drawing, undo, formation, playback, import UI
         pointer(query('#field'), 'pointerup');
         assert.equal(saved(), before);
         ba('apply').click();
-        await until(() => query('.assistant-preview') && ba('apply')?.textContent === '应用');
+        await until(() => query('.assistant-preview') && ba('apply')?.textContent === '应用修改');
         click('grid'); click('theme'); changedView = true;
         assert.ok(query('.assistant-preview'));
-        assert.equal(ba('apply').textContent, '应用');
+        assert.equal(ba('apply').textContent, '应用修改');
         assert.equal(saved(), before);
         ba('rehearse').click();
         assert.equal(query(`.assistant-preview [data-player="${player.id}"]`).style.visibility, '');
@@ -112,7 +112,7 @@ test('DOM integration: edit, route drawing, undo, formation, playback, import UI
         assert.equal(ba('rehearse'), null);
         assert.equal(ba('apply').textContent, '重新预览');
         ba('apply').click();
-        await until(() => query('.assistant-preview') && ba('apply')?.textContent === '应用');
+        await until(() => query('.assistant-preview') && ba('apply')?.textContent === '应用修改');
         assert.equal(saved(), before);
         ba('rehearse').click(); ba('apply').click();
         await until(() => ba('undo'));

@@ -12,6 +12,7 @@ const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const output = resolve(process.env.UX_QA_OUTPUT || `${root}/docs/acceptance/evidence`);
 const definitions = [
   { id:'desktop', width:1440, height:900 },
+  { id:'desktop-narrow-en', width:1181, height:720, locale:'en' },
   { id:'wide-desktop', width:1920, height:1080 },
   { id:'laptop', width:1280, height:720 },
   { id:'ipad-landscape', width:1024, height:768, touch:true },
@@ -117,6 +118,13 @@ async function runCase(browser,base,entry) {
   };
   const persisted = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)).data,STORAGE_KEY);
   const click = async selector => { const node=page.locator(selector).filter({visible:true}).first(); await node.click(); };
+  const playAction = async action => {
+    const selector=`[data-action="${action}"]`;
+    if (await page.locator('.play-more-menu > summary').isVisible()) {
+      await click('.play-more-menu > summary');
+      await click(`.play-more-menu ${selector}`);
+    } else await click(selector);
+  };
   const visibleUndo = () => page.locator('[data-action="undo"]:visible').first().click();
   const visibleRedo = () => page.locator('[data-action="redo"]:visible').first().click();
   const ready = async () => {
@@ -174,6 +182,9 @@ async function runCase(browser,base,entry) {
       assert.ok(m.field.height>=200&&m.field.width>200,'Board lost usable dimensions');
       assert.ok(m.navigation.top>=0&&m.navigation.bottom<=entry.height,'Workspace navigation not visible');
       result.measurements.drawingTools=await measureInitialTools();
+      for (const action of ['edit-mode','rehearse-mode']) {
+        await reachable(`.stage-dock [data-action="${action}"]`,{scroll:false,minSize:44});
+      }
       await reachable('.editor-status',{scroll:false});
     });
     await check('size-popover-recovery',async()=>{
@@ -213,6 +224,7 @@ async function runCase(browser,base,entry) {
     await check('route-cancel-and-complete',async()=>{
       const before=(await persisted()).plays[0];await tapPlayer('X');await click('.stage-dock [data-action="tool:route"]');
       const from=await playerPoint(actor('X').id);await tap({x:from.x+45,y:from.y-45});
+      await reachable('#field-context [data-action="cancel-draft"]',{scroll:false});
       await click('[data-action="cancel-draft"]');assert.deepEqual((await persisted()).plays[0],before,'Canceled route changed persisted data');
       await tapPlayer('X');await click('.stage-dock [data-action="tool:route"]');
       const origin=await playerPoint(actor('X').id);
@@ -249,15 +261,17 @@ async function runCase(browser,base,entry) {
       await click('.workspace-nav [data-workspace-mode="roster"]');await page.locator('#roster-root:not([hidden])').waitFor();
       await click('[data-roster-tab="directory"]');const search=page.locator('.roster-tools [type="search"]');await search.fill('Alex');
       assert.equal(await page.locator('.roster-results tbody tr').count(),1);
-      const before=(await persisted()).roster;await click('[data-roster="edit"]');await page.locator('.roster-dialog [name="name"]').fill('Unsaved acceptance name');
-      await page.keyboard.press('Escape');assert.equal(await page.locator('.roster-dialog').getAttribute('open'),null);assert.deepEqual((await persisted()).roster,before);
+      const form=page.locator('#roster-root [aria-labelledby="roster-form-title"]');
+      const before=(await persisted()).roster;await click('[data-roster="edit"]');await form.locator('[name="name"]').fill('Unsaved acceptance name');
+      await page.keyboard.press('Escape');await form.waitFor({state:'hidden'});
+      assert.equal(await form.getAttribute('open'),null);assert.deepEqual((await persisted()).roster,before);
       await click('.workspace-nav [data-workspace-mode="editor"]');await click('.workspace-nav [data-workspace-mode="roster"]');
       assert.equal(await page.locator('.roster-tools [type="search"]').inputValue(),'Alex');await screenshot('roster');
       await click('.workspace-nav [data-workspace-mode="editor"]');await page.locator('#field .pitch-svg').waitFor();
       const h=await page.locator('#field').evaluate(n=>n.getBoundingClientRect().height);assert.ok(h>=200,'Returned editor shrank');
     });
     await check('catalog-filter-preview-and-escape',async()=>{
-      await click('[data-action="madden-library"]');await page.locator('#madden-team-search').fill('Rams');
+      await playAction('madden-library');await page.locator('#madden-team-search').fill('Rams');
       assert.equal(await page.locator('[data-madden="team"]:visible').count(),1);await click('[data-madden="team"]');
       assert.match(await page.locator('.madden-active-scope').textContent(),/Rams/i);
       await page.locator('[data-madden="scope"][data-scope="all"]').click();assert.match(await page.locator('.madden-active-scope').textContent(),/13/);
@@ -267,11 +281,11 @@ async function runCase(browser,base,entry) {
       await page.keyboard.press('Escape');assert.equal(await page.locator('.madden-panel').isVisible(),false);
     });
     await check('export-dialog-reachable-and-cancel',async()=>{
-      await click('[data-action="export"]');for(const kind of ['download-svg','download-png','download-json','download-play'])await reachable(`[data-action="${kind}"]`);
+      await playAction('export');for(const kind of ['download-svg','download-png','download-json','download-play'])await reachable(`[data-action="${kind}"]`);
       await screenshot('export');await page.keyboard.press('Escape');assert.equal(await page.locator('#modal-root').evaluate(node=>node.childElementCount),0);
     });
     await check('backup-download-and-import-undo',async()=>{
-      const before=await persisted();await click('[data-action="export"]');
+      const before=await persisted();await playAction('export');
       const pending=page.waitForEvent('download');await click('[data-action="download-json"]');const download=await pending;
       const source=await download.path();assert.ok(source,'Backup download did not complete');
       assert.deepEqual(decodeWorkspace(await readFile(source,'utf8')),before,'Downloaded backup differs from saved workspace');
@@ -284,7 +298,13 @@ async function runCase(browser,base,entry) {
     });
     await check('reduced-motion-and-touch-mode',async()=>{
       assert.equal(await page.evaluate(()=>document.documentElement.dataset.motion),entry.reduced?'reduced':'full');
-      if(entry.touch){await page.locator('.effects-menu summary').click();assert.equal(await page.locator('[data-effects-mode="digital"]').isEnabled(),false);await page.keyboard.press('Escape');}
+      if(entry.touch){
+        const menu=page.locator('.effects-menu summary');
+        if(await menu.isVisible())await menu.click();
+        assert.equal(await page.evaluate(()=>document.documentElement.dataset.visualMode),'traditional');
+        assert.equal(await page.locator('[data-effects-mode="digital"]').isDisabled(),true);
+        if(await menu.isVisible())await page.keyboard.press('Escape');
+      }
     });
     await check('performance-sample',async()=>{
       result.performance=await page.evaluate(async()=>{const{sampleFrames}=await import('/__qa/acceptance-performance.js');return sampleFrames(window).promise;});

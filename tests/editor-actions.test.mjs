@@ -86,6 +86,22 @@ test('custom formation creation remaps marker IDs while retaining roster assignm
   assert.throws(() => prepareEditorActions(input, [{...actions[0], count:7}]), /player count/);
 });
 
+test('automatic duplicate names reserve space for a localized, unique suffix and preserve explicit titles', () => {
+  for(const [locale,label] of [['en','Copy'],['zh-CN','副本']]){
+    const input=context(), original=input.data.plays[0];
+    original.title='X'.repeat(114)+'🏈Wide';
+    const duplicate={kind:'play_duplicate',playId:original.id};
+    const first=prepareEditorActions(input,[duplicate,duplicate],{locale,idFactory:makeIds()});
+    const names=first.data.plays.slice(-2).map(play=>play.title);
+    assert.ok(names[0].endsWith(' · '+label));
+    assert.ok(names[1].endsWith(' · '+label+' 2'));
+    assert.ok(names.every(title=>title.length<=120&&title.isWellFormed()));
+    const next=prepareEditorActions(first,[{...duplicate,playId:first.selectedId},{...duplicate,title:'Coach copy'}],{locale});
+    assert.ok(next.data.plays.at(-2).title.endsWith(' · '+label+' 3'));
+    assert.equal(next.data.plays.at(-1).title,'Coach copy');
+  }
+});
+
 test('duplicate, save formation and delete compose into a validated atomic workspace plan', () => {
   const input = context(), before = structuredClone(input.data);
   const original = input.data.plays[0];

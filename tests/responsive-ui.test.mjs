@@ -151,5 +151,24 @@ test('touch workspace panels, zoom and orientation preserve editable play data',
       assert.equal(q('.sidebar').inert,true);assert.equal(q('.inspector-panel').inert,true);
       assert.ok(q('#field svg')===svg);assert.equal(win.localStorage.getItem(STORAGE_KEY),saved);
     });
+    await t.test('Escape cancels IME candidates before dismissing either compact drawer',()=>{
+      const saved=win.localStorage.getItem(STORAGE_KEY);
+      for (const [action,field] of [['sidebar','#search'],['inspector-panel','[data-prop="title"]']]) {
+        const opener=q(`.compact-nav [data-action="${action}"]`);
+        opener.focus();opener.click();
+        const input=q(field);input.focus();
+        for (const composition of [{isComposing:true},{keyCode:229}]) {
+          const event=new win.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true,...composition});
+          input.dispatchEvent(event);
+          assert.equal(event.defaultPrevented,false);
+          assert.ok(doc.activeElement===input);
+          assert.equal(opener.getAttribute('aria-expanded'),'true');
+        }
+        input.dispatchEvent(new win.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+        assert.equal(opener.getAttribute('aria-expanded'),'false');
+        assert.ok(doc.activeElement===opener);
+      }
+      assert.equal(win.localStorage.getItem(STORAGE_KEY),saved);
+    });
   } finally {await win.happyDOM.abort();for(const n of names){if(previous[n])Object.defineProperty(globalThis,n,previous[n]);else delete globalThis[n];}}
 });
