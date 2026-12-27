@@ -284,7 +284,7 @@ export class SharedWorkspace {
       if (this.rosterFormOpen) return;
       this.hooks.onLogout?.();
       if (this.user.authMode === 'password') {
-        await request('/api/auth/logout', { method: 'POST', body: {} });
+        await request('/api/auth/logout', { method: 'POST' });
         this.sync?.dispose?.(); this.sync = null;
         if (this.pollTimer) { window.clearInterval(this.pollTimer); this.pollTimer = null; }
         this.user = null; this.books = []; this.mode = 'home';
@@ -325,7 +325,7 @@ export class SharedWorkspace {
     if (action === 'history') return this.historyModal();
     if (action === 'invite') { const result = await request(`/api/workspaces/${this.current.id}/invites`, { method: 'POST', body: { email: document.querySelector('#cloud-invite-email').value, role: document.querySelector('#cloud-invite-role').value } }); this.latestInvite = result.url; document.querySelector('#cloud-invite-result').innerHTML = `<label class="form-field"><span>${t('cloud.sendInvite', { email: e(result.email) })}</span><input readonly value="${e(result.url)}" aria-label="${t('cloud.inviteLink')}"></label><button class="button subtle" data-cloud-action="copy-invite">${t('cloud.copyInvite')}</button>`; return; }
     if (action === 'copy-invite') { try { await navigator.clipboard.writeText(this.latestInvite); this.hooks.toast(t('cloud.inviteCopied')); } catch { document.querySelector('[aria-label="邀请链接"]').select(); this.hooks.toast(t('cloud.copiedInviteHelp')); } return; }
-    if (action === 'accept-invite') { const record = await request(`/api/invites/${this.inviteToken}/accept`, { method: 'POST', body: {} }); this.inviteToken = ''; this.hooks.closeModal(); await this.refreshBooks(); this.loadRecord(record); const u = new URL(location.href); u.searchParams.delete('invite'); u.searchParams.set('workspace', record.id); history.replaceState(null, '', u); return; }
+    if (action === 'accept-invite') { const record = await request(`/api/invites/${this.inviteToken}/accept`, { method: 'POST' }); this.inviteToken = ''; this.hooks.closeModal(); await this.refreshBooks(); this.loadRecord(record); const u = new URL(location.href); u.searchParams.delete('invite'); u.searchParams.set('workspace', record.id); history.replaceState(null, '', u); return; }
     if (action === 'save-role') { const select = [...document.querySelectorAll('[data-member-id]')].find(n => n.dataset.memberId === node.dataset.id); await request(`/api/workspaces/${this.current.id}/members/${encodeURIComponent(node.dataset.id)}`, { method: 'PATCH', body: { role: select.value } }); this.hooks.toast(t('cloud.permissionUpdated')); return this.membersModal(); }
     if (action === 'remove-member') { this.removingMember = node.dataset.id; this.hooks.openModal(t('cloud.removeMember'), `<p>${t('cloud.memberRemoval', { name: e(node.dataset.name || '该成员'), title: e(this.current.title) })}</p><p class="muted">${t('cloud.removeMemberHelp')}</p>`, `<button class="button subtle" data-cloud-action="members">${t('cloud.cancel')}</button><button class="button danger" data-cloud-action="confirm-remove-member">${t('cloud.confirmRemove')}</button>`); return; }
     if (action === 'confirm-remove-member') { await request(`/api/workspaces/${this.current.id}/members/${encodeURIComponent(this.removingMember)}`, { method: 'DELETE' }); return this.membersModal(); }
