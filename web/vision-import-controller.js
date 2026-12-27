@@ -4,7 +4,7 @@ import { providerSupportsVision } from './model-protocol.js';
 import { animationLength, escapeHTML as esc, validatePlay } from './model.js';
 import { getPlayLeague, LEAGUE_SIZES } from './game-formats.js';
 import { fieldSVG, updateAnimation } from './field.js';
-import { requestVisionDiagrams, VISION_LIMITS } from './vision-agent.js';
+import { requestVisionDiagrams, visionFailureMessage, VISION_LIMITS } from './vision-agent.js';
 import { cropVisionPage, loadVisionAttachments, releaseVisionPages } from './vision-media.js';
 
 export function openVisionImport({getData, canEdit, workspaceId, request, commit, openSettings}) {
@@ -30,7 +30,7 @@ export function openVisionImport({getData, canEdit, workspaceId, request, commit
   const find = selector => dialog.querySelector(selector);
   const win = document.defaultView;
   const pages = [];
-  let candidates = [], active = 0, notice = '', job, saving = false, frame, closed = false;
+  let candidates = [], active = 0, notice = '', job, saving = false, frame, closed = false, configuring = false;
   const limit = VISION_LIMITS.maxPages;
   const closeLabel = tr('Close','关闭');
   dialog.innerHTML = `
@@ -78,6 +78,25 @@ export function openVisionImport({getData, canEdit, workspaceId, request, commit
     pages.length = candidates.length = 0;
     dialog.close(); dialog.remove(); dialog.replaceChildren();
   }
+  function configure() {
+    // Release the modal focus trap while keeping pages and fields in memory.
+    // Only the same editable workspace may reopen the suspended dialog.
+    configuring = true;
+    dialog.close();
+    const onReturn = resume => {
+      if (!configuring || closed) return;
+      configuring = false;
+      if (!resume || !editable() || !dialog.isConnected) return close();
+      refreshModel();
+      dialog.showModal();
+      const analyze = find('[data-vi=analyze]');
+      (analyze.disabled ? find('[data-vi=settings]') : analyze).focus();
+    };
+    if (!openSettings?.({onReturn})) {
+      onReturn(true);
+      alert.textContent = tr('Finish the current request before changing the model.','请先完成当前指令，再更换模型。');
+    }
+  }
   function show(message = '', retry = false) {
     stop();
     const reviewing = !!candidates.length;
@@ -122,7 +141,7 @@ export function openVisionImport({getData, canEdit, workspaceId, request, commit
       if (job !== controller || closed) return;
       controller.abort();
       message = !editable() ? changed : loading ? tr('Cannot read file. Try another image or PDF.','文件读取失败，请换一张图片或 PDF。') :
-        tr('Analysis failed. Check the model, API key and connection.','识别失败，请检查模型、API 密钥和网络。') + (error?.status ? ` (${Number(error.status)})` : '');
+        visionFailureMessage(locale, error);
     }
     if (!closed && job === controller) { job = null; show(message,!loading); }
   }
@@ -265,7 +284,7 @@ export function openVisionImport({getData, canEdit, workspaceId, request, commit
     if (vi==='close') return close();
     if (vi==='cancel') { job.abort(); job=null; show('',true); return; }
     if (job) return;
-    if (vi==='settings') { close(); openSettings?.(); }
+    if (vi==='settings') return configure();
     if (vi==='pick') file.click();
     if (vi==='analyze') run(analyze);
     if (vi==='commit') apply();
@@ -281,7 +300,8 @@ export function openVisionImport({getData, canEdit, workspaceId, request, commit
   };
   dialog.onkeydown = event => event.stopPropagation();
   dialog.oncancel = event => { event.preventDefault(); close(); };
-  dialog.onclose = close;
+  // A native close event can arrive after the settings panel has returned.
+  dialog.onclose = () => { if (!configuring && !dialog.open) close(); };
   document.body.append(dialog);
   show(); dialog.showModal();
   return dialog;

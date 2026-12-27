@@ -918,15 +918,15 @@ html[data-visual-mode] :is(.panel-close, #main-content, [tabindex="-1"], .field-
   html[data-visual-mode] .stage-dock .editor-mode {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    padding: 3px;
+    padding: 1px 3px;
     gap: 3px;
     border-radius: 11px;
     background: var(--night-0);
     border: 1px solid var(--hairline);
   }
   html[data-visual-mode] .stage-dock .editor-mode button {
-    min-height: 38px;
-    height: 38px;
+    min-height: 44px;
+    height: 44px;
     padding: 0 10px;
     border-radius: 8px;
     font-size: 12.5px;
@@ -1140,6 +1140,9 @@ html[data-visual-mode] :is(.panel-close, #main-content, [tabindex="-1"], .field-
      surface doubles the scale and cancels the board's second pointer. */
   html[data-visual-mode] #field:is(.tool-select, .is-rehearsal) .pitch-viewport {
     touch-action: pan-y;
+  }
+  html[data-visual-mode] .workspace:not(.pitch-zoomed) #field:is(.tool-select, .is-rehearsal) .pitch-viewport {
+    overscroll-behavior-y: auto;
   }
   html[data-visual-mode] .pitch-zoomed #field:is(.tool-select, .is-rehearsal) .pitch-viewport {
     touch-action: pan-x pan-y;
@@ -1361,6 +1364,31 @@ html[data-visual-mode] :is(.panel-close, #main-content, [tabindex="-1"], .field-
   }
 }
 
+/* A short, wide phone has room beside the fitted field. Keep the action
+   bar off the upper route handles and leave the middle free for pinching. */
+@media screen and (min-width: 800px) and (max-width: 1180px) and (max-height: 500px) and (min-aspect-ratio: 2/1) {
+  html[data-visual-mode] .workspace:not(.pitch-zoomed) #field.tool-select #field-context:has(> [data-action="inspector-panel"]) {
+    left: auto;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    width: 128px;
+    border-radius: 14px;
+    white-space: normal;
+    text-align: center;
+  }
+  html[data-visual-mode] .workspace:not(.pitch-zoomed) #field.tool-select #field-context:has(> [data-action="inspector-panel"]) > :is(span, [data-action="inspector-panel"], [data-action="tool:route"]) {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+  html[data-visual-mode] .workspace:not(.pitch-zoomed) #field.tool-select #field-context:has(> [data-action="inspector-panel"]) > span {
+    padding: 6px 2px;
+    overflow-wrap: anywhere;
+  }
+}
+
 /* On a wide touch canvas, keep the timeline and mode switch in one row. */
 @media screen and (min-height: 501px) and ((max-width: 1180px) or ((max-width: 1400px) and (any-pointer: coarse))) {
   @container editor-canvas (min-width: 921px) {
@@ -1380,6 +1408,20 @@ html[data-visual-mode] :is(.panel-close, #main-content, [tabindex="-1"], .field-
     html[data-visual-mode] .stage-dock .playback-top {
       order: 2;
     }
+  }
+}
+
+/* The field already shows the selected total. Keep the toolbar's live count
+   available to screen readers without pushing the bottom dock off screen. */
+@media screen and (max-width: 460px) {
+  html[data-visual-mode] .canvas-heading .selection-count {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    white-space: nowrap;
+    clip-path: inset(50%);
+    padding: 0;
   }
 }
 

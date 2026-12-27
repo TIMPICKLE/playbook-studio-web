@@ -58,6 +58,37 @@ test('local facts follow live selection and contextual prompts name the players'
   assert.equal(requests.length,0);
 });
 
+test('local mirroring runs on its own and never replaces an unfinished message',async t=>{
+  const {ai,click,requests,q}=setup(t);
+  ai.compose('Hold the extra safety');
+  click('mirror'); await Promise.resolve();
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].localMirror,true);
+  assert.equal(requests[0].prompt,'Mirror this play');
+  assert.equal(q('[data-ba-prompt]').value,'Hold the extra safety');
+  assert.ok(q('[data-ba=apply]'));
+});
+
+test('examples and analysis can add to a draft without silently discarding its text', t=>{
+  const {ai,q,click,requests}=setup(t), field=q('[data-ba-prompt]');
+  ai.compose('Keep X outside');
+  click('suggest');
+  assert.match(field.value,/^Keep X outside\n.*Mesh/);
+  const first=field.value;
+  click('suggest');
+  assert.equal(field.value,first,'the same suggestion is not inserted twice');
+  click('route-edit');
+  assert.ok(field.value.startsWith(first+'\n'));
+  const before=field.value;
+  assert.equal(ai.compose('Read Z',{append:true}),true);
+  assert.equal(field.value,before+'\nRead Z');
+  field.value='X'.repeat(field.maxLength);
+  assert.equal(ai.compose('No room',{append:true}),false);
+  assert.equal(field.value,'X'.repeat(field.maxLength));
+  assert.match(q('.ba-status').textContent,/shorten|space/i);
+  assert.equal(requests.length,0);
+});
+
 test('direct mirror bypasses setup, but cannot replace a staged preview or open import or analysis', async t=>{
   const {ai,requests,click,imports,reports,q} = setup(t);
   ai.compose('镜像当前战术',{send:true});
@@ -79,6 +110,24 @@ test('import delegates, settings opens directly and noncommands still require co
   assert.equal(q('.ba-config').hidden,false);
   ctx.readOnly=true; ai.refresh(); ai.compose('Mirror this play',{send:true});
   assert.equal(requests.length,0);
+});
+
+test('closing returns to the assistant tab even when a route toolbar hides the pitch shortcut', t=>{
+  const {ai,q} = setup(t);
+  const doc = q('.ba-panel').ownerDocument;
+  const tab = doc.createElement('button');
+  tab.dataset.action='assistant-task';
+  doc.body.append(tab);
+  ai.close();
+  tab.focus();
+  ai.open();
+  ai.close();
+  assert.ok(doc.activeElement === tab,'prefer the tab that opened the panel');
+  q('[data-ba=open]').focus();
+  ai.open();
+  q('[data-ba=open]').getClientRects=()=>[];
+  ai.close();
+  assert.ok(doc.activeElement === tab,'fall back to the visible entry after a layout change');
 });
 
 test('opening after a collapsed preview restores the panel and closing returns to the mobile trigger', t=>{

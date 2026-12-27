@@ -4,6 +4,7 @@ import { Window } from 'happy-dom';
 import { createMatchupView } from '../web/ai-matchup.js';
 import { starterWorkspace } from '../web/model.js';
 import { setModelConnection } from '../web/model-connection.js';
+import { getLocale, setLocale } from '../web/i18n.js';
 import { checkedMatchupFollowup, matchupInputKey } from '../web/matchup-model.js';
 import { createDemoRequest } from '../web/ai-demo.js';
 import { buildMatchup } from '../server/matchup.mjs';
@@ -71,6 +72,135 @@ test('follow-ups carry the same matchup, scenario and previous answer; failures 
     const before=JSON.stringify(data);await click('edit-suggestion');assert.equal(handoffs.length,1);
     assert.equal(handoffs[0].workspaceId,'book-a');assert.equal(handoffs[0].revision,1);
     assert.equal(handoffs[0].scenario.action,'Move X two yards inside');assert.equal(JSON.stringify(data),before);
+  });
+});
+
+test('retry sends the failed scenario and question even after browsing another scenario and drafting a new question',async()=>{
+  await withView(async({q,click,calls,question,setHandler,report})=>{
+    const first=report();
+    first.scenarios.push({...first.scenarios[0],title:'Read Y',action:'Keep Y outside'});
+    setHandler(async()=>first);
+    await click('analyze');
+    q('[data-ai-scenario="1"]').click();
+    question('Should Y stay outside?');
+    setHandler(async()=>{throw new Error('Network unavailable');});
+    await click('followup');
+    q('[data-ai-scenario="0"]').click();
+    question('Who covers X?');
+    assert.match(q('[data-ai-action="retry-analysis"]').textContent,/重试本次请求 · 情景 2/);
+    assert.match(q('.ai-run-error').textContent,/Read Y.*Should Y stay outside/);
+    setHandler(async()=>report('Retry worked'));
+    await click('retry-analysis');
+    assert.deepEqual(calls[2].followup,calls[1].followup);
+    assert.equal(calls[2].followup.sourceScenarioIndex,1);
+    assert.equal(calls[2].followup.previousReport.scenarios[0].title,'Read Y');
+    assert.equal(q('[data-ai-followup]').value,'Who covers X?');
+    assert.match(q('.ai-discussion-history').textContent,/Should Y stay outside/);
+    assert.equal(q('[data-ai-action="retry-analysis"]'),null);
+  });
+});
+
+test('a retyped identical draft survives retry, rerendering and cancellation in another scenario',async()=>{
+  await withView(async({q,view,click,calls,question,setHandler,report})=>{
+    const first=report(), text='What if safety rolls?';
+    first.scenarios.push({...first.scenarios[0],title:'Read Y'});
+    setHandler(async()=>first);
+    await click('analyze');
+    q('[data-ai-scenario="1"]').click();
+    question(text);
+    setHandler(async()=>{throw new Error('Offline');});
+    await click('followup');
+    q('[data-ai-scenario="0"]').click();
+    question('');question(text);
+    view.show(true);
+    let finish;
+    setHandler(()=>new Promise(resolve=>finish=resolve));
+    await click('retry-analysis');
+    view.show(true);
+    assert.equal(q('[data-ai-followup]').value,text);
+    await click('cancel');
+    finish(report('Canceled retry'));
+    await settle();
+    assert.equal(q('[data-ai-followup]').value,text);
+    assert.match(q('.ai-result-summary').textContent,/First report/);
+    setHandler(async()=>report('Read Y follow-up'));
+    await click('retry-analysis');
+    assert.deepEqual(calls[2].followup,calls[1].followup);
+    assert.deepEqual(calls[3].followup,calls[1].followup);
+    assert.equal(calls[3].followup.sourceScenarioIndex,1);
+    assert.equal(calls[3].followup.previousReport.scenarios[0].title,'Read Y');
+    assert.equal(q('[data-ai-followup]').value,text);
+    view.show(true);
+    assert.equal(q('[data-ai-followup]').value,text);
+    await click('followup');
+    assert.equal(calls[4].followup.sourceScenarioIndex,0);
+    assert.equal(calls[4].followup.question,text);
+    assert.equal(q('[data-ai-followup]').value,'');
+  });
+});
+
+test('cancel, late responses and repeated retries keep the original follow-up in English',async t=>{
+  const locale=getLocale();
+  t.after(()=>setLocale(locale,{persist:false}));
+  setLocale('en',{persist:false});
+  await withView(async({q,view,click,calls,question,setHandler,report})=>{
+    const first=report();
+    first.scenarios.push({...first.scenarios[0],title:'Read Y'});
+    setHandler(async()=>first);
+    await click('analyze');
+    question('What if X runs a <b>dig</b>?');
+    let finish;
+    setHandler(()=>new Promise(resolve=>finish=resolve));
+    await click('followup');
+    q('[data-ai-scenario="1"]').click();
+    await click('cancel');
+    assert.match(q('[data-ai-action="retry-analysis"]').textContent,/Retry this request · Scenario 1/);
+    assert.equal(q('.ai-run-error b'),null);
+    view.show(false);view.show(true);
+    setHandler(async()=>{throw new Error('Offline');});
+    await click('retry-analysis');
+    finish(report('Late cancellation'));
+    await settle();
+    assert.deepEqual(calls[2].followup,calls[1].followup);
+    assert.match(q('.ai-run-error').textContent,/Offline/);
+    assert.match(q('.ai-result-summary').textContent,/First report/);
+    setHandler(async()=>report('Completed'));
+    await click('retry-analysis');
+    assert.deepEqual(calls[3].followup,calls[1].followup);
+    assert.equal(q('[data-ai-followup]').value,'');
+    assert.equal(q('.ai-discussion-history ol').children.length,1);
+    assert.match(q('.ai-result-summary').textContent,/Completed/);
+  });
+});
+
+test('failed follow-up retries expire on playbook or revision changes and never replace a new submission',async()=>{
+  await withView(async({q,win,click,calls,question,update,setHandler,report})=>{
+    await click('analyze');
+    await click('followup');
+    assert.equal(win.document.activeElement,q('[data-ai-followup]'));
+    assert.equal(q('[data-ai-action="retry-analysis"]'),null);
+    assert.equal(calls.length,1);
+    question('First book draft');
+    setHandler(async()=>{throw new Error('Offline');});
+    await click('followup');
+    update('book-b',1);
+    assert.equal(q('[data-ai-action="retry-analysis"]'),null);
+    assert.doesNotMatch(q('#ai-results').textContent,/First book draft/);
+    setHandler(async()=>report('Book B'));
+    await click('analyze');
+    assert.equal(q('[data-ai-followup]').value,'');
+    update('book-a',1);
+    assert.equal(q('[data-ai-followup]').value,'First book draft');
+    assert.equal(q('[data-ai-action="retry-analysis"]'),null);
+    question('Different question');
+    setHandler(async()=>{throw new Error('Offline again');});
+    await click('followup');
+    assert.equal(calls.at(-1).followup.question,'Different question');
+    assert.ok(q('[data-ai-action="retry-analysis"]'));
+    update('book-a',2);
+    assert.equal(q('[data-ai-action="retry-analysis"]'),null);
+    assert.equal(q('[data-ai-followup]').value,'Different question');
+    assert.equal(q('[data-ai-action="followup"]').disabled,true);
   });
 });
 

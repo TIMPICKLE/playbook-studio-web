@@ -59,6 +59,19 @@ const requirePlay = (data, id) => {
   return play;
 };
 const validation = data => decodeWorkspace(encodeWorkspace(data));
+function duplicateTitle(plays, title, locale) {
+  const existing = new Set(plays.map(play => play.title));
+  const previous = title.match(/^(.+) · (?:Copy|副本)(?: (\d{1,4}))?$/u);
+  const base = previous?.[1] || title;
+  let number = previous ? Number(previous[2] || 1) + 1 : 1;
+  while (true) {
+    const suffix = ' · ' + words(locale, 'Copy', '副本') + (number > 1 ? ' ' + number : '');
+    // Reserve the suffix even at the title limit, without splitting a surrogate pair.
+    const name = base.slice(0, 120 - suffix.length).replace(/[\uD800-\uDBFF]$/, '').trimEnd() + suffix;
+    if (!existing.has(name)) return name;
+    number++;
+  }
+}
 const normalizeFormation = name => ({'4-3':'4–3', '3-4':'3–4'}[name] || name);
 const canonical = value => JSON.stringify(value, (_key, item) => item && typeof item === 'object' && !Array.isArray(item)
   ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item);
@@ -164,7 +177,7 @@ export function prepareEditorActions({data, selectedId, catalogRows} = {}, value
     } else if (action.kind === 'play_duplicate') {
       const original = requirePlay(next, action.playId), copy = clone(original);
       copy.id = makeId();
-      copy.title = action.title || `${copy.title} · ${words(locale, 'Copy', '副本')}`.slice(0, 120);
+      copy.title = action.title || duplicateTitle(next.plays, original.title, locale);
       copy.createdAt = now;
       next.plays.push(copy); nextId = copy.id;
       changes.push(words(locale, `Duplicate play · ${copy.title}`, `复制战术 · ${copy.title}`));

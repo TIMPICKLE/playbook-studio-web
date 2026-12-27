@@ -48,10 +48,11 @@ test('AI editor actions use the real host for workspace transactions, local cont
       id:'editor-'+outputs.length,type:'function',function:{name,arguments:JSON.stringify(args)},
     }]}}]});
   };
+  const updateInstruction = '按要求更新战术板';
   const send = async (requested,lane,options={}) => {
     scenario = {requested,lane,...options,tools:[]};
     const prompt = q('[data-ba-prompt]');
-    prompt.value = options.inspect ? '检查当前编辑器状态' : '按要求更新战术板';
+    prompt.value = options.inspect ? '检查当前编辑器状态' : updateInstruction;
     prompt.dispatchEvent(new win.Event('input',{bubbles:true}));ba('send').click();
     await until(()=>!q('[data-ba-prompt]').readOnly&&!!q('.ba-output')?.textContent);
     assert.deepEqual(scenario.tools,options.inspect?['read_editor','submit_result']:['read_editor','preview_actions','submit_result']);
@@ -103,6 +104,37 @@ test('AI editor actions use the real host for workspace transactions, local cont
       await send([{kind:'play_create',title:'Discarded AI Plan',book:'offense',formation:'Gun Trips',count:11}],'workspace');
       ba('discard').click();
       assert.equal(ba('apply'),null);
+      assert.deepEqual(saved(),original);
+    });
+
+    await t.test('navigation clears only the submitted play draft and leaves a destination failure in history', async () => {
+      const target = original.plays.find(play=>play.id!==selected.id&&play.book===selected.book);
+      const choose = play => q(`[data-action="choose:${play.id}"]`).click();
+      const provider = globalThis.fetch;
+      try {
+        choose(target);
+        globalThis.fetch = async () => new Response('',{status:429});
+        const prompt = q('[data-ba-prompt]');
+        prompt.value = updateInstruction;
+        prompt.dispatchEvent(new win.Event('input',{bubbles:true}));
+        ba('send').click();
+        await until(()=>!!ba('retry'));
+        assert.match(q('.ba-recovery').textContent,/429/);
+
+        choose(selected);
+        globalThis.fetch = provider;
+        await send([{kind:'play_select',playId:target.id}],'local');
+        assert.ok(q('h1').textContent.includes(target.title));
+        assert.match(q('.ba-output').textContent,/已更新战术板/);
+        assert.match(q('.ba-history').textContent,/429/);
+        assert.equal(q('[data-ba-prompt]').value,updateInstruction,'identical destination text is a separate draft');
+        assert.equal(ba('retry'),null);
+        assert.doesNotMatch(q('.ba-output').textContent,/429/);
+      } finally {
+        globalThis.fetch = provider;
+        choose(selected);
+      }
+      assert.equal(q('[data-ba-prompt]').value,'','the successfully submitted source draft is cleared');
       assert.deepEqual(saved(),original);
     });
 
@@ -202,6 +234,59 @@ test('AI editor actions use the real host for workspace transactions, local cont
       assert.equal(prints,1,'the separate browser print dialog is user initiated');
       q('.modal [data-action="close-modal"]').click();
       assert.deepEqual(saved(),original);
+    });
+
+    await t.test('restored catalog offers stay with their play and reflect editor undo and redo', async () => {
+      const target = original.plays.find(play=>play.id!==selected.id&&play.book===selected.book);
+      const choose = play => q(`[data-action="choose:${play.id}"]`).click();
+      const catalog = ['FLOOD','MESH'].map((name,i)=>{
+        const hash = (i?'b':'a').repeat(20);
+        return {id:'eagles-'+hash,name,team:'eagles',teamName:'Eagles',game:'Madden 26',group:'Gun',formation:'Bunch',
+          image:`data/huddle-art/${hash}.jpg`,sourceUrl:`https://huddle.gg/26/playbooks/eagles-off/gun-bunch/${name.toLowerCase()}/`};
+      });
+      const provider = globalThis.fetch;
+      const search = async (play,entry) => {
+        choose(play);
+        globalThis.fetch = async (url,options) => {
+          if (String(url).endsWith('huddle-catalog.json')) return Response.json({schemaVersion:1,teams:['eagles'],plays:catalog});
+          assert.doesNotMatch(options.body,/"offer":|isAdded/,'private catalog handles must stay out of model requests');
+          const found = JSON.parse(options.body).messages.some(message=>message.role==='tool');
+          const name = found?'submit_result':'search_madden';
+          const args = found ? {result:{kind:'search',matches:[{id:entry.id,reason:'A short passing option.'}]}} : {concepts:[entry.name.toLowerCase()]};
+          return Response.json({choices:[{message:{role:'assistant',content:null,tool_calls:[{
+            id:name,type:'function',function:{name,arguments:JSON.stringify(args)},
+          }]}}]});
+        };
+        ba('search').click();ba('send').click();
+        await until(()=>!q('[data-ba-prompt]').readOnly && !!ba('add'));
+        assert.equal(q('.ba-card strong').textContent,entry.name);
+      };
+      try {
+        await search(selected,catalog[0]);
+        await search(target,catalog[1]);
+        choose(selected);
+        assert.equal(q('.ba-card strong').textContent,'FLOOD');
+        const add = ba('add');
+        add.click();add.click();
+        await until(()=>saved().plays.length===original.plays.length+1);
+        assert.doesNotMatch(win.localStorage.getItem(STORAGE_KEY),/"offer":|isAdded/);
+        const added = saved().plays.filter(play=>play.reference);
+        assert.deepEqual(added.map(play=>play.reference.catalogId),[catalog[0].id]);
+        q('[data-action="undo"]').click();
+        await until(()=>saved().plays.length===original.plays.length);
+        choose(selected);
+        assert.equal(ba('add').disabled,false,'undo re-enables the original offer');
+        q('[data-action="redo"]').click();
+        await until(()=>saved().plays.length===original.plays.length+1);
+        choose(selected);
+        assert.equal(ba('add').disabled,true,'redo recognizes the restored catalog play');
+        choose(target);
+        assert.equal(q('.ba-card strong').textContent,'MESH');
+        assert.equal(ba('add').disabled,false,'an unrelated offer remains available');
+        q('[data-action="undo"]').click();
+        await until(()=>saved().plays.length===original.plays.length);
+        assert.deepEqual(saved(),original);
+      } finally {globalThis.fetch=provider;}
     });
   } finally {
     ba('close')?.click();globalThis.fetch=originalFetch;

@@ -21,6 +21,171 @@ function fixture(onRequest, onAdd = () => true, Speech, handlers = {}) {
   return {win, assistant, host, context, q, click, type};
 }
 
+test('a local request limit keeps the instruction available without pointing to model settings', async t => {
+  const f=fixture(async()=>{throw Object.assign(new Error('Try again in 21 seconds.'),{code:'ai_rate_limit'});});
+  t.after(()=>f.assistant.destroy());
+  f.assistant.compose('Tighten X',{send:true}); await flush();
+  assert.match(f.q('.ba-recovery').textContent,/Tighten X.*21 seconds/);
+  assert.ok(f.q('.ba-recovery [data-ba=retry]'));
+  assert.equal(f.q('.ba-recovery [data-ba=settings]'),null);
+});
+
+test('a preview has one persistent action area and receipts cover only the committed turns', async t => {
+  let turn = 0, resolveApply, discarded = 0;
+  const turns = [{summary:'X · 移动站位 · x 11.73 码 · y 0 码\nZ · 移动站位 · x -11.73 码 · y 0 码'},{summary:'H · Post'}];
+  const f = fixture(({onEvent,onTool}) => {
+    onTool('constructor',{});
+    onEvent({type:'tool',name:'read_board',args:{secret:'internal'},summary:'{"id":"do-not-display","players":['});
+    onEvent({type:'tool',name:'preview_edit',args:{operations:[{},{}]},summary:'{"effects":[{"playerIds":["do-not-display"]}]}'});
+    if (++turn>1) return {kind:'answer',message:'## Read\n- **H** first\n- Then X'};
+    return {kind:'preview',stackable:true,turns,changes:turns.map(t=>t.summary),message:turns[1].summary,
+      discard(){discarded++;}, selectTurns(){throw Error('Unexpected update');},
+      apply:()=>new Promise(done=>{resolveApply=done;})};
+  });
+  t.after(()=>f.assistant.destroy());
+  f.win.happyDOM.setWindowSize({width:390,height:844});
+  f.assistant.compose('Tighten X and Z, H post',{send:true}); await flush();
+  assert.equal(f.q('.ba-panel').classList.contains('ba-collapsed'),false);
+  assert.equal(f.q('.ba-history').open,false);
+  assert.doesNotMatch(f.q('.ba-panel').textContent,/do-not-display|internal|playerIds|read_board/);
+  assert.equal(f.q('.ba-output').textContent.match(/H · Post/g).length,1,'the latest change is shown once');
+  assert.equal(f.q('.ba-content [data-ba=apply]'),null);
+  assert.equal(f.q('.ba-footer [data-ba=apply]'),f.q('[data-ba=apply]'));
+  assert.equal(f.win.document.querySelectorAll('[data-ba=apply]').length,1);
+  assert.equal(f.q('[data-ba=apply]').disabled,false);
+  f.assistant.compose('Who is first?',{send:true}); await flush();
+  assert.equal(f.q('.ba-answer li strong').textContent,'H');
+  f.q('.ba-trace').open=true;
+  f.click('jump-preview');
+  assert.equal(f.win.document.activeElement,f.q('.ba-staged-title'));
+  f.click('settings'); assert.equal(f.q('[data-ba=apply]'),null); f.click('done');
+  f.click('apply'); await flush();
+  assert.equal(f.q('[data-ba=apply]').disabled,true);
+  assert.equal(f.q('[data-ba=discard]').disabled,true);
+  assert.ok(f.q('[data-ba-group]').disabled);
+  f.click('discard');
+  assert.equal(discarded,0);
+  resolveApply({kind:'edit',message:turns[1].summary,turns,undo:()=>true}); await flush();
+  assert.equal(f.q('[data-ba=apply]'),null);
+  assert.ok(f.q('.ba-footer [data-ba=undo]'));
+  assert.match(f.q('.ba-actions').textContent,/已应用.*2 轮/);
+  assert.match(f.q('.ba-output').textContent,/X .*向右[\s\S]*Z .*向左[\s\S]*H · Post/);
+  assert.equal(f.q('.ba-trace').open,false);
+  f.click('undo'); assert.equal(f.q('[data-ba=undo]'),null);
+});
+
+test('a retry uses its original instruction without consuming a newer draft or duplicating Apply', async t => {
+  const requests=[];
+  let count=0;
+  const f=fixture(({prompt})=>{
+    requests.push(prompt);
+    if(requests.length===1)throw Error('Try again {"data":"raw-value"}');
+    return {kind:'preview',message:'X deeper',apply(){
+      if(!count++)throw Error('Temporary error');
+      return {kind:'edit',message:'Applied',undo:()=>true};
+    }};
+  });
+  t.after(()=>f.assistant.destroy());
+  f.assistant.compose('original',{send:true}); await flush();
+  assert.doesNotMatch(f.q('.ba-panel').textContent,/raw-value/);
+  f.type('[data-ba-prompt]','my next edit');
+  assert.equal(f.q('.ba-recovery blockquote').textContent,'original');
+  assert.doesNotMatch(f.q('.ba-recovery').textContent,/my next edit/);
+  f.click('retry'); await flush();
+  assert.deepEqual(requests,['original','original']);
+  assert.equal(f.q('[data-ba-prompt]').value,'my next edit');
+  f.click('apply'); await flush();
+  assert.match(f.q('.ba-recovery').textContent,/Temporary error/);
+  assert.equal(f.q('[data-ba=retry]'),null);
+  assert.match(f.q('[data-ba=apply]').textContent,/重试/);
+  f.click('apply'); await flush();
+  assert.equal(count,2);
+  assert.equal(f.q('.ba-recovery'),null);
+  assert.equal(f.q('[data-ba=retry]'),null);
+  assert.equal(f.q('[data-ba-prompt]').value,'my next edit');
+});
+
+test('a delayed response keeps a reader on the same step even with native scroll anchoring',async t=>{
+  let finish;
+  const f=fixture(({onEvent})=>{
+    onEvent({type:'tool',name:'read_board',summary:'{}'});
+    return new Promise(done=>{finish=done;});
+  });
+  t.after(()=>f.assistant.destroy());
+  f.assistant.compose('Review X',{send:true});await flush();
+  const body=f.q('.ba-content'), trace=f.q('.ba-trace');
+  trace.open=true;
+  Object.defineProperty(body,'scrollHeight',{value:1620});
+  Object.defineProperty(body,'clientHeight',{value:460});
+  body.scrollTop=420;
+  let anchored=false;
+  trace.getBoundingClientRect=()=>{
+    const added=f.q('.ba-answer') ? 312 : 0;
+    // Chromium may already compensate for content inserted above the reader.
+    if (added && !anchored) { body.scrollTop+=added; anchored=true; }
+    return {top:400+added-body.scrollTop,bottom:1220+added-body.scrollTop};
+  };
+  body.dispatchEvent(new f.win.Event('scroll'));
+  finish({kind:'answer',message:'Read X first'});await flush();
+  assert.equal(trace.getBoundingClientRect().top,-20);
+  assert.equal(f.q('[data-ba=jump-reply]').hidden,false);
+  f.click('jump-reply');
+  assert.equal(f.q('[data-ba=jump-reply]').hidden,true);
+  assert.ok(f.win.document.activeElement===f.q('.ba-output'));
+});
+
+test('the starting point comes before secondary tools and a short reply keeps those tools tucked away', async t=>{
+  const f=fixture(()=>({kind:'answer',message:'Read H first'}));
+  t.after(()=>f.assistant.destroy());
+  f.context.play={title:'Mesh',players:[],routes:[]};
+  f.assistant.refresh();
+  const q=f.q;
+  assert.equal(q('.ba-content > :not([hidden])')?.className,'ba-welcome');
+  assert.equal(q('.ba-shortcuts').open,true);
+  f.assistant.compose('Read order?',{send:true});await flush();
+  assert.equal(q('.ba-shortcuts').open,false);
+  assert.ok(q('.ba-shortcuts summary').textContent);
+  assert.equal(q('.ba-shortcuts').hidden,false);
+  q('.ba-shortcuts').open=true;
+  f.assistant.refresh();
+  assert.equal(q('.ba-shortcuts').open,true,'a live edit should not collapse an expanded list');
+});
+
+test('choosing a player keeps a follow-up the coach already typed',async t=>{
+  const selected=[], requests=[];
+  const f=fixture(({prompt,previous})=>{
+    requests.push({prompt,previous});
+    return {kind:'clarify',message:'Which WR?',candidates:[{id:'x',label:'X'},{id:'z',label:'Z'}]};
+  },undefined,undefined,{onSelectTarget:id=>selected.push(id)});
+  t.after(()=>f.assistant.destroy());
+  f.assistant.compose('Move WR',{send:true});await flush();
+  const draft='内切后再向前跑 4 码';
+  f.type('[data-ba-prompt]',draft);
+  f.click('choose-target');
+  assert.deepEqual(selected,['x']);
+  assert.equal(f.q('[data-ba-prompt]').value,draft);
+  assert.equal(f.win.document.activeElement,f.q('[data-ba-prompt]'));
+  f.click('send');await flush();
+  assert.equal(requests.at(-1).prompt,draft);
+  assert.deepEqual(requests.at(-1).previous.at(-1).playerIds,['x']);
+});
+
+test('redaction survives changing credentials, target selection and the next request',async t=>{
+  const requests=[];
+  const f=fixture(({previous})=>{
+    requests.push(previous);
+    return {kind:'clarify',message:'Which LB? test-opaque-value',candidates:[{label:'LB {"privateField":"private-value"}',id:'first'}]};
+  });
+  t.after(()=>f.assistant.destroy());
+  f.assistant.compose('Move LB',{send:true});await flush();
+  f.click('choose-target');
+  f.click('settings');f.type('[data-ba-key]','other-value');f.click('done');
+  assert.doesNotMatch(f.q('.ba-panel').textContent,/test-opaque-value|private-value/);
+  f.click('send');await flush();
+  assert.doesNotMatch(JSON.stringify(requests.at(-1)),/test-opaque-value|private-value/);
+  assert.deepEqual(requests.at(-1).at(-1).playerIds,['first']);
+});
+
 test('board search presents inert catalog cards and imports only the chosen item', async () => {
   const added = [], requests = [];
   const f = fixture(request => {
@@ -101,7 +266,8 @@ test('mode persists across typing and edit proposals require an explicit apply',
       discard:() => {discarded++;}};
   });
   f.click('edit'); f.type('[data-ba-prompt]', 'X dig 12'); f.click('send');
-  assert.match(f.q('.ba-status').textContent,/定位 C.*定位 Avery.*生成改图预览/); await flush();
+  assert.match(f.q('.ba-status').textContent,/生成改图预览/);
+  assert.doesNotMatch(f.q('.ba-status').textContent,/定位 C|Avery/,'only the current step occupies the composer'); await flush();
   assert.equal(requests[0].mode,'edit'); assert.equal(applied,0); assert.match(f.q('.ba-output').textContent,/X dig 12/);
   f.click('apply'); await flush(); assert.equal(applied,1);
   f.type('[data-ba-prompt]', 'two yards deeper'); f.click('send'); await flush();
@@ -178,9 +344,9 @@ test('the local process log shows only bounded tool evidence and clears with the
   f.type('[data-ba-prompt]', 'Find Avery'); f.click('send'); await flush();
   assert.equal(f.q('.ba-trace').hidden,false);
   assert.equal(f.q('.ba-trace-list').children.length,3);
-  assert.match(f.q('.ba-trace').textContent,/resolve_player[\s\S]*Avery[\s\S]*Found l1[\s\S]*Invalid depth/);
-  assert.doesNotMatch(f.q('.ba-trace').textContent,/test-opaque-value|private text|hidden reasoning|apiKey/);
-  assert.match(f.q('.ba-trace').textContent,/\[redacted\]/);
+  assert.match(f.q('.ba-trace').textContent,/定位球员[\s\S]*Avery[\s\S]*检查未通过[\s\S]*需要补充信息/);
+  assert.doesNotMatch(f.q('.ba-trace').textContent,/resolve_player|Found l1|Invalid depth|test-opaque-value|private text|hidden reasoning|apiKey/);
+  assert.equal(f.q('.ba-trace pre'),null);
   f.q('.ba-trace').open = true; f.click('close'); f.click('open');
   assert.equal(f.q('.ba-trace-list').children.length,3);
   f.context.scope = 'book/b'; f.assistant.refresh();

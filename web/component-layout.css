@@ -172,6 +172,68 @@
 }
 
 @media screen and (min-width:1181px) and ((min-width:1401px) or (not (any-pointer:coarse))) {
+  /* Let full labels move with their group as the inspector is resized. */
+  html[data-visual-mode] .canvas-heading { flex-wrap:wrap; gap:6px; }
+  html[data-visual-mode] .canvas-heading .board-size-controls { flex:1 1 max-content; flex-wrap:wrap; gap:4px; }
+  html[data-visual-mode] .board-advanced { flex:1 1 auto; }
+  html[data-visual-mode] :is(.board-size-actions,.board-zoom-controls) button { white-space:nowrap; }
+  html[data-visual-mode] .canvas-heading .canvas-actions { margin-inline-start:auto; }
+
+  /* The assistant tab remains available when the contextual toolbar needs
+     the corner of the pitch, particularly the draft's Cancel button. */
+  @container editor-canvas (max-width:780px) {
+    .workspace:not(.board-expanded) #field:not(.is-rehearsal) .field-context:not(:empty) ~ .board-ai .ba-fab { display:none; }
+    html[data-visual-mode] .field-context { flex-wrap:wrap; justify-content:center; }
+  }
+  @container editor-canvas (max-width:520px) {
+    html[data-visual-mode] .field-context { border-radius:var(--r-control); }
+  }
+
+  /* Between a split dock and the wide horizontal dock, place each label
+     below its icon. Keep the mode switch in place during rehearsal. */
+  @container editor-canvas (530px <= width < 700px) {
+    html[data-visual-mode] .workspace:not(.reference-play) .field-wrap ~ .stage-dock {
+      flex-direction:row;
+      align-items:flex-start;
+      gap:8px;
+      margin-block-start:8px;
+    }
+    html[data-visual-mode] .field-wrap ~ .stage-dock .editor-mode {
+      flex:0 0 166px;
+      inline-size:auto;
+      border-radius:12px;
+    }
+    html[data-visual-mode] .field-wrap ~ .stage-dock .editor-mode::before { border-radius:9px; }
+    html[data-visual-mode] .stage-dock :is(.toolbar,.playback) { flex:1 1 auto; inline-size:auto; min-width:0; }
+    html[data-visual-mode] .stage-dock .playback { padding:4px 8px; row-gap:4px; }
+    html[data-visual-mode] .stage-dock .transport { order:0; }
+    html[data-visual-mode] .stage-dock .playback-top { order:1; }
+    html[data-visual-mode] .stage-dock .draw-tools {
+      grid-template-columns:repeat(7,minmax(0,1fr));
+      gap:0;
+      border-radius:12px;
+    }
+    html[data-visual-mode] .stage-dock .draw-tools .tool-indicator { display:block; border-radius:9px; }
+    html[data-visual-mode] .stage-dock .draw-tools .tool-button.active { background:transparent; }
+    html[data-visual-mode] .workspace .stage-dock .draw-tools .tool-button,
+    html[data-visual-mode] .field-wrap ~ .stage-dock .editor-mode button {
+      flex-direction:column;
+      gap:1px;
+      padding:2px;
+      border-radius:9px;
+      font-size:12px;
+      line-height:1.2;
+      white-space:nowrap;
+    }
+  }
+
+  @media (max-height:700px) {
+    html[data-visual-mode] .topbar { min-height:40px; padding-block:2px; }
+    html[data-visual-mode] .play-header { padding-block:2px 4px; }
+    html[data-visual-mode] .play-header h1 { margin-block:0; }
+    html[data-visual-mode] .canvas-heading { margin-bottom:4px; row-gap:4px; }
+  }
+
   html[data-visual-mode] .inspector-panel { display:flex; flex-direction:column; position:sticky; top:calc(var(--cloud-height,0px) + 12px); min-width:0; height:var(--board-height,580px); max-height:calc(100dvh - var(--cloud-height,0px) - 100px); border:1px solid var(--ui-border); border-radius:var(--r-island); overflow:hidden; background:var(--ui-surface); }
   html[data-visual-mode] .workspace .inspector { flex:1; position:static; max-height:none; min-height:0; overflow:auto; padding:16px; border:0; border-radius:0; background:transparent; box-shadow:none; }
   html[data-visual-mode] .workspace[data-assistant-open=true] .inspector { display:none; }

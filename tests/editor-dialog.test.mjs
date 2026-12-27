@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Window } from 'happy-dom';
 import { STORAGE_KEY, decodeWorkspace, encodeWorkspace, starterWorkspace } from '../web/model.js';
+import { getLocale, setLocale } from '../web/i18n.js';
 
 let fixtureId = 0;
 async function fixture(t, {width=1440, raw=encodeWorkspace(starterWorkspace()), native=true}={}) {
@@ -27,18 +28,45 @@ async function fixture(t, {width=1440, raw=encodeWorkspace(starterWorkspace()), 
   return {win,q,click,key,saved:()=>win.localStorage.getItem(STORAGE_KEY),data:()=>decodeWorkspace(win.localStorage.getItem(STORAGE_KEY))};
 }
 
+function openAnnotation(f) {
+  f.click('tool:text');
+  const svg=f.q('#field svg');
+  svg.getBoundingClientRect=()=>({left:0,top:0,width:1000,height:800});
+  svg.dispatchEvent(new f.win.PointerEvent('pointerdown',{bubbles:true,cancelable:true,button:0,pointerId:1,clientX:600,clientY:300}));
+  f.q('#field').dispatchEvent(new f.win.PointerEvent('pointerup',{bubbles:true,cancelable:true,button:0,pointerId:1,clientX:600,clientY:300}));
+}
+
+test('a help dialog from a compact menu restores focus to the visible summary',async t=>{
+  const f=await fixture(t,{width:390});
+  const menu=f.q('.play-more-menu'), help=menu.querySelector('[data-action=help]');
+  menu.open=true;help.focus();help.click();
+  assert.equal(menu.open,false);
+  f.click('close-modal');
+  assert.ok(f.win.document.activeElement===menu.querySelector('summary'));
+});
+
+test('switching, duplicating and removing a play land on the field and deletion offers immediate undo',async t=>{
+  const f=await fixture(t);
+  const choice=f.q('.play-list .play-card:not(.active):not([aria-current=true])');
+  choice.focus();choice.click();
+  const onField=()=>f.win.document.activeElement===f.q('#field .pitch-svg');
+  assert.ok(onField(),'focus moves to the newly selected field');
+  f.click('duplicate');
+  assert.ok(onField(),'the new copy is ready to edit');
+  const copy=f.data();
+  f.click('delete-play'); f.click('confirm-delete');
+  assert.equal(f.data().plays.length,copy.plays.length-1);
+  assert.ok(onField(),'the replacement play is focused');
+  f.click('undo-transaction');
+  assert.deepEqual(f.data(),copy);
+});
+
 test('IME candidate confirmation never saves a new play, custom formation or text annotation',async t=>{
   const f=await fixture(t);
   const scenarios=[
     {open:()=>f.click('new'),input:'#new-title',value:'浅交叉',count:data=>data.plays.length},
     {open:()=>f.click('save-formation'),input:'#formation-name',value:'四三防守',count:data=>data.formations.length},
-    {open:()=>{
-      f.click('tool:text');
-      const svg=f.q('#field svg');
-      svg.getBoundingClientRect=()=>({left:0,top:0,width:1000,height:800});
-      svg.dispatchEvent(new f.win.PointerEvent('pointerdown',{bubbles:true,cancelable:true,button:0,pointerId:1,clientX:600,clientY:300}));
-      f.q('#field').dispatchEvent(new f.win.PointerEvent('pointerup',{bubbles:true,cancelable:true,button:0,pointerId:1,clientX:600,clientY:300}));
-    },input:'#annotation-text',value:'观察弱侧',count:data=>data.plays.at(-1).annotations.length},
+    {open:()=>openAnnotation(f),input:'#annotation-text',value:'观察弱侧',count:data=>data.plays.at(-1).annotations.length},
   ];
   for(const scenario of scenarios){
     scenario.open();
@@ -102,6 +130,163 @@ test('closing a native dialog inside a mobile drawer preserves drawer focus and 
   assert.equal(f.q('.sidebar').inert,false);assert.equal(f.q('.main').inert,true);
   assert.ok(f.win.document.activeElement===opener);
 });
+
+for(const [width,native] of [[390,true],[1024,false]]) {
+  test(`creating a play from a ${width}px drawer returns keyboard control to the new board`,async t=>{
+    const f=await fixture(t,{width,native}),before=f.data().plays.length;
+    f.q('.compact-nav [data-action="sidebar"]').click();
+    f.q('.sidebar [data-action="new"]').click();
+    f.q('#new-title').value='手机新战术';
+    f.click('create-play');
+    assert.equal(f.q('.modal'),null);
+    assert.equal(f.data().plays.length,before+1);
+    assert.match(f.q('.play-header h1').textContent,/手机新战术/);
+    assert.equal(f.q('.main').inert,false);
+    assert.equal(f.q('.compact-nav').inert,false);
+    assert.equal(f.q('.sidebar').inert,true);
+    assert.equal(f.q('.compact-nav [data-action="sidebar"]').getAttribute('aria-expanded'),'false');
+    assert.ok(f.win.document.activeElement===f.q('#field .pitch-svg'));
+  });
+}
+
+for(const [inputId,submit,value] of [
+  ['new-title','create-play','边线突击'],
+  ['formation-name','confirm-formation','阵型一'],
+  ['annotation-text','create-text','向内转身']
+]) {
+  test(`${inputId} reports whitespace in the dialog, then accepts correction without losing context`,async t=>{
+    const f=await fixture(t,{width:390}),before=f.saved();
+    if(inputId==='annotation-text') openAnnotation(f);
+    else if(inputId==='new-title') {
+      f.q('.compact-nav [data-action="sidebar"]').click();
+      f.q('.sidebar [data-action="new"]').click();
+    } else {
+      f.q('.compact-nav [data-action="inspector-panel"]').click();
+      f.click('save-formation');
+    }
+    const input=f.q('#'+inputId),dialog=f.q('dialog.editor-dialog');
+    input.value='   ';
+    dialog.querySelector('footer .primary').focus();
+    f.click(submit);
+    assert.equal(f.saved(),before);
+    assert.ok(dialog.open);
+    const alert=dialog.querySelector('.form-feedback[role="alert"]:not([hidden])');
+    assert.ok(alert?.textContent.trim());
+    assert.ok(f.win.document.activeElement===input);
+    assert.equal(input.getAttribute('aria-invalid'),'true');
+    assert.ok(alert.id && input.getAttribute('aria-describedby')===alert.id);
+    if(inputId==='new-title') assert.equal(f.q('.sidebar').inert,false);
+    input.value=value;
+    input.dispatchEvent(new f.win.Event('input',{bubbles:true}));
+    assert.equal(input.hasAttribute('aria-invalid'),false);
+    assert.equal(input.hasAttribute('aria-describedby'),false);
+    assert.ok(alert.hidden);
+    f.key(input,'Enter');
+    assert.equal(f.q('.modal'),null);
+    assert.ok(f.saved().includes(value));
+  });
+}
+
+test('play, formation and annotation limits keep the dialog and draft, with reachable feedback',async t=>{
+  const data=starterWorkspace(),original=data.plays[0],players=original.players.slice(0,1);
+  original.annotations=Array.from({length:100},(_,i)=>({id:'note-'+i,text:'note',x:20,y:20}));
+  const spare={...original,players,routes:[],zones:[],annotations:[],ball:{...original.ball,holderId:players[0].id,receiverId:''}};
+  data.plays=[original,...Array.from({length:499},(_,i)=>({...spare,id:'play-'+i,book:'defense'}))];
+  data.formations=Array.from({length:100},(_,i)=>({id:'formation-'+i,book:'defense',name:'Formation '+i,players}));
+  const f=await fixture(t,{width:1024,raw:encodeWorkspace(data)}),before=f.saved();
+  for(const [open,inputId,submit,limit] of [
+    [()=>f.click('new'),'new-title','create-play',500],
+    [()=>f.click('save-formation'),'formation-name','confirm-formation',100],
+    [()=>openAnnotation(f),'annotation-text','create-text',100]
+  ]) {
+    open();
+    const input=f.q('#'+inputId);
+    input.value='保留输入';
+    f.click(submit);
+    const alert=f.q('dialog[open] .form-feedback[role="alert"]:not([hidden])');
+    assert.ok(alert?.textContent.includes(String(limit)),inputId);
+    assert.ok(f.win.document.activeElement===alert);
+    assert.ok(input.isConnected && input.value==='保留输入');
+    assert.equal(f.saved(),before);
+    f.click('close-modal');
+  }
+});
+
+for (const [locale,suffix] of [['zh-CN',' · 自定义'],['en',' · Custom']]) {
+  test(`the suggested ${locale} formation name is valid at the title limit`,async t=>{
+    const previous=getLocale(),data=starterWorkspace();
+    setLocale(locale,{persist:false});
+    t.after(()=>setLocale(previous,{persist:false}));
+    data.plays[0].formation=('X'.repeat(99-suffix.length)+'🏈').padEnd(100,'Y');
+    const f=await fixture(t,{raw:encodeWorkspace(data)});
+    f.click('save-formation');
+    const input=f.q('#formation-name'),suggestion=input.value;
+    assert.ok(suggestion.length<=input.maxLength && suggestion.isWellFormed());
+    assert.ok(suggestion.endsWith(suffix));
+    f.key(input,'Enter');
+    assert.equal(f.q('.modal'),null);
+    assert.equal(f.data().formations.at(-1).name,suggestion);
+  });
+}
+
+function rejectWorkspaceWrites(f) {
+  const storage=f.win.localStorage;
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+    getItem:key=>storage.getItem(key),removeItem:key=>storage.removeItem(key),
+    setItem(key,value){if(key===STORAGE_KEY) throw new Error('quota');storage.setItem(key,value);}
+  }});
+  return ()=>Object.defineProperty(globalThis,'localStorage',{configurable:true,value:storage});
+}
+
+const saveActions = {
+  formation(f) {
+    f.click('save-formation');
+    f.q('#formation-name').value='Quota test';
+    f.click('confirm-formation');
+  },
+  replacement(f) {
+    const selector=f.q('#apply-formation');
+    selector.value='builtin:I Formation';
+    selector.dispatchEvent(new f.win.Event('change',{bubbles:true}));
+    f.click('confirm-apply-formation');
+  },
+  defense(f) { f.click('add-defense-43'); },
+  personnel(f) {
+    const selector=f.q('#personnel-group');
+    selector.value='spread';
+    selector.dispatchEvent(new f.win.Event('change',{bubbles:true}));
+    f.click('apply-personnel');
+  },
+  async import(f) {
+    const data=f.data(),input=f.q('#import-input');
+    const raw=encodeWorkspace({...data,plays:[data.plays[0]],formations:[],roster:[],depthChart:{groups:[]}});
+    Object.defineProperty(input,'files',{value:[{size:raw.length,text:async()=>raw}],configurable:true});
+    input.dispatchEvent(new f.win.Event('change',{bubbles:true}));
+    await new Promise(resolve=>setImmediate(resolve));
+    f.click('confirm-import');
+  }
+};
+for(const [name,run] of Object.entries(saveActions)) {
+  test(`${name} preserves backup on a failed write and offers undo on success`,async t=>{
+    const f=await fixture(t,{raw:encodeWorkspace(starterWorkspace({demoDepth:true}))}),before=f.data();
+    const allowWrites=rejectWorkspaceWrites(f);
+    await run(f);
+    assert.deepEqual(f.data(),before);
+    assert.equal(f.q('.editor-status').dataset.state,'error');
+    assert.ok(f.q('#toast[data-type="error"] [data-action="download-json"]'));
+    assert.equal(f.q('#toast [data-action="undo-transaction"]'),null);
+    allowWrites();
+    f.click('retry-save');
+    assert.notDeepEqual(f.data(),before);
+    f.click('undo');
+    assert.deepEqual(f.data(),before);
+    await run(f);
+    assert.notDeepEqual(f.data(),before);
+    assert.ok(f.q('#toast [data-action="undo-transaction"]')?.dataset.transactionId);
+    f.click('undo-transaction');
+    assert.deepEqual(f.data(),before);
+  });
+}
 
 test('without showModal the fallback isolates all background roots and restores their prior inert state',async t=>{
   const f=await fixture(t,{native:false}),background=f.q('#cloud-root');

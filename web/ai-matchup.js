@@ -66,7 +66,10 @@ export function composeMatchup(offense, defense, mirrorDefense = false, palette 
 export function createMatchupView({ root, request, getCurrent, getData, isDirty, demo = false, onEditSuggestion }) {
   let active = false, result = null, activeScenario = 0, controller = null, generation = 0;
   const state = { offense: '', defense: '', perspective: '', coverage: 'unknown', mode: 'real_football', context: '', mirrorDefense: false, includeNotes: false, provider: 'deepseek', protocol: 'openai', model: modelDefaults.deepseek, apiKey: '', baseUrl: '', knowledgeQuery: '' };
-  let reportSnapshot = null, followupQuestion = '', discussion = [], showingReportSnapshot = false, handingOff = false, runError = '', lastRunWasFollowup = false;
+  let reportSnapshot = null, followupQuestion = '', discussion = [], showingReportSnapshot = false, handingOff = false, runError = '';
+  // Bind retries to the submitted scenario and draft. Retyping the same words
+  // creates a new draft, while re-rendering the textarea does not.
+  let followupAttempt = null, draftVersion = 0;
   let pinnedFocusId = '', scrollLinkObserver = null;
   const disconnectScrollLink = () => { scrollLinkObserver?.disconnect(); scrollLinkObserver = null; };
   const sessions = new Map();
@@ -101,7 +104,7 @@ export function createMatchupView({ root, request, getCurrent, getData, isDirty,
     const saved = sessions.get(id);
     Object.assign(state, saved?.fields || { offense:'', defense:'', perspective:'', coverage:'unknown', mode:'real_football', context:'', mirrorDefense:false, includeNotes:false, knowledgeQuery:'' });
     result=saved?.result || null; reportSnapshot=saved?.reportSnapshot || null; activeScenario=saved?.activeScenario || 0;
-    followupQuestion=saved?.followupQuestion || ''; discussion=saved?.discussion || []; showingReportSnapshot=false;runError='';
+    followupQuestion=saved?.followupQuestion || ''; discussion=saved?.discussion || []; showingReportSnapshot=false;runError='';followupAttempt=null;
     lastWorkspace=id;
   }
   function syncKnowledge() {
@@ -180,7 +183,9 @@ export function createMatchupView({ root, request, getCurrent, getData, isDirty,
   }
   function clearResult() {
     // Invalidation cancels the in-flight run, never erases a completed report.
-    generation++; controller?.abort(); controller = null; showingReportSnapshot = false; runError = ''; pinnedFocusId = ''; disconnectScrollLink();
+    generation++; controller?.abort(); controller = null; showingReportSnapshot = false; runError = ''; followupAttempt = null; pinnedFocusId = ''; disconnectScrollLink();
+    const error = root.querySelector('.ai-error');
+    if (error) { error.hidden = true; error.textContent = ''; }
     const results = active && root.querySelector('#ai-results');
     if (results) { results.setAttribute('aria-busy','false');results.innerHTML = resultHTML(); paintEvidence(); syncResultScrollLink(); }
     resetBusy();
@@ -278,9 +283,20 @@ export function createMatchupView({ root, request, getCurrent, getData, isDirty,
     if (scenarioNode) scrollLinkObserver.observe(scenarioNode);
     focusPills.forEach(pill => scrollLinkObserver.observe(pill));
   }
+  function failureHTML() {
+    if (!runError) return '';
+    const target = followupAttempt && result?.scenarios[followupAttempt.index];
+    const canRetry = !followupAttempt || (target && followupAttempt.question && !staleReport());
+    const scope = target ? ` · ${t('extra.scenario')} ${followupAttempt.index + 1}` : '';
+    const question = followupAttempt?.question || '';
+    const excerpt = question.length > 120 ? question.slice(0, 120) + '…' : question;
+    const context = target && question ? `<p><strong>${e(target.title)}</strong> · ${e(excerpt)}</p>` : '';
+    const retry = canRetry ? `<button type="button" data-ai-action="retry-analysis" ${controller ? 'disabled' : ''}>${t('analysis.retry')}${scope}</button>` : '';
+    return `<div class="ai-run-error" role="alert"><p>${e(runError)}</p>${context}${retry}</div>`;
+  }
   function resultHTML() {
     const waiting = controller ? `<div class="ai-run-status ai-model-waiting" role="status"><span class="ai-waiting-indicator" aria-hidden="true"></span><span>${t('analysis.waiting')}<small>${t('analysis.retainingReport')}</small></span></div>` : '';
-    const error = runError ? `<div class="ai-run-error" role="alert"><p>${e(runError)}</p><button type="button" data-ai-action="retry-analysis" ${controller || lastRunWasFollowup && staleReport() ? 'disabled' : ''}>${t('analysis.retry')}</button></div>` : '';
+    const error = failureHTML();
     if (!result) return `${error}${waiting || `<div class="ai-results-empty"><span class="ai-results-symbol" aria-hidden="true">↗</span><div><span class="ai-kicker">03 / SCENARIOS</span><h2>${t('analysis.prepare')}</h2><p>${t('analysis.prepareHint')}</p><small>${t('analysis.noModelYet')}</small></div></div>`}`;
     const scenario = result.scenarios[activeScenario];
     const ids = scenario.evidenceIds || [];
@@ -338,11 +354,10 @@ export function createMatchupView({ root, request, getCurrent, getData, isDirty,
     if (['offense','defense','provider','protocol','mirrorDefense'].includes(field)) render();
     else if (['coverage','context','knowledgeQuery'].includes(field)) refreshLocalSections();
   }
-  async function analyze({ followup = false } = {}) {
+  async function analyze(followup = null) {
     if (controller) return;
-    lastRunWasFollowup=followup;
     const showError = message => {
-      runError=message;
+      runError=message; followupAttempt=followup;
       const error = root.querySelector('.ai-error'); if (error) { error.textContent = message; error.hidden = false; }
       const results=root.querySelector('#ai-results');if(results)results.innerHTML=resultHTML();
     };
@@ -350,25 +365,25 @@ export function createMatchupView({ root, request, getCurrent, getData, isDirty,
     if (state.provider === 'custom' && !state.baseUrl.trim()) return showError((t("extra.enterTheCustomServiceUrl")));
     if (isDirty()) return showError((t("extra.saveUnsyncedPlaybookChangesBeforeAnalyzing")));
     const record = getCurrent(); if (!record) return showError((t("extra.selectAPlaybookFirst")));
-    if (followup && (!result || staleReport())) return showError(t('analysis.followupStale'));
-    if (followup && !followupQuestion.trim()) { root.querySelector('[data-ai-followup]')?.focus(); return showError(t('analysis.followupRequired')); }
+    if (followup && (!result?.scenarios[followup.index] || staleReport())) return showError(t('analysis.followupStale'));
+    if (followup && !followup.question) { showError(t('analysis.followupRequired')); root.querySelector('[data-ai-followup]')?.focus(); return; }
     const perspectiveParts = state.perspective ? state.perspective.split(/:(.*)/s) : [];
     const body = { locale: getLocale(), offensePlayId: state.offense, defensePlayId: state.defense, revision: record.revision, coverage: state.coverage, mode: state.mode, context: state.context, knowledgeQuery: state.knowledgeQuery, mirrorDefense: state.mirrorDefense, includeNotes: state.includeNotes, perspective: state.perspective ? { side: perspectiveParts[0], playerId: perspectiveParts[1] } : null, model: { provider: state.provider, protocol: state.protocol, model: state.model.trim(), apiKey: state.apiKey, baseUrl: state.baseUrl.trim() } };
-    const question=followup ? followupQuestion.trim() : '';
+    const question=followup?.question || '';
     if (followup) {
       // Keep the requested scenario explicit and fit beside a 32 KB reference
       // pack. The full report remains in this view; the model receives the
       // focused previous answer, not an ever-growing serialized transcript.
-      const source=result.scenarios[activeScenario];
+      const source=result.scenarios[followup.index];
       const focused=Object.fromEntries(['title','condition','observation','possibility','action','limitations'].map(field=>[field,String(source[field] || '').slice(0,300)]));
       focused.evidenceIds=(source.evidenceIds || []).slice(0,16);
-      body.followup={ question, scenarioIndex:0, sourceScenarioIndex:activeScenario,
+      body.followup={ question, scenarioIndex:0, sourceScenarioIndex:followup.index,
         offensePlayId:state.offense, defensePlayId:state.defense, revision:record.revision,
         previousReport:{summary:String(result.summary || '').slice(0,600),scenarios:[focused]} };
     }
     try { const pack = requestKnowledgePack(); if (pack) body.knowledgePack = pack; }
     catch (error) { return showError(t('analysis.importError', { message: error.message })); }
-    clearResult(); const run = generation;
+    clearResult(); followupAttempt=followup; const run = generation;
     const runSnapshot={key:inputKey(),workspaceId:record.id,revision:record.revision,offense:JSON.parse(JSON.stringify(selected().offense)),defense:JSON.parse(JSON.stringify(selected().defense)),options:analysisOptions()};
     controller = new AbortController();
     const runController = controller;
@@ -381,7 +396,11 @@ export function createMatchupView({ root, request, getCurrent, getData, isDirty,
       const response = await request(`/api/workspaces/${encodeURIComponent(record.id)}/matchup-analysis`, { method: 'POST', body, signal: runController.signal });
       if (!active || generation !== run) return;
       result = response; reportSnapshot=runSnapshot; activeScenario = 0; showingReportSnapshot=false;
-      if (question) { discussion=[...discussion,{question,summary:response.summary || response.scenarios?.[0]?.possibility || ''}]; followupQuestion=''; }
+      followupAttempt=null;
+      if (question) {
+        discussion=[...discussion,{question,summary:response.summary || response.scenarios?.[0]?.possibility || ''}];
+        if (followup.draftVersion === draftVersion) followupQuestion='';
+      }
       else discussion=[];
       const results = root.querySelector('#ai-results'); if (results) results.innerHTML = resultHTML(); pinnedFocusId = ''; paintEvidence(); enterResults('.ai-result-card'); syncResultScrollLink();
     } catch (err) {
@@ -421,7 +440,11 @@ export function createMatchupView({ root, request, getCurrent, getData, isDirty,
     if (pill && !pinnedFocusId) paintEvidence();
   });
   root.addEventListener('input', event => {
-    if(event.target.matches('[data-ai-followup]')) {followupQuestion=event.target.value;return;}
+    if (event.target.matches('[data-ai-followup]')) {
+      followupQuestion = event.target.value;
+      draftVersion++;
+      return;
+    }
     const node = event.target.closest('[data-ai-field]'); if (node && (node.tagName === 'INPUT' && node.type !== 'checkbox' || node.tagName === 'TEXTAREA')) setField(node);
   });
   root.addEventListener('change', event => { if (event.target.matches('[data-knowledge-import]')) { importKnowledgeFile(event.target.files?.[0]); return; } const node = event.target.closest('[data-ai-field]'); if (node && (node.tagName === 'SELECT' || node.type === 'checkbox')) setField(node); });
@@ -441,8 +464,11 @@ export function createMatchupView({ root, request, getCurrent, getData, isDirty,
       if(results)results.innerHTML=resultHTML();
       return;
     }
-    if(event.target.closest('[data-ai-action="followup"]')){analyze({followup:true});return;}
-    if(event.target.closest('[data-ai-action="retry-analysis"]')){analyze({followup:lastRunWasFollowup});return;}
+    if (event.target.closest('[data-ai-action="followup"]')) {
+      analyze({index:activeScenario,question:followupQuestion.trim(),draftVersion});
+      return;
+    }
+    if(event.target.closest('[data-ai-action="retry-analysis"]')){analyze(followupAttempt);return;}
     if(event.target.closest('[data-ai-action="edit-suggestion"]')){editSuggestion();return;}
     if(event.target.closest('[data-ai-action="report-board"]')){showingReportSnapshot=!showingReportSnapshot;render();return;}
     if(event.target.closest('[data-ai-action="view-report"]')){

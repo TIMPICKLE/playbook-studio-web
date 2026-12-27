@@ -34,14 +34,15 @@ test('captured edits present the latest pointer, linked routes and raised pieces
   }
   try {
     // Match the production vector fallback: a desktop canvas API without WebGL.
-    const ready=new Promise(resolve=>{
-      const observer=new win.MutationObserver(()=>{
-        if(doc.querySelector('.digital-token-overlay')){observer.disconnect();resolve();}
-      });
-      observer.observe(doc.body,{subtree:true,childList:true});
-    });
     await import('../web/app.js?digital-gesture-frame');
-    await ready;
+    // The editor replaces the field subtree during startup. A body observer
+    // can miss the fallback mount in happy-dom. Wait for the actual layer
+    // without advancing the manual animation clock used by the assertions.
+    const deadline = Date.now() + 10000;
+    while (!doc.querySelector('.digital-token-overlay') && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    assert.ok(doc.querySelector('.digital-token-overlay'), 'the vector fallback mounted');
     nextFrame();
 
     const field=doc.querySelector('#field'),stage=field.querySelector('.pitch-stage');

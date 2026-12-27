@@ -92,7 +92,7 @@ Requests consume your selected provider's credits. The application handles state
 1. Open the play you want to work on and select **AI**. On desktop, AI and properties share a task area, with an optional floating panel. Touch users can collapse the panel to inspect the field. Type an instruction, or dictate it if the browser supports speech recognition. Review dictated text before sending.
 2. Describe the goal, such as “Add a complete 4-3 defense to this Mesh diagram while retaining the offense and its routes.” You do not need internal IDs or manually placed new players.
 3. Inspect the response. Data edits show a diagram preview or change list; view and rehearsal controls report the executed state; file workflows show **Continue**.
-4. For data edits, rehearse the preview when available, then **Apply** or **Discard**. An applied group can be undone together.
+4. Review the proposed changes and rehearse or compare them when available. **Apply** and **Discard** stay above the composer as you scroll. Select the pending count to jump to the preview. On touch screens, use **See field** to collapse the conversation and **Back to preview** to return.
 5. If relevant objects, personnel or formations change while the proposal is pending, regenerate or inspect the refreshed preview before applying.
 
 The edit and Madden search examples express a preference, not a capability switch. You can search offensive catalog plays while viewing a defensive diagram. Actual permissions and device conditions still apply.
@@ -122,6 +122,8 @@ The edit and Madden search examples express a preference, not a capability switc
 ### Convert images & PDFs into editable plays
 
 **Import** offers two paths: load playbook JSON without a model, or open the separate image/PDF dialog with a vision model and API key.
+
+If your current model cannot process images, select **Model settings** to switch to a vision model. Returning to the same playbook preserves your pages, game rules and notes. Images are sent only when you select **Analyze plays**.
 
 From Home or the editor, open **Import → Choose images or PDF**. Pick or drop files (25 MB per file, six pages per batch). No chat attachment is needed. Select game rules or use auto-detection, optionally add instructions, and check **Model settings**. Starting analysis sends page images and crops to the provider and may incur charges.
 
@@ -155,8 +157,8 @@ A pending preview does not save the play. The assistant's dedicated undo can exp
 ### Continuous conversation and drafts
 
 - Before applying, continue with “Two yards deeper” or “Move that receiver left.” Changes accumulate in the same draft and still require confirmation. Collapsing the assistant does not discard the proposal.
-- Select whole conversational change groups, choose **Update preview**, then apply. If a later group depends on an excluded earlier step, retain the required group rather than committing an incomplete edit. You can also revert the latest step or discard the proposal.
-- History distinguishes pending, applied, undone and failed turns. Execution shows factual stages; failures retain recoverable input and valid proposals. Ambiguous targets can be checked through candidate choices.
+- Select the turns you want to keep, choose **Update preview**, then **Apply**. If a later turn depends on an earlier one, keep both. Review all committed changes in the receipt. One undo reverses the group.
+- Open the conversation history to review each instruction and its status. A failed request leaves earlier proposals intact. Retrying sends the original instruction and preserves any new draft in the composer.
 - Conversations are isolated by workspace and play. Returning to a play restores its in-page history. Switching plays or changing relevant objects requires a fresh preview; proposals cannot be applied to a different diagram. Conversations remain in page memory and do not survive refresh.
 
 Recent exchanges and valid targets are supplied to the model, but this does not guarantee reliable pronoun resolution by every provider. Check the highlighted target and preview. See the [UX report](UX_REDESIGN.md) for validation limits.
@@ -165,7 +167,7 @@ Recent exchanges and valid targets are supplied to the model, but this does not 
 
 The board assistant no longer stops at **six model requests or ten tool calls**, and it has no 90-second total task deadline. Useful queries can continue. After three consecutive rounds without new valid information, it asks the model to conclude from the evidence or clarify. Each model HTTP request and response read still has a 90-second timeout. You can cancel at any time.
 
-Expand **View process** to inspect reads, resolution, previews, summaries and validation errors. This is not a display of model-internal reasoning. When the assistant repeats a lookup, selects the wrong person or finds no new material, a more specific target is usually more useful than resending the same sentence.
+Expand **Activity** to review each turn’s board reads, player lookups, preview checks and issues. The panel omits raw tool parameters, provider data and internal model reasoning. If the wrong player is selected, pick a candidate or clarify the position.
 
 ## Matchup analysis: facts before scenarios
 
@@ -263,7 +265,7 @@ Keys remain in current page memory. The no-sign-in version requests the provider
 | A player is missing or the wrong repeated role is selected | Add offensive/defensive side, left/right, name or number. Check the actual marker in the preview |
 | The play is only a source image | Use a reconstructed editable entry or the existing conversion workflow. Opening conversion does not mean all images have been recognized |
 | Applying says the play has changed | Relevant objects, personnel or formations changed. Regenerate and inspect the preview |
-| Continue after collapsing the panel | Reopen the assistant, inspect the pending proposal and continue. Only an explicit discard cancels the draft |
+| Continue after collapsing the panel | Reopen the assistant on the same play. Switching plays requires a fresh preview. Refreshing the page clears the conversation and pending changes |
 | Selected groups require an earlier step | Keep the group that creates the target or prerequisite, then update the preview; do not bypass validation |
 | The report is marked outdated | Review its original diagram for reference; analyze the current input before following up or preparing edits |
 | No references match | Check concept terms, coverage assumptions and query words, or import relevant material. Missing references must not be fabricated |

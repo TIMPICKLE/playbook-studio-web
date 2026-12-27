@@ -19,7 +19,7 @@ import { requestBoardAssistant } from './assistant-provider.js';
 import { loadAssistantCatalog, resolveMaddenResults } from './assistant-search.js';
 import { hasEditableTrace, getEditableEntry, loadEditableEntries, spaceMaddenLine, teamDisplayName } from './madden-model.js';
 import { maddenLoadingCopy } from './locales/madden-loading.js';
-import { feedback, feedbackBox } from './ui.js';
+import { feedback, feedbackBox, resetFeedback } from './ui.js';
 import { SharedWorkspace, cloudMode, request } from './cloud.js';
 import { startGuestWorkspace } from './guest-workspace.js';
 import { homeSide, playMatcher, playSearchLabel } from './studio-home.js';
@@ -226,13 +226,14 @@ async function importMadden(entry, {adoptScope = false,signal} = {}) {
   catch { return {ok:false,message:maddenLoadingCopy(getLocale()).failed}; }
   const blocked=maddenImportBlocked(target);
   if (blocked) return {ok:false,message:blocked};
-  if (state.data.plays.some(p => (hasEditableTrace(entry.id) ? p.diagramSource : p.reference)?.catalogId === entry.id)) { toast(t("feedback.this_play_is_already_in_the_current_playbook"), { type: 'success' }); return; }
+  if (state.data.plays.some(p => (hasEditableTrace(entry.id) ? p.diagramSource : p.reference)?.catalogId === entry.id)) { toast(t("feedback.this_play_is_already_in_the_current_playbook")); return; }
   if (state.data.plays.length >= 500) return { ok: false, message: t("feedback.a_playbook_can_hold_at_most_500_plays_remove_some_befor") };
   const plan = prepareEditorActions({...editorSnapshot(),catalogRows:[entry]},[{kind:'catalog_import',catalogId:entry.id}],{idFactory:uid,locale:getLocale(),now:new Date().toISOString()});
   const transaction=commitEditorPlan(plan,{adoptScope});
+  if (!transaction) return {ok:false,message:maddenLoadingCopy(getLocale()).failed};
   const play = current();
   const checkpoint = history.past.at(-1);
-  return { ok: true,transactionId:transaction?.id, canUndo: () => canEdit() && history.past.at(-1) === checkpoint,
+  return { ok: true,transactionId:transaction.id, canUndo: () => canEdit() && history.past.at(-1) === checkpoint,
     undo: () => { if (canEdit() && history.past.at(-1) === checkpoint) return restoreHistory('undo');return false; },
     view: () => { choose(play.id); landImportedPlayCard($('.play-list'), play.id); $('#main-content')?.focus(); }
   };
@@ -792,8 +793,7 @@ function commitEditorPlan(plan, {adoptScope = false} = {}) {
 function applyWorkspaceActions(commands) {
   try {
     const plan = prepareEditorActions(editorSnapshot(),commands,{idFactory:uid,locale:getLocale(),now:new Date().toISOString()});
-    commitEditorPlan(plan);
-    return plan;
+    return commitEditorPlan(plan) ? plan : null;
   } catch(error) {toast(error.message,{type:'warning'});return null;}
 }
 function operationContext(operations) {
@@ -947,7 +947,8 @@ function editorInteractionReply(plan, checkFilmVersion) {
 function mountBoardAssistant() {
   const host = $('#field');
   if (!boardAssistant) {
-    let offered = new Map();
+    // A search card owns its authorization for as long as the assistant retains that reply.
+    const offered = new WeakMap();
     boardAssistant = createBoardAssistant({
       host,
       getContext: () => ({scope: assistantScope(), play:current(), selectedPlayerIds:selectedPlayerIds(current(),selection), title: current().title, readOnly: !canEdit(), serverProxy:cloudMode(),dockHost:boardLayout.getState().expanded||isCompactWorkspace()?null:$('#properties-panel')}),
@@ -1078,9 +1079,12 @@ function mountBoardAssistant() {
           const catalog = await loadAssistantCatalog();
           checkScope();
           const cards = resolveMaddenResults(catalog, result.matches);
-          offered = new Map(cards.map(card => [card.id, {scope, entry: card.entry}]));
-          const added = new Set(state.data.plays.map(p => p.diagramSource?.catalogId || (p.reference && !hasEditableTrace(p.reference.catalogId) ? p.reference.catalogId : null)));
-          return {kind: 'search', items: cards.map(card => ({...card, title: card.name, added: added.has(card.id)}))};
+          return {kind: 'search', items: cards.map(({entry, ...card}) => {
+            const sourceKey = hasEditableTrace(entry.id) ? 'diagramSource' : 'reference';
+            const offer = {isAdded: () => state.data.plays.some(play => play[sourceKey]?.catalogId === entry.id)};
+            offered.set(offer, {scope, entry});
+            return {...card, title: card.name, offer};
+          })};
         }
         if (['clarify', 'answer', 'handoff'].includes(result.kind)) {
           if (result.kind === 'handoff') return {...result, context: {...result.context, instruction: result.context?.instruction || prompt}};
@@ -1166,9 +1170,9 @@ function mountBoardAssistant() {
         if (!cloudMode()) analysisView?.onData?.(state.data,{id:'demo',revision:localRevision,title:state.data.team.name});
         if(await navigateWorkspace('analysis'))analysisView?.selectPlay(play, resolveHandoffContext(state.data.plays, result?.context));
       },
-      async onAdd(id) {
-        const card = offered.get(id);
-        if (!card || card.scope !== assistantScope() || !canEdit()) return false;
+      async onAdd(id, offer) {
+        const card = offered.get(offer);
+        if (!card || card.entry.id !== id || card.scope !== assistantScope() || !canEdit()) return false;
         if (draft || drag) throw Error(t('assistant.finishDrawing'));
         const result = await importMadden(card.entry);
         if (result?.message) throw Error(result.message);
@@ -1235,7 +1239,7 @@ async function startPlayDesign(initial={}) {
         markFirstTask('createdPlay');
         if (copy.routes.length) markFirstTask('routeAdded');
         landImportedPlayCard($('.play-list'),copy.id);
-        if (scope || localSaveStatus.kind!=='error') toast(name,{type:'success',undo:true});
+        showEditSuccess(name);
       },
     });
     session.close=designer.close;
@@ -1266,7 +1270,7 @@ async function startVisionImport() {
     const {openVisionImport} = await import('./vision-import-controller.js');
     guard(initial);
     openVisionImport({getData:()=>state.data, canEdit, workspaceId, request:initial ? request : undefined,
-      openSettings:()=>boardAssistant?.openSettings(),
+      openSettings:options=>boardAssistant?.openSettings(options),
       async commit(plays,expected) {
         guard(expected);
         if (expected) await shared.sync.refreshForProposal();
@@ -1274,13 +1278,14 @@ async function startVisionImport() {
         const copies = prepareBatch(state.data,plays,!!expected);
         const name = uxCopy(`Import ${copies.length} plays`,`导入 ${copies.length} 套战术`);
         selection = null; tool = 'select'; query = filter = formationFilter = '';
-        edit((_play,data)=>{
+        const receipt=edit((_play,data)=>{
           data.plays.push(...copies);
           state.selectedId = copies[0].id;
           book = copies[0].book;
         },{name});
+        if (!receipt) throw Error(t('assistant.boardChanged'));
         landImportedPlayCard($('.play-list'),copies[0].id);
-        toast(name,{type:'success',undo:true});
+        showEditSuccess(name);
       }
     });
   } catch(error) { toast(error.message,{type:'error'}); }
@@ -1400,6 +1405,10 @@ function visibleSaveStatus() {
   return localSaveStatus.kind === 'error'
     ? { kind: 'error', label: field + ' · ' + localSaveStatus.label }
     : { kind: 'unsaved', label: field };
+}
+function showEditSuccess(message) {
+  // Keep a failed write's backup action available while the edit lives in memory.
+  if (visibleSaveStatus().kind !== 'error') toast(message, {type:'success',undo:true});
 }
 function editorStatus({kind, label} = visibleSaveStatus()) {
   const icon = {error:'!', saved:'✓', readonly:'◉'}[kind] || '◌';
@@ -1544,7 +1553,18 @@ function edit(fn, { redraw = true, name = '', source = 'manual', transition = nu
   save(); if (redraw) render({ boardTransition }); else refreshMetadata();
   return transaction;
 }
-function choose(id) { cancelFieldGesture(); if(id===state.selectedId){panels.close();return;} if (!confirmDraft(() => choose(id))) return; resetAnimation(); draft = null; selection = null; state.selectedId = id; panels.close({focus:false}); tool = 'select'; render(); }
+function focusSelectedPlay() {
+  if (panels.active) panels.close({focus:false});
+  $('#field .pitch-svg')?.focus({preventScroll:true});
+}
+function choose(id, {focusField=false} = {}) {
+  cancelFieldGesture();
+  if (id === state.selectedId) { panels.close(); return; }
+  if (!confirmDraft(() => choose(id, {focusField}))) return;
+  resetAnimation(); draft = null; selection = null; state.selectedId = id;
+  panels.close({focus:false}); tool = 'select'; render();
+  if (focusField) focusSelectedPlay();
+}
 function restore(next) {
   const previous = current(), field = $('#field .pitch-svg');
   const localField = field && renderedPlayId === previous.id && canRefreshHistoryField(state, next);
@@ -1620,6 +1640,9 @@ function render({restoringHistory = false, historyFrame = null, boardTransition 
   const hasBoardTransition = Boolean(transitionFrame);
   clearHistoryTransition();
   const p = current(); if (!p) return;
+  if (renderedPlayId && renderedPlayId !== p.id) {
+    tool = 'select'; multiSelectMode = false; selectionCandidates = []; confirmedFieldTarget = null;
+  }
   if (rehearsal && !getFilmTimeline(p).hasMotion) rehearsal = false;
   saveEditorSession();
   clearAssistantPreview();
@@ -2046,8 +2069,22 @@ function bindField() {
     }
     // Route handles are siblings of their route, so pick() correctly returns
     // no object for them. Resolve the handle before classifying empty turf.
-    if (event.pointerType === 'touch' && tool === 'select' && !hit && !point) { selection=null;refreshSelection();return; }
+    if (event.pointerType === 'touch' && tool === 'select' && !hit && !point) {
+      // Keep the turf node attached until the board's pinch listener sees it.
+      if (selection) {
+        selection = null;
+        requestAnimationFrame(() => { if (field.isConnected && !selection && !drag) refreshSelection(); });
+      } else updateCanvasHint();
+      return;
+    }
     event.preventDefault();
+    // Selection redraws the SVG before touchstart, detaching the original target.
+    // Claim only a single-finger object drag there so native pan cannot cancel it.
+    if (event.pointerType === 'touch' && tool === 'select' && (point || (hit && hit.type !== 'route'))) {
+      event.target.addEventListener('touchstart', touch => {
+        if (touch.cancelable && touch.touches.length === 1) touch.preventDefault();
+      }, {once:true, passive:false});
+    }
     if (tool === 'zone' || point || hit) field.setPointerCapture?.(event.pointerId);
     const gesture = { field, base: current(), start: at, pointerId: event.pointerId, selectionBefore: selection };
     if (tool === 'zone') { drag = { ...gesture, type: 'new-zone', zoneId: uid() }; return; }
@@ -2271,6 +2308,30 @@ function openModal(title, body, footer = '', wide = false) {
   initial?.focus({ preventScroll: true });
   return dialog;
 }
+function clearDialogError(event) {
+  const input = event.currentTarget;
+  input.removeAttribute('aria-invalid');
+  input.removeAttribute('aria-describedby');
+  resetFeedback(input.closest('.editor-dialog'));
+}
+function dialogError(message, input) {
+  const dialog = $('#modal-root .editor-dialog');
+  const box = dialog.querySelector('.form-feedback');
+  // Keep field feedback next to the input even in a long, scrollable dialog.
+  if (input) {
+    input.closest('label').after(box);
+    box.id = 'editor-field-error';
+    input.setAttribute('aria-invalid', 'true');
+    input.setAttribute('aria-describedby', box.id);
+    input.addEventListener('input', clearDialogError, {once:true});
+  } else {
+    // A capacity limit cannot be fixed by changing the input.
+    box.tabIndex = -1;
+  }
+  feedback(message, 'error', dialog);
+  (input || box).focus();
+  box.scrollIntoView?.({block:'nearest'});
+}
 function closeModal() {
   const root = $('#modal-root'), dialog = root.querySelector('dialog'), previous = root._previous;
   root._previous = null;
@@ -2281,7 +2342,8 @@ function closeModal() {
   for (const [node, inert] of root._inert || []) node.inert = inert;
   root._inert = null;
   document.body.classList.remove('modal-open'); $('#print-root').innerHTML = '';
-  const focusTarget = previous?.isConnected && !previous.closest('[hidden],[inert]') ? previous : $('#app:not([hidden]) #main-content');
+  const opener = previous?.closest('details:not([open])')?.querySelector('summary') || previous;
+  const focusTarget = opener?.isConnected && !opener.closest('[hidden],[inert]') ? opener : $('#app:not([hidden]) #main-content');
   focusTarget?.focus?.({ preventScroll: true });
   document.dispatchEvent(new window.Event('playbook:modal-closed'));
 }
@@ -2671,14 +2733,14 @@ function deleteSelected() {
     const ids=selectedPlayerIds(current(),selection);
     try {
       const name=getLocale()==='en'?`Delete ${ids.length} players`:`删除 ${ids.length} 名球员`;
-      if(commitSelectionChange({kind:'players_remove',playerIds:ids},name,{clear:true}))toast(getLocale()==='en'?`${name}. Undo is available.`:`已${name}，可撤销恢复。`,{type:'success'});
+      if(commitSelectionChange({kind:'players_remove',playerIds:ids},name,{clear:true}))showEditSuccess(getLocale()==='en'?`${name}. Undo is available.`:`已${name}，可撤销恢复。`);
     }catch(error){toast(error.message,{type:'warning'});}
     return;
   }
   if (!selection || !selectedObject()) return;
   const selected = selection;
   const result = applyPlayCommand({kind:'object_remove',objectType:selected.type,objectId:selected.id});
-  if (result) { selection=null;refreshSelection();toast(t("modal.object_deleted_undo_to_restore_it"), {type:'success'}); }
+  if (result) { selection=null;refreshSelection();showEditSuccess(t("modal.object_deleted_undo_to_restore_it")); }
 }
 
 const actions = {
@@ -2704,7 +2766,7 @@ const actions = {
       });
     }
     const assigned=assignedItems.length,cleared=changes.length-assigned;
-    toast(t(cleared?'editor.chart_applied_changes':'editor.chart_applied', { count: assigned,assigned,cleared, name: group.name }), { type: 'success',undo:true });
+    showEditSuccess(t(cleared?'editor.chart_applied_changes':'editor.chart_applied', { count: assigned,assigned,cleared, name: group.name }));
   },
   'local-recovery': localRecoveryModal,
   'download-original': downloadOriginal,
@@ -2720,7 +2782,7 @@ const actions = {
   },
   'convert-reference': async () => {
     const outcome = await convertReference();
-    if (outcome?.ok) toast(t("feedback.editable_copy_created_the_original_is_retained_undo_is_"), { type: 'success',undo:true });
+    if (outcome?.ok && outcome.canUndo()) showEditSuccess(t("feedback.editable_copy_created_the_original_is_retained_undo_is_"));
     else if (outcome?.message) toast(outcome.message, { type: 'warning' });
   },
   'compare-source': () => {
@@ -2735,8 +2797,7 @@ const actions = {
       toast(result.reason === 'already-spaced' ? t("feedback.line_spacing_is_already_sufficient") : t("feedback.the_line_cannot_be_safely_adjusted_automatically_please"), { type: 'warning' });
       return;
     }
-    applyPlayCommand({kind:'line_space'});
-    toast(t("feedback.line_and_nearby_player_spacing_adjusted_undo_is_availab"), { type: 'success',undo:true });
+    if (applyPlayCommand({kind:'line_space'})) showEditSuccess(t("feedback.line_and_nearby_player_spacing_adjusted_undo_is_availab"));
   },
   'madden-library': () => { resetAnimation(); if (confirmDraft(() => {panels.close({focus:false});maddenLibrary.open();})) {panels.close({focus:false});maddenLibrary.open();} },
   'clear-filters': () => { query=''; filter=''; formationFilter=''; render(); },
@@ -2779,23 +2840,49 @@ const actions = {
   undo: () => restoreHistory('undo'), redo: () => restoreHistory('redo'),
   'undo-transaction': node => { if(node.dataset.transactionId===history.info()?.id)restoreHistory('undo');else toast(uxCopy('A later edit exists. Use the main Undo control to review it.','之后已有新修改，请使用主撤销按钮确认撤销范围。'),{type:'info'}); },
   'retry-save': () => {if(cloudMode())shared?.sync?.flush();else if(save())toast(t('editor.saved_locally'),{type:'success'});},
-  mirror: () => { applyPlayCommand({kind:'play_mirror'}); toast(t("modal.players_routes_zones_and_annotations_mirrored"), { type: 'success',undo:true }); },
-  duplicate: () => applyWorkspaceActions([{kind:'play_duplicate',playId:current().id,title:`${current().title} · 副本`.slice(0,120)}]),
+  mirror: () => { if (applyPlayCommand({kind:'play_mirror'})) showEditSuccess(t("modal.players_routes_zones_and_annotations_mirrored")); },
+  duplicate: () => {
+    const plan = applyWorkspaceActions([{kind:'play_duplicate',playId:current().id}]);
+    if (!plan) return;
+    landImportedPlayCard($('.play-list'), plan.selectedId);
+    focusSelectedPlay();
+    showEditSuccess(plan.summary);
+  },
   'clear-selection': () => {if(!confirmDraft(()=>actions['clear-selection']()))return; selection=null;draft=null;tool='select';multiSelectMode=false;selectionCandidates=[];refreshSelection();syncEditorChrome();},
   grid: () => executeEditorLocal([{kind:'view_set',grid:viewSettings().showGrid===false}]),
   theme: () => executeEditorLocal([{kind:'view_set',theme:viewSettings().fieldTheme==='light'?'dark':'light'}]),
   'finish-route': finishRoute, 'cancel-draft': () => { draft=null;previewPoint=null;tool='select';renderField();syncEditorChrome(); },
   'delete-selection': deleteSelected,
   'create-play': () => {
-    if (state.data.plays.length >= 500) { toast(t("modal.the_playbook_can_contain_at_most_500_plays"), { type: 'warning' }); return; }
+    if (state.data.plays.length >= 500) return dialogError(t('modal.the_playbook_can_contain_at_most_500_plays'));
     const title = $('#new-title').value.trim(), b = $('#new-book').value, form = $('#new-formation').value, count = Number($('#new-count').value);
     const rawCategory = $('#new-category')?.value.trim() || '';
-    if (!title) { feedback(t("modal.enter_a_play_name_before_creating_it")); $('#new-title').focus(); return; }
-    closeModal(); applyWorkspaceActions([{kind:'play_create',title,book:b,formation:form,count,...(rawCategory ? { category: rawCategory } : {})}]);
+    if (!title) return dialogError(t('modal.enter_a_play_name_before_creating_it'), $('#new-title'));
+    if (!applyWorkspaceActions([{kind:'play_create',title,book:b,formation:form,count,...(rawCategory ? { category: rawCategory } : {})}])) return;
+    closeModal();
+    focusSelectedPlay();
   },
-  'create-text': node => { const value = $('#annotation-text').value.trim(); if (!value) { toast(t("modal.enter_annotation_text"), { type: 'warning' }); return; } closeModal(); const result=applyPlayCommand({kind:'annotation_add',text:value,x:Number(node.dataset.x),y:Number(node.dataset.y)}); if(result){selection={type:'annotation',id:result.createdId};tool='select';refreshSelection();} },
-  'save-formation': () => openModal(t("modal.save_custom_formation"), `<p class="muted small">${t("modal.only_starting_positions_labels_and_colors_are_save")}</p><label class="form-field"><span>${t("modal.formation_name")}</span><input id="formation-name" value="${e(current().formation)} · 自定义" maxlength="100"></label>`, `<button class="button primary" data-action="confirm-formation">${t("modal.save_formation")}</button>`),
-  'confirm-formation': () => { const name = $('#formation-name').value.trim(); if (!name) return; if (state.data.formations.length >= 100) { toast(t("editorExtra.at_most_100_custom_formations_can_be_saved"), { type: 'warning' }); return; } closeModal(); applyWorkspaceActions([{kind:'formation_save',name}]); toast(t("editorExtra.custom_formation_saved_and_available_for_new_"), { type: 'success' }); },
+  'create-text': node => {
+    const input = $('#annotation-text'), value = input.value.trim();
+    if (current().annotations.length >= 100) return dialogError(uxCopy('A play can contain at most 100 annotations.', '每个战术最多添加 100 条标注。'));
+    if (!value) return dialogError(t('modal.enter_annotation_text'), input);
+    closeModal();
+    const result=applyPlayCommand({kind:'annotation_add',text:value,x:Number(node.dataset.x),y:Number(node.dataset.y)});
+    if(result){selection={type:'annotation',id:result.createdId};tool='select';refreshSelection();}
+  },
+  'save-formation': () => {
+    const suffix = ' · ' + t('editor.custom_formation');
+    const name = current().formation.slice(0, 100 - suffix.length).replace(/[\uD800-\uDBFF]$/, '').trimEnd() + suffix;
+    openModal(t("modal.save_custom_formation"), `<p class="muted small">${t("modal.only_starting_positions_labels_and_colors_are_save")}</p><label class="form-field"><span>${t("modal.formation_name")}</span><input id="formation-name" value="${e(name)}" maxlength="100"></label>`, `<button class="button primary" data-action="confirm-formation">${t("modal.save_formation")}</button>`);
+  },
+  'confirm-formation': () => {
+    const input = $('#formation-name'), name = input.value.trim();
+    if (state.data.formations.length >= 100) return dialogError(t('editorExtra.at_most_100_custom_formations_can_be_saved'));
+    if (!name) return dialogError(uxCopy('Enter a formation name.', '请输入阵型名称。'), input);
+    if (!applyWorkspaceActions([{kind:'formation_save',name}])) return;
+    closeModal();
+    showEditSuccess(t('editorExtra.custom_formation_saved_and_available_for_new_'));
+  },
   'add-defense-43': confirmed => {
     if (current().players.filter(p => p.side !== 'defense').length + 11 > 40) { toast(t("editorExtra.adding_the_defense_would_exceed_40_player_mar"), { type: 'warning' }); return; }
     const defenders=new Set(current().players.filter(p=>p.side==='defense').map(p=>p.id)), routes=current().routes.filter(r=>defenders.has(r.playerId)).length;
@@ -2806,8 +2893,8 @@ const actions = {
     const hadDefense = current().players.some(p => p.side === 'defense');
     const updated = withDefense43(current(), { reset: hadDefense });
     selection = null; tool = 'select';
-    edit(p => Object.assign(p, updated), { transition: hadDefense ? 'formation' : null });
-    toast(`${hadDefense ? t("editorExtra.reset") : t("editorExtra.added")}${t("editorExtra.4_3_defense_4_linemen_3_linebackers_4_defensi")}`);
+    const receipt=edit(p => Object.assign(p, updated), { transition: hadDefense ? 'formation' : null });
+    if (receipt) showEditSuccess(`${hadDefense ? t("editorExtra.reset") : t("editorExtra.added")}${t("editorExtra.4_3_defense_4_linemen_3_linebackers_4_defensi")}`);
   },
   opponents: () => {
     const side = current().book === 'defense' ? 'offense' : 'defense', remove = current().players.some(v => v.side === side);
@@ -2816,7 +2903,14 @@ const actions = {
     applyPlayCommand({kind:'opponents_set',enabled:!remove,count:getPlayLeague(current())});
   },
   'delete-play': () => { if (state.data.plays.length === 1) { toast(t("editorExtra.keep_at_least_one_play"), { type: 'warning' }); return; } openModal(t("modal.delete_this_play"), `<p>${t("editorExtra.delete")}${e(current().title)}${t("editorExtra.this_change_can_be_undone")}</p>`, `<button class="button subtle" data-action="close-modal">${t("modal.cancel")}</button><button class="button danger" data-action="confirm-delete">${t("modal.delete_play")}</button>`); },
-  'confirm-delete': () => { const playId=current().id;closeModal();applyWorkspaceActions([{kind:'play_delete',playId}]); },
+  'confirm-delete': () => {
+    const playId = current().id;
+    closeModal();
+    const plan = applyWorkspaceActions([{kind:'play_delete',playId}]);
+    if (!plan) return;
+    focusSelectedPlay();
+    showEditSuccess(plan.summary);
+  },
   import: importMenu,
   'design-play': () => {
     const side = $('#new-book').value, formation = $('#new-formation').value, count = Number($('#new-count').value);
@@ -2879,7 +2973,8 @@ document.addEventListener('click', event => {
     if (at != null) seekTimeline({value:at}, true);
     return;
   }
-  if (name === 'choose') return choose(value);
+  if (name === 'choose') return choose(value,{focusField:true});
+  if (name === 'book' && value === book) return;
   if (['book','new','import','add-player','add-defense-43','opponents','mirror','duplicate','select-route','delete-selection','delete-play','apply-personnel','space-madden-line','save-formation'].includes(name)
     && !confirmDraft(() => node.click())) return;
   if (name === 'book') { executeEditorLocal([{kind:'filter_set',book:value}]); return; }
@@ -2967,7 +3062,7 @@ document.addEventListener('change', event => {
     const opponents = current().players.filter(player => player.side === (current().book === 'defense' ? 'offense' : 'defense'));
     const retainedOpponents = opponents.length && opponents.every(player => preview.players.some(retained => retained.id === player.id));
     const effects = t('editor.formation_replace_effect', {routes:removedCount('routes'),zones:removedCount('zones'),annotations:removedCount('annotations'),opponents:retainedOpponents ? t('editor.formation_opponents_retained') : ''});
-    const apply = () => { closeModal(); if (applyPlayCommand(command)) toast(t('editorExtra.formation_replaced_and_routes_and_annotations'), {type:'success'}); };
+    const apply = () => { closeModal(); if (applyPlayCommand(command)) showEditSuccess(t('editorExtra.formation_replaced_and_routes_and_annotations')); };
     if (current().routes.length || current().zones.length || current().annotations.length) {
       actions['confirm-apply-formation'] = () => { delete actions['confirm-apply-formation']; apply(); };
       input.value = '';
@@ -3081,14 +3176,14 @@ function reviewPendingImport() {
     selection = null;
     book = batch.plays[0].book;
     query = ''; filter = ''; formationFilter = '';
-    edit((play, data) => {
+    const receipt=edit((play, data) => {
       data.plays.push(...batch.plays);
       data.formations.push(...batch.formations);
       data.roster.push(...batch.roster);
       data.depthChart = batch.depthChart;
       state.selectedId = batch.plays[0].id;
     }, { name: t('editorExtra.import_playbook_2') });
-    toast(`${t('editorExtra.imported')}${batch.plays.length}${t('editorExtra.plays_3')}`);
+    if (receipt) showEditSuccess(`${t('editorExtra.imported')}${batch.plays.length}${t('editorExtra.plays_3')}`);
   });
 }
 
@@ -3133,14 +3228,30 @@ document.addEventListener('keydown', event => {
   }
   if (maddenLibrary.isOpen) { if (event.key === 'Escape') maddenLibrary.close(); return; }
   if (drag && event.key==='Escape') { event.preventDefault(); cancelFieldGesture(); return; }
+  if (event.key === 'Escape') {
+    const menu = event.target.closest('.add-object-menu[open],.play-more-menu[open],.account-menu[open]');
+    if (menu) {
+      event.preventDefault();
+      menu.open = false;
+      menu.querySelector('summary')?.focus({preventScroll:true});
+      return;
+    }
+  }
   if ($('#app').hidden || ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName) || event.target.isContentEditable || event.target.closest('.board-ai,.workspace-nav,.task-panel-tabs,dialog[open]')) return;
   const key = event.key.toLowerCase();
-  if (event.target.closest('button,summary,a[href]') && !(draft && event.target.closest('#app') && (event.ctrlKey || event.metaKey))) return;
+  const control = event.target.closest('button,summary,a[href]');
+  if (control && !control.closest('#app')) return;
   if ((event.ctrlKey || event.metaKey) && key === 'z') { event.preventDefault(); stepHistory(event.shiftKey?'redo':'undo'); return; }
   if ((event.ctrlKey || event.metaKey) && key === 'y') { event.preventDefault(); stepHistory('redo'); return; }
+  if (control && !(event.key === 'Escape' && control.closest('#field-context'))) return;
   if (event.key === ' ') { event.preventDefault(); togglePlay(); }
   else if (event.key === 'Enter' && draft) { event.preventDefault(); finishRoute(); }
-  else if (event.key === 'Escape') { cancelFieldGesture(); draft = null; selection = null; tool = 'select'; multiSelectMode=false;selectionCandidates=[];render(); }
+  else if (event.key === 'Escape') {
+    event.preventDefault(); cancelFieldGesture();
+    draft = null; selection = null; tool = 'select'; multiSelectMode=false; selectionCandidates=[]; confirmedFieldTarget=null;
+    render();
+    if (control) $('#field .pitch-svg')?.focus({preventScroll:true});
+  }
   else if (draft && ['Backspace','Delete'].includes(event.key)) {event.preventDefault();actions['undo-point']();}
   else if (event.key === 'Delete' || event.key === 'Backspace') {event.preventDefault();if(!rehearsal)deleteSelected();}
   else if (key === '?') helpModal();
@@ -3207,7 +3318,7 @@ async function editAnalysisSuggestion(payload) {
   choose(play.id);
   const latestWorkspace=cloudMode()?shared?.current?.id:'demo',latestRevision=cloudMode()?shared?.current?.revision:localRevision;
   if(current().id!==play.id||latestWorkspace!==payload.workspaceId||latestRevision!==payload.revision||!canEdit())throw Error(uxCopy('The target changed. Finish the current drawing and prepare the suggestion again.','目标已变化，请先完成当前绘图，再重新准备这条建议。'));
-  boardAssistant?.compose?.(payload.instruction,{send:false});
+  if (!boardAssistant?.compose?.(payload.instruction,{append:true})) return {ok:false};
   toast(uxCopy('Suggestion is ready in the assistant. Send it to preview changes.','建议已带入助手，发送后将生成可确认的编辑提案。'),{type:'info'});
   return {ok:true};
 }

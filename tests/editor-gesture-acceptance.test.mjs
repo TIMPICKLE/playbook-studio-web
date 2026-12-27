@@ -9,10 +9,11 @@ import { digitalFieldPalette } from '../web/digital-field-palette.js';
 
 register(new URL('./helpers/window-modules.mjs', import.meta.url));
 let serial=0;
-async function host(t,{raw=encodeWorkspace(starterWorkspace()),failures=null,visualMode}={}) {
+async function host(t,{raw=encodeWorkspace(starterWorkspace()),failures=null,visualMode,locale}={}) {
   const win=new Window({url:'http://localhost:3000/local.html#editor',width:1440,height:1000});
   win.document.body.innerHTML=readFileSync(new URL('../web/index.html',import.meta.url),'utf8').split('<body>')[1].split('</body>')[0];
   win.localStorage.setItem(STORAGE_KEY,raw);
+  if(locale)win.localStorage.setItem('playbook-studio.locale',locale);
   if(visualMode)win.localStorage.setItem('playbook-visual-mode',visualMode);
   win.localStorage.setItem('playbook-studio:onboarding:v1',JSON.stringify({dismissed:true,completed:[]}));
   const names=['window','document','navigator','localStorage','location','history','Image','Blob','requestAnimationFrame','cancelAnimationFrame'];
@@ -292,6 +293,27 @@ test('keyboard undo during a live drag cancels that preview before restoring the
   assert.deepEqual(redone.plays[0].players,before.plays[0].players,'redo cannot resurrect a cancelled drag preview');
 });
 
+test('Escape closes the active board menu, restores focus and leaves the play intact',async t=>{
+  const f=await host(t),before=f.data(),actor=before.plays[0].players.find(p=>p.label==='X');
+  const player=f.q('#field [data-player="'+actor.id+'"]');
+  f.key(player,'F10',{shiftKey:true});
+  const tool=f.q('#field-context button');
+  assert.equal(f.win.document.activeElement,tool);
+  assert.equal(f.key(tool,'Escape'),false);
+  assert.equal(f.win.document.activeElement,f.q('#field .pitch-svg'));
+  assert.ok(f.q('[data-prop="title"]'),'play properties are available after leaving the player toolbar');
+  const menu=f.q('.add-object-menu'), summary=menu.querySelector('summary');
+  for(const trigger of [summary,menu.querySelector('button')]){
+    menu.open=true;trigger.focus();
+    assert.equal(f.key(trigger,'Escape',{isComposing:true}),true);
+    assert.ok(menu.open);
+    assert.equal(f.key(trigger,'Escape'),false);
+    assert.equal(menu.open,false);
+    assert.equal(f.win.document.activeElement,summary);
+  }
+  assert.deepEqual(f.data(),before);
+});
+
 test('draft Escape, context-menu keyboard access and JSON restore preserve the current play',async t=>{
   const f=await host(t),before=f.data(),actor=before.plays[0].players.find(p=>p.label==='X');
   const player=()=>f.q(`#field [data-player="${actor.id}"]`);
@@ -433,6 +455,90 @@ test('a new editor page restores saved metadata and geometry rather than reverti
     assert.equal(f.q(`#field [data-player="${actor.id}"]`).getAttribute('transform'),`translate(${p.x.toFixed(2)} ${p.y.toFixed(2)})`);
     assert.equal(f.q('[data-action="undo"]').disabled,true,'reload does not invent a pre-reload history transaction');
   });
+});
+
+test('switching plays clears multi-select and drawing tools, while the active book keeps the current play and filters',async t=>{
+  const f=await host(t),before=f.data(),second=before.plays[1];
+  f.action('multi-select');
+  f.key(f.q('#field [data-player]'),'Enter');
+  f.action('choose:'+second.id);
+  assert.equal(f.q('[data-action="multi-select"]').getAttribute('aria-pressed'),'false');
+  const actor=second.players[0];
+  f.pointer(f.q('#field [data-player="'+actor.id+'"]'),'pointerdown',actor);
+  f.pointer(f.q('#field'),'pointerup',{x:actor.x+1,y:actor.y-1});
+  assert.notEqual(f.data().plays[1].players[0].x,actor.x);
+  const search=f.q('#search');
+  search.value=second.title;search.dispatchEvent(new f.win.Event('input',{bubbles:true}));
+  f.action('book:'+second.book);
+  assert.equal(f.q('#search').value,second.title);
+  assert.equal(f.q('.play-header h1').firstChild.textContent.trim(),second.title);
+  f.action('tool:zone');f.action('book:defense');
+  assert.equal(f.q('[data-action="tool:select"]').getAttribute('aria-pressed'),'true');
+});
+
+test('editor toolbar shortcuts reach history without intercepting typing, composition, dialogs or button activation',async t=>{
+  const f=await host(t),before=f.data().plays[0].favorite;
+  const button=()=>f.q('#app [data-action="grid"]');
+  f.action('favorite');button().focus();
+  assert.equal(f.key(button(),'z',{ctrlKey:true}),false);
+  assert.equal(f.data().plays[0].favorite,before);
+  assert.equal(f.key(button(),'Z',{metaKey:true,shiftKey:true}),false);
+  assert.equal(f.data().plays[0].favorite,!before);
+  assert.equal(f.key(button(),' '),true);
+  assert.equal(f.key(button(),'Enter'),true);
+  assert.equal(f.key(button(),'z',{ctrlKey:true,isComposing:true}),true);
+  assert.equal(f.key(f.q('[data-prop="title"]'),'z',{ctrlKey:true}),true);
+  const editable=f.win.document.createElement('div');
+  editable.contentEditable='true';f.q('#app').append(editable);
+  assert.equal(f.key(editable,'z',{ctrlKey:true}),true);
+  editable.remove();
+  assert.equal(f.key(f.q('.workspace-nav [data-workspace-mode="roster"]'),'z',{ctrlKey:true}),true);
+  f.action('delete-play');
+  assert.equal(f.key(f.q('[data-action="confirm-delete"]'),'z',{ctrlKey:true}),true);
+  f.action('close-modal');
+  assert.equal(f.data().plays[0].favorite,!before);
+  f.key(button(),'z',{metaKey:true});
+  assert.equal(f.key(button(),'y',{ctrlKey:true}),false);
+  assert.equal(f.data().plays[0].favorite,!before);
+});
+
+test('failed writes keep backup and retry visible after single or grouped deletion, mirror and duplicate',async t=>{
+  for(const action of ['single','group','mirror','duplicate'])await t.test(action,async t=>{
+    const failures={write:true},f=await host(t,{failures}),before=f.data();
+    if(action==='single'||action==='group'){
+      const markers=f.win.document.querySelectorAll('#field [data-player]');
+      f.key(markers[0],'Enter');
+      if(action==='group')f.key(f.q('#field [data-player="'+markers[1].dataset.player+'"]'),'Enter',{shiftKey:true});
+      f.action('delete-selection');
+    }else f.action(action);
+    assert.equal(f.q('.editor-status').dataset.state,'error');
+    assert.equal(f.q('#toast').dataset.type,'error');
+    assert.ok(f.q('#toast [data-action="download-json"]'));
+    assert.ok(f.q('.editor-status [data-action="retry-save"]'));
+    assert.deepEqual(f.data(),before);
+    failures.write=false;f.action('retry-save');
+    const saved=f.data();
+    if(action==='single'||action==='group'){
+      assert.equal(saved.plays[0].players.length,before.plays[0].players.length-(action==='group'?2:1));
+    }else if(action==='duplicate')assert.equal(saved.plays.length,before.plays.length+1);
+    else assert.notDeepEqual(saved.plays[0].players,before.plays[0].players);
+    f.action('undo');
+    assert.deepEqual(f.data(),before);
+  });
+});
+
+test('manual copies use localized names and deletion exposes a transaction-bound undo',async t=>{
+  const f=await host(t,{locale:'en'}),before=f.data();
+  f.action('duplicate');
+  assert.equal(f.data().plays.at(-1).title,before.plays[0].title+' · Copy');
+  assert.equal(f.q('[data-prop="title"]').value,before.plays[0].title+' · Copy');
+  f.action('undo-transaction');
+  assert.deepEqual(f.data(),before);
+  f.key(f.q('#field [data-player]'),'Enter');
+  f.action('delete-selection');
+  assert.equal(f.data().plays[0].players.length,before.plays[0].players.length-1);
+  f.action('undo-transaction');
+  assert.deepEqual(f.data(),before);
 });
 
 test('a successful local save retry resolves the failure feedback and retains the in-memory edits',async t=>{

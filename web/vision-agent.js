@@ -1,5 +1,6 @@
 import { buildModelRequest, parseModelResponse, providerSupportsVision, resolveModelEndpoint, VISION_MEDIA_TYPES } from './model-protocol.js';
 import { compileVisionPlay, VISION_ORIENTATIONS, VISION_SOURCE_TYPES } from './vision-compiler.js';
+import { providerFailureMessage, workspaceLimitError } from './locales/assistant-provider.js';
 
 export const VISION_LIMITS = Object.freeze({
   maxPages: 6,
@@ -172,6 +173,22 @@ function localizedError(locale, key, extra = '') {
   return (map[key] || map.failed) + (extra ? ` ${extra}` : '');
 }
 
+// Only show local copy, including for errors received over the stream.
+export function visionFailureMessage(locale, error) {
+  const {status, message} = error || {};
+  const limit = workspaceLimitError(locale, status, error?.payload || error);
+  if (limit) return limit.message;
+  for (const code of ['timeout','network','invalid','noVision']) {
+    const text = localizedError(locale,code);
+    if (message === text || message?.startsWith?.(text + ' (HTTP ')) return text;
+  }
+  if (Number.isInteger(status) && status >= 400 && status <= 599) {
+    const hint = providerFailureMessage(locale,status);
+    if (status === 429 || status >= 500 || message === hint) return hint;
+  }
+  return localizedError(locale,'failed');
+}
+
 export function parseJsonObject(raw) {
   if (typeof raw !== 'string' || !raw.trim()) {
     throw new Error('Empty model response.');
@@ -201,6 +218,7 @@ async function callVisionModel(config, messages, {
 } = {}) {
   if (signal?.aborted) throw signal.reason || new DOMException('Vision request cancelled.', 'AbortError');
   if (reauthorize) await reauthorize();
+  if (signal?.aborted) throw signal.reason || new DOMException('Vision request cancelled.', 'AbortError');
   const payload = buildModelRequest(config, messages, {
     maxTokens,
     browser: config.browser === true,
@@ -255,8 +273,9 @@ async function callVisionModel(config, messages, {
   if (!response.ok) {
     const detail = String(data?.error?.message || data?.message || '').slice(0, 220);
     const maybeNoVision = [400, 415, 422].includes(response.status) && /image|vision|multimodal|content.?type|media/i.test(detail);
-    const suffix = `(HTTP ${response.status}${detail ? `: ${detail}` : ''})`;
-    throw Object.assign(new Error(maybeNoVision ? localizedError(locale, 'noVision', suffix) : localizedError(locale, 'failed', suffix)), { status: response.status });
+    const hint = maybeNoVision ? localizedError(locale, 'noVision', '(HTTP ' + response.status + ')')
+      : providerFailureMessage(locale, response.status, data);
+    throw Object.assign(new Error(hint), {status: response.status});
   }
 
   const normalized = parseModelResponse(config, data);
@@ -320,16 +339,29 @@ export function sanitizeScoutDiagrams(rawDiagrams, pageIndex = 0, pageLabel = ''
 
 async function runPool(items, concurrency, worker, signal) {
   const results = new Array(items.length);
+  const pool = new AbortController();
+  const cancel = () => pool.abort(signal.reason);
+  if (signal?.aborted) cancel();
+  signal?.addEventListener('abort', cancel, {once:true});
   let cursor = 0;
-  const slots = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
-    while (cursor < items.length) {
-      if (signal?.aborted) throw signal.reason || new DOMException('Vision request cancelled.', 'AbortError');
-      const idx = cursor++;
-      results[idx] = await worker(items[idx], idx);
-    }
-  });
-  await Promise.all(slots);
-  return results;
+  try {
+    const slots = Array.from({length:Math.min(concurrency, items.length)}, async () => {
+      while (cursor < items.length) {
+        if (pool.signal.aborted) throw pool.signal.reason;
+        const idx = cursor++;
+        try { results[idx] = await worker(items[idx], idx, pool.signal); }
+        catch (error) {
+          // Promise.all alone would let other slots keep sending queued images.
+          pool.abort(error);
+          throw error;
+        }
+      }
+    });
+    await Promise.all(slots);
+    return results;
+  } finally {
+    signal?.removeEventListener('abort', cancel);
+  }
 }
 
 export async function scoutVisionPages(config, {
@@ -352,7 +384,7 @@ export async function scoutVisionPages(config, {
   }
 
   onEvent?.({ type: 'scout_start', pageCount: pages.length });
-  const pageResults = await runPool(pages, Math.min(2, VISION_LIMITS.maxConcurrency), async (page, idx) => {
+  const pageResults = await runPool(pages, Math.min(2, VISION_LIMITS.maxConcurrency), async (page, idx, taskSignal) => {
     const pageIndex = Number.isInteger(page.pageIndex) ? page.pageIndex : idx;
     const promptText = JSON.stringify({
       task: 'Locate every football play diagram on this page.',
@@ -378,10 +410,12 @@ export async function scoutVisionPages(config, {
       locale,
       fetchImpl,
       readResponse,
-      signal,
+      signal: taskSignal,
       reauthorize,
     });
-    const parsed = parseJsonObject(rawText);
+    let parsed;
+    try { parsed = parseJsonObject(rawText); }
+    catch { throw new Error(localizedError(locale, 'invalid')); }
     return {
       pageIndex,
       pageSummary: typeof parsed.pageSummary === 'string' ? parsed.pageSummary.slice(0, 300) : '',
@@ -419,7 +453,7 @@ export async function extractVisionDiagrams(config, {
   const items = [];
   const errors = [];
 
-  await runPool(diagrams, VISION_LIMITS.maxConcurrency, async (diagram, idx) => {
+  await runPool(diagrams, VISION_LIMITS.maxConcurrency, async (diagram, idx, taskSignal) => {
     const sourceType = VISION_SOURCE_TYPES.includes(diagram.sourceType) ? diagram.sourceType : 'diagram_2d';
     const orientation = VISION_ORIENTATIONS.includes(diagram.orientation) ? diagram.orientation : 'up';
     const fallbackTitle = typeof diagram.title === 'string' && diagram.title.trim()
@@ -459,28 +493,30 @@ export async function extractVisionDiagrams(config, {
     let rawReply = '';
 
     for (let attempt = 0; attempt < 2; attempt++) {
+      const turnMessages = attempt === 0
+        ? baseMessages
+        : [
+            ...baseMessages,
+            { role: 'assistant', content: rawReply.slice(0, 6000) || '{}' },
+            {
+              role: 'user',
+              content: `Your previous JSON failed diagram validation with: ${lastErr?.message || 'invalid format'}. Return ONLY a complete, valid JSON object with at least 1 player and valid 0..100 coordinates.`,
+            },
+          ];
+
+      rawReply = await callVisionModel(config, turnMessages, {
+        maxTokens: VISION_LIMITS.extractTokens,
+        jsonOnly: true,
+        locale,
+        fetchImpl,
+        readResponse,
+        signal: taskSignal,
+        reauthorize,
+      });
+
+      // Repair only invalid diagram content. Never resend an image because
+      // of a provider, authorization or network failure.
       try {
-        const turnMessages = attempt === 0
-          ? baseMessages
-          : [
-              ...baseMessages,
-              { role: 'assistant', content: rawReply.slice(0, 6000) || '{}' },
-              {
-                role: 'user',
-                content: `Your previous JSON failed diagram validation with: ${lastErr?.message || 'invalid format'}. Return ONLY a complete, valid JSON object with at least 1 player and valid 0..100 coordinates.`,
-              },
-            ];
-
-        rawReply = await callVisionModel(config, turnMessages, {
-          maxTokens: VISION_LIMITS.extractTokens,
-          jsonOnly: true,
-          locale,
-          fetchImpl,
-          readResponse,
-          signal,
-          reauthorize,
-        });
-
         const parsed = parseJsonObject(rawReply);
         compiled = compileVisionPlay(parsed, {
           locale,
@@ -494,9 +530,8 @@ export async function extractVisionDiagrams(config, {
         });
         break;
       } catch (err) {
-        if (err?.name === 'AbortError' || signal?.aborted) throw err;
+        if (err?.name === 'AbortError' || taskSignal.aborted) throw err;
         lastErr = err;
-        if (err?.code === 'MODEL_NO_VISION' || err?.status === 401 || err?.status === 403 || err?.status === 429) throw err;
       }
     }
 
@@ -524,7 +559,7 @@ export async function extractVisionDiagrams(config, {
         id: diagram.id || `d-${idx}`,
         index: idx,
         title: fallbackTitle,
-        message: String(lastErr?.message || localizedError(locale, 'invalid')).slice(0, 260),
+        message: localizedError(locale, 'invalid'),
       };
       errors.push(failure);
       onEvent?.({ type: 'diagram_error', ...failure, total });
@@ -549,7 +584,8 @@ async function cloudVisionTurn(path, body, { request, fetchImpl, signal, onEvent
   if (!response.ok) {
     let payload;
     try { payload = await response.json(); } catch { payload = {}; }
-    throw Object.assign(new Error(payload.error || localizedError(locale, 'failed')), { status: response.status });
+    throw workspaceLimitError(locale, response.status, payload)
+      || Object.assign(new Error(payload?.error || localizedError(locale, 'failed')), { status: response.status });
   }
   const reader = response.body.getReader();
   const decoder = new TextDecoder();

@@ -111,7 +111,8 @@ test('a shared lesson covers earlier turns, in-flight private reads, trace and a
   request.onEvent({type:'tool',name:'read_board',summary:'H is the answer from a previous turn'});
   finish({kind:'answer',message:'An earlier answer on the projector'}); await settle();
   assert.match(q('.ba-history-list').textContent,/earlier answer/);
-  assert.match(q('.ba-trace-list').textContent,/previous turn/);
+  assert.match(q('.ba-trace-list').textContent,/读取战术板|Read the board/);
+  assert.doesNotMatch(q('.ba-trace-list').textContent,/previous turn/);
   assistant.compose('In-flight private request',{send:true});
   await lesson('add',{question:'First stop?', answer:'First secret'});
   await lesson('add',{question:'Second stop?', answer:'Second secret'});
@@ -146,7 +147,8 @@ test('a shared lesson covers earlier turns, in-flight private reads, trace and a
   assert.equal(q('[data-ba-prompt]').tagName,'TEXTAREA');
   assert.match(q('.ba-output').textContent,/Second secret/);
   assert.match(q('.ba-history-list').textContent,/earlier answer/);
-  assert.match(q('.ba-trace-list').textContent,/First secret/);
+  assert.match(q('.ba-trace-list').textContent,/操作讲解台|Adjust film room/);
+  assert.doesNotMatch(q('.ba-trace-list').textContent,/First secret|Second secret/);
   assert.equal(room.readState().lesson.open,false);
 });
 

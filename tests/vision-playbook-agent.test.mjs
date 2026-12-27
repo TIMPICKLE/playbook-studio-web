@@ -5,6 +5,7 @@ import { Window } from 'happy-dom';
 import {
   buildModelRequest,
   providerSupportsVision,
+  resolveModelEndpoint,
 } from '../web/model-protocol.js';
 import {
   compileVisionPlay,
@@ -14,6 +15,8 @@ import {
 import {
   sanitizeScoutDiagrams,
   requestVisionDiagrams,
+  scoutVisionPages,
+  extractVisionDiagrams,
 } from '../web/vision-agent.js';
 import {
   starterWorkspace,
@@ -28,6 +31,77 @@ import { database } from './helpers/db.mjs';
 
 const TINY_PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const TINY_PNG_DATA_URL = `data:image/png;base64,${TINY_PNG_B64}`;
+
+const visionFixture = resolveModelEndpoint({provider:'openai',model:'gpt-4o',apiKey:'test-fixture-only'});
+const diagram = {id:'p0-d0',pageIndex:0,mediaType:'image/png',data:TINY_PNG_B64};
+const source = {pages:[diagram],diagrams:[diagram]};
+
+test('cancel during authorization sends no diagrams, in either stage',async()=>{
+  for (const stage of [scoutVisionPages,extractVisionDiagrams]) {
+    const controller = new AbortController();
+    let sent=0;
+    await assert.rejects(stage(visionFixture,source,{
+      signal:controller.signal,
+      reauthorize:async()=>controller.abort(),
+      fetchImpl:async()=>{ sent++; return Response.json({}); }
+    }),{name:'AbortError'});
+    assert.equal(sent,0);
+  }
+});
+
+test('a fatal batch error cancels concurrent uploads and never starts queued pages',async()=>{
+  for (const stage of [scoutVisionPages,extractVisionDiagrams]) {
+    const inputs=Array.from({length:6},(_,i)=>({...diagram,id:'d'+i,pageIndex:i}));
+    const sent=[];
+    let release;
+    const blocked=new Promise(done=>{release=done;});
+    const fetchImpl=async(_url,{signal})=>{
+      sent.push(signal);
+      if (sent.length===1) return Response.json({},{status:429});
+      await blocked;
+      return Response.json({choices:[{message:{content:'{"diagrams":[]}'}}]});
+    };
+    await assert.rejects(stage(visionFixture,{pages:inputs,diagrams:inputs},{fetchImpl}),/429/);
+    const count=sent.length;
+    release();
+    await new Promise(done=>setImmediate(done));
+    assert.equal(sent.length,count);
+    assert.ok(count>1 && count<=3);
+    assert.ok(sent.slice(1).every(signal=>signal.aborted));
+  }
+});
+
+test('model transport failures never trigger a second image upload or echo provider text',async()=>{
+  for (const stage of [scoutVisionPages,extractVisionDiagrams]) {
+    for (const status of [0,401,415,429,503]) {
+      let calls=0;
+      const fetchImpl=async()=>{
+        calls++;
+        if(!status)throw new TypeError('untrusted network detail');
+        return Response.json({error:{message:'untrusted image detail '+visionFixture.apiKey}},{status});
+      };
+      await assert.rejects(stage(visionFixture,source,{fetchImpl}),err=>{
+        assert.doesNotMatch(err.message,/untrusted|test-fixture-only/);
+        if (status) assert.ok(err.message.includes('HTTP '+status));
+        return true;
+      });
+      assert.equal(calls,1);
+    }
+  }
+});
+
+test('diagram repair is limited to invalid model content, with localized failure instead of parser excerpts',async()=>{
+  const malformed = () => Response.json({choices:[{message:{content:'{"private-scout-data":}'}}]});
+  await assert.rejects(scoutVisionPages(visionFixture,source,{fetchImpl:malformed}),/格式无效/);
+  let calls=0;
+  const fetchImpl=async()=>{calls++; return malformed();};
+  const result=await extractVisionDiagrams(visionFixture,source,{fetchImpl});
+  assert.equal(calls,2);
+  assert.equal(result.items.length,0);
+  assert.equal(result.errors.length,1);
+  assert.match(result.errors[0].message,/格式无效/);
+  assert.doesNotMatch(result.errors[0].message,/private-scout-data|JSON/);
+});
 
 test('Vision protocol: translates canonical image blocks across OpenAI Chat, Responses, and Anthropic while blocking non-vision DeepSeek', () => {
   const messages = [
@@ -346,6 +420,8 @@ test('Cloud API /vision-diagrams enforces write access, blocks DeepSeek, and str
   // Mock global fetch for owner NDJSON scout + extract
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (_url, init) => {
+    assert.equal(init.redirect,'manual','use the Worker redirect policy for both vision stages');
+    assert.equal(init.credentials,'omit');
     const req = JSON.parse(init.body);
     const sys = req.messages[0].content;
     if (sys.includes('layout scout')) {

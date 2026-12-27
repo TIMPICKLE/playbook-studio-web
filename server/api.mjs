@@ -4,6 +4,7 @@ import { readShare, manageShares } from './shares.mjs';
 import { resolveIdentity, handleAuth, createAccountStatements, resetAccount } from './auth.mjs';
 import { buildMatchup, limitedResponse, modelEndpoint } from './matchup.mjs';
 import { boardAssistantInput, invokeBoardModel } from '../web/assistant-provider.js';
+import { workspaceLimitMessage } from '../web/locales/assistant-provider.js';
 import * as boardGraph from '@langchain/langgraph';
 import { searchServerMadden, boardCatalogRows } from './board-assistant-catalog.mjs';
 import { createBoardFilmRelay } from './board-film-relay.mjs';
@@ -29,10 +30,24 @@ function title(value) { if (typeof value !== 'string' || !value.trim() || value.
 function email(value) { const v = normalizeEmail(value); if (v.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) fail(400, '邮箱格式不正确'); return v; }
 async function hash(value) { return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)))].map(v => v.toString(16).padStart(2, '0')).join(''); }
 function token() { return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
-async function checkModelBudget(db, userId) {
+// workerd supports manual redirects but rejects the browser's "error" mode.
+// Stop here before any provider request can be replayed at a new URL.
+async function fetchModel(endpoint, init) {
+  const response = await fetch(endpoint, {...init, redirect:'manual'});
+  if (response.status >= 300 && response.status < 400) {
+    await response.body?.cancel();
+    throw new TypeError('Unexpected model redirect');
+  }
+  return response;
+}
+
+async function checkModelBudget(db, userId, locale) {
   const throttleNow = Date.now(), key = await hash(`matchup:${userId}`);
-  const counter = await db.prepare('INSERT INTO auth_throttles(key,started_at,attempts) VALUES(?,?,1) ON CONFLICT(key) DO UPDATE SET attempts=CASE WHEN started_at<? THEN 1 ELSE attempts+1 END,started_at=CASE WHEN started_at<? THEN excluded.started_at ELSE started_at END RETURNING attempts').bind(key, throttleNow, throttleNow - 60000, throttleNow - 60000).first();
-  if (counter.attempts > 12) fail(429, '分析请求过于频繁，请稍后重试');
+  const counter = await db.prepare('INSERT INTO auth_throttles(key,started_at,attempts) VALUES(?,?,1) ON CONFLICT(key) DO UPDATE SET attempts=CASE WHEN started_at<? THEN 1 ELSE attempts+1 END,started_at=CASE WHEN started_at<? THEN excluded.started_at ELSE started_at END RETURNING attempts,started_at').bind(key, throttleNow, throttleNow - 60000, throttleNow - 60000).first();
+  if (counter.attempts > 12) {
+    const retryAfter = Math.max(1, Math.min(60, Math.ceil((counter.started_at + 60000 - throttleNow) / 1000)));
+    throw Object.assign(new ApiError(429, workspaceLimitMessage(locale, retryAfter)), {code:'ai_rate_limit', retryAfter});
+  }
 }
 async function access(db, workspaceId, userId, needed = 'read') {
   const row = await db.prepare('SELECT w.*,m.role FROM workspaces w JOIN members m ON m.workspace_id=w.id WHERE w.id=? AND m.user_id=?').bind(workspaceId, userId).first();
@@ -174,7 +189,7 @@ export async function handleApi(request, env, user) {
       }
       assertPrivateRuntime(env);
       const relay = await createBoardFilmRelay(db, {userId:user.userId, workspaceId, revision:record.revision, body});
-      if (!relay?.resuming) await checkModelBudget(db, user.userId);
+      if (!relay?.resuming) await checkModelBudget(db, user.userId, input.locale);
       // Workspace commands use this working snapshot. Film commands need the live browser.
       const reauthorize = async (needed = input.designDraft ? 'write' : 'read') => {
         const identity = await resolveIdentity(request, env, platformUser);
@@ -189,7 +204,7 @@ export async function handleApi(request, env, user) {
             runtime: boardGraph, searchCatalog: searchServerMadden, reauthorize, film:relay?.film, relay,
             onTool:relay ? relay.listener('tool',onTool) : onTool,
             onEvent:relay ? relay.listener('trace',onEvent) : onEvent,
-            signal, readResponse: limitedResponse,
+            signal, fetchImpl: fetchModel, readResponse: limitedResponse,
           });
         } catch (error) {
           if (relay?.pending() && !signal.aborted) {
@@ -244,7 +259,7 @@ export async function handleApi(request, env, user) {
       const config = modelEndpoint(body.model, env);
       if (!providerSupportsVision(config.provider)) fail(400, '当前所选服务商不支持图片输入，请切换至支持视觉的模型（如 OpenAI、Claude 或 OpenRouter）');
       assertPrivateRuntime(env);
-      await checkModelBudget(db, user.userId);
+      await checkModelBudget(db, user.userId, body.locale);
       const reauthorize = async () => {
         const identity = await resolveIdentity(request, env, platformUser);
         if (identity?.userId !== user.userId) fail(401, '登录状态已失效，请重新登录');
@@ -259,13 +274,13 @@ export async function handleApi(request, env, user) {
               locale: body.locale,
               currentBook: body.currentBook,
               currentLeague: body.currentLeague,
-            }, { signal, onEvent, reauthorize, readResponse: res => limitedResponse(res, 400_000) });
+            }, { signal, onEvent, reauthorize, fetchImpl: fetchModel, readResponse: res => limitedResponse(res, 400_000) });
           }
           return await extractVisionDiagrams(config, {
             diagrams: body.diagrams,
             instruction: body.instruction,
             locale: body.locale,
-          }, { signal, onEvent, reauthorize, readResponse: res => limitedResponse(res, 400_000) });
+          }, { signal, onEvent, reauthorize, fetchImpl: fetchModel, readResponse: res => limitedResponse(res, 400_000) });
         } catch (error) {
           if (error instanceof ApiError) throw error;
           if (error?.status === 400 || error?.code === 'MODEL_NO_VISION' || error?.code === 'MODEL_INVALID_MEDIA') fail(400, error.message);
@@ -314,7 +329,7 @@ export async function handleApi(request, env, user) {
       try { knowledgePack = authorizedKnowledgePack(body.knowledgePack); }
       catch (error) { fail(400, error.message); }
       modelEndpoint(body.model, env);
-      await checkModelBudget(db, user.userId);
+      await checkModelBudget(db, user.userId, body.locale);
       const matchup = buildMatchup(offense, defense, { coverage: body.coverage, includeNotes: body.includeNotes === true, mirrorDefense: body.mirrorDefense === true, knowledgePack, context: body.context, knowledgeQuery: body.knowledgeQuery, locale: body.locale });
       const reauthorize = async () => {
         const identity = await resolveIdentity(request, env, platformUser);
@@ -376,5 +391,13 @@ export async function handleApi(request, env, user) {
       if (request.method === 'POST' && path[4] === 'restore') { const body = await readJson(request); return await writeWorkspace(db, workspaceId, user, JSON.parse(record.data_json), body.revision, 'restored', true); }
     }
     fail(404, '接口不存在');
-  } catch (error) { if (error instanceof ApiError) return json({ error: error.message, ...(error.code ? { code: error.code } : {}) }, error.status); console.error('Playbook cloud API error:', error?.message); return json({ error: '云端服务暂时不可用，请稍后重试' }, 500); }
+  } catch (error) {
+    if (error instanceof ApiError) {
+      const payload = {error:error.message, ...(error.code ? {code:error.code} : {})};
+      if (error.retryAfter) return json({...payload, retryAfter:error.retryAfter}, error.status, {'Retry-After':String(error.retryAfter)});
+      return json(payload, error.status);
+    }
+    console.error('Playbook cloud API error:', error?.message);
+    return json({ error: '云端服务暂时不可用，请稍后重试' }, 500);
+  }
 }

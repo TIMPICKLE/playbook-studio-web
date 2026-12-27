@@ -18,6 +18,7 @@ dialog.editor-dialog {
 dialog.editor-dialog:not([open]) {display:none;}
 dialog.editor-dialog::backdrop {background:transparent;}
 dialog.editor-dialog .modal {min-height:0;max-height:calc(var(--visible-height,100dvh) - 56px);}
+dialog.editor-dialog #editor-field-error {margin:-4px 0 12px;padding:7px 10px;scroll-margin-block:8px;}
 @media(max-width:1180px) {
   dialog.editor-dialog .modal {max-height:calc(var(--visible-height,100dvh) - 24px);}
 }
