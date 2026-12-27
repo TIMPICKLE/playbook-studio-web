@@ -25,13 +25,13 @@ export default {
   viewProcess:'Activity', stepCount:'{count} steps', turnNumber:'Turn {n}', ambiguous:'Multiple matches', checkNeeded:'Needs review',
   steps:{
     read_board:'Read the board', read_editor:'Check editor state', list_capabilities:'Check available tools', get_command_schema:'Check requirements',
-    resolve_player:'Find player', resolve_players:'Find players', search_madden:'Search Madden plays', preview_edit:'Test changes',
+    resolve_player:'Find player', resolve_players:'Find players', search_madden:'Search Madden plays', preview_edit:'Preview edits',
     preview_actions:'Check action preview', build_preview:'Build preview', submit_result:'Validate result', validation:'Review a failed check',
     read_film:'Read film room', control_film:'Adjust film room', vision_scout:'Locate plays', vision_extract:'Extract diagram',
     result:'Review result', other:'Check instruction'
   },
   outcomes:{answer:'Prepare response', clarify:'Request clarification', search:'Collect matches', edit:'Prepare changes', preview:'Prepare preview', error:'Could not finish'},
-  previewTitle:'Preview', changeCount:'Changes · {count}', pendingCount:'Pending · {count}', selectedCount:'Selected {count}/{total}',
+  previewTitle:'Preview', changeCount:'{count}', pendingCount:'Pending · {count}', selectedCount:'Selected {count}/{total}',
   jumpPreview:'Review pending changes', followupPrompt:'Refine this preview…', checkPreview:'The board has changed. Preview again before applying.',
   replyUnavailable:'No readable response. Try again or rephrase your question.', previewOnly:'Changes are saved only after confirmation.', applyRetry:'Retry apply',
   applied:'Changes applied', recheck:'Checking…', applying:'Applying…', previewReady:'Preview ready', resultReady:'Response ready',

@@ -31,7 +31,7 @@ export default {
     result:'整理结果', other:'检查指令'
   },
   outcomes:{answer:'整理回答', clarify:'需要补充信息', search:'整理战术候选', edit:'整理修改方案', preview:'生成预览', error:'未能完成'},
-  previewTitle:'修改预览', changeCount:'{count} 项修改', pendingCount:'待应用 · {count} 轮', selectedCount:'已选 {count}/{total}',
+  previewTitle:'修改预览', changeCount:'{count} 项', pendingCount:'待应用 · {count} 轮', selectedCount:'已选 {count}/{total}',
   jumpPreview:'查看待应用的修改', followupPrompt:'继续调整这份预览…', checkPreview:'战术已变化，请重新预览后再确认。',
   replyUnavailable:'没有可读的回复，请重试或换一种问法。', previewOnly:'确认后才会写入战术。', applyRetry:'重试应用',
   applied:'已应用修改', recheck:'正在核对…', applying:'应用中…', previewReady:'预览已就绪', resultReady:'回复已就绪',

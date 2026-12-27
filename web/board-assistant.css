@@ -235,6 +235,9 @@
 .board-ai .ba-footer [data-ba=done] { width:100%; margin-top:2px; }
 .board-ai .ba-actions,.board-ai .ba-activity { display:flex; align-items:center; gap:6px; min-width:0; }
 .board-ai .ba-actions { margin-bottom:8px; }
+/* Keep both decisions together if a translated caption needs a second row. */
+.board-ai .ba-actions:has(.ba-decisions) { flex-wrap:wrap; }
+.board-ai .ba-decisions { display:flex; align-items:center; min-width:0; gap:inherit; margin-inline-start:auto; }
 .board-ai .ba-actions :is([data-ba=apply],[data-ba=update-groups]) { min-width:78px; }
 .board-ai:not(.ba-docked) [data-ba=view-board] { display:none; }
 .board-ai .ba-actions .ba-pill { min-height:36px; flex:none; padding-inline:12px; }
@@ -244,6 +247,8 @@
   font-size:12.5px; font-weight:600; line-height:1.4; overflow-wrap:anywhere;
 }
 .board-ai .ba-actions > strong { color:var(--ui-success,#8fe0b2); }
+.board-ai .ba-actions .ba-pill[data-ba=jump-preview] { flex:1 0 auto; max-width:100%; }
+.board-ai .ba-decisions .ba-pill:not([data-ba=discard]) { flex-shrink:1; }
 .board-ai .ba-actions [data-ba=jump-preview]::after { content:'↑'; font-size:14px; }
 .board-ai .ba-actions .ba-pill[data-ba=jump-preview]:hover { background:var(--ui-preview-soft,#b4d4ff18); }
 .board-ai .ba-actions [data-ba=discard] { border-color:transparent; }
@@ -337,6 +342,39 @@
 .board-ai.ba-task-panel .ba-panel { flex:1; min-height:0; position:static; inset:auto; width:100%; max-height:100%; border:0; border-radius:0; box-shadow:none; }
 .board-ai.ba-task-panel .ba-heading { cursor:default; touch-action:pan-y; }
 .board-ai.ba-task-panel [data-ba=float] { font-size:12px; padding-inline:8px; min-height:30px; }
+
+/* A resized desktop column can be narrower than a phone. Let the confirmation
+   summary take a row and keep the prompt above the attachment controls. */
+.inspector-panel > .board-ai.ba-task-panel { container:assistant-task / size; }
+@container assistant-task (max-height:400px) or (max-width:289px) {
+  .board-ai .ba-header { padding:4px 8px; gap:4px; }
+  .board-ai .ba-footer { padding:6px 8px 8px; }
+  .board-ai .ba-compose { padding:4px 6px; gap:0; }
+  .board-ai .ba-output { padding:6px 12px; }
+  .board-ai .ba-proposal-groups { padding:0 8px 6px; margin-block:6px; }
+  .board-ai .ba-proposal-groups label { padding-block:4px; }
+  .board-ai .ba-staged-title { margin-bottom:4px; }
+  .board-ai .ba-status { -webkit-line-clamp:1; }
+}
+@container assistant-task (max-width:340px) {
+  .board-ai .ba-actions { gap:2px 4px; margin-bottom:6px; }
+  .board-ai .ba-actions .ba-pill { padding-inline:6px; }
+}
+@container assistant-task (max-width:289px) {
+  .board-ai .ba-heading > svg { display:none; }
+  .board-ai .ba-heading:has(.ba-scope:not(:empty)) h2 { display:none; }
+  .board-ai .ba-scope {
+    display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal;
+    font-weight:600; color:var(--ui-text,#f3f4f6); overflow-wrap:anywhere;
+  }
+  .board-ai .ba-actions [data-ba=jump-preview] { min-height:28px; }
+  .board-ai .ba-decisions { width:100%; }
+  .board-ai .ba-decisions .ba-pill:not([data-ba=discard]) { flex-grow:1; }
+  .board-ai .ba-actions > strong { overflow-wrap:normal; }
+  .board-ai .ba-compose { flex-direction:column; align-items:stretch; }
+  .board-ai .ba-compose :is(textarea,.ba-covered-prompt) { width:100%; height:44px; min-height:44px; }
+  .board-ai .ba-controls { justify-content:flex-end; }
+}
 
 /* Explicit desktop floating retains free placement. Touch docking respects the
    visible viewport and keyboard, leaving part of the field visible. */

@@ -475,8 +475,11 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
         lastError?.action === 'apply' ? lang.applyRetry : imports > 1 ? fmt(lang.visionApplySelected, {count}) : lang.apply;
       const apply = pill('apply', caption, blocked || changed);
       apply.hidden = changed;
-      actions.append(jump, pill('discard', lang.discard, busy), apply);
-      if (changed) actions.append(pill('update-groups', applying ? lang.recheck : lang.updateGroups, blocked));
+      const decisions = doc.createElement('div');
+      decisions.className = 'ba-decisions';
+      decisions.append(pill('discard', lang.discard, busy), apply);
+      if (changed) decisions.append(pill('update-groups', applying ? lang.recheck : lang.updateGroups, blocked));
+      actions.append(jump, decisions);
       actions.setAttribute('aria-label', lang.pendingTitle);
     } else if (reply?.undo) {
       const receipt = doc.createElement('strong');
@@ -834,24 +837,91 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
   // viewport layer so it can be moved anywhere and is never clipped by the board.
   // Phones and touch tablets dock it above the software keyboard instead.
   let position = null, presentation = null, opener = null;
+  // The outer page scrolls independently of the conversation. Measure the
+  // stable grid row, but only resize the inspector, leaving the pitch alone.
+  let dockSlot = null, dockFrame = null, shortDock = false, dockEvents;
+  const dockObserver = win.ResizeObserver && new win.ResizeObserver(queueDockFit);
+  function fitDock() {
+    const row = dockSlot?.closest('.editor-layout');
+    if (!row) return false;
+    const view = win.visualViewport;
+    const height = view?.height || win.innerHeight;
+    const offset = Math.max(0, row.getBoundingClientRect().top - (view?.offsetTop || 0));
+    const room = Math.floor(height - offset - 12);
+    // Below 290px the controls wrap to an extra row. Leave room for the
+    // tabs, heading, footer and a few lines of the coach's conversation.
+    const minimum = dockSlot.clientWidth < 290 ? 400 : 332;
+    if (height < 500 || room < minimum) return true;
+    const value = room + 'px';
+    if (dockSlot.style.getPropertyValue('--assistant-room') !== value) dockSlot.style.setProperty('--assistant-room', value);
+    return false;
+  }
+  function queueDockFit() {
+    if (!dockSlot || dockFrame !== null) return;
+    dockFrame = win.requestAnimationFrame(() => {
+      dockFrame = null;
+      if (dockSlot && fitDock() !== shortDock) syncPanelLayout();
+    });
+  }
+  function watchDock(slot) {
+    if (slot !== dockSlot) {
+      dockEvents?.abort();
+      dockObserver?.disconnect();
+      dockSlot?.style.removeProperty('--assistant-room');
+      if (dockFrame !== null) win.cancelAnimationFrame(dockFrame);
+      dockFrame = null;
+      dockSlot = slot;
+      if (slot) {
+        dockEvents = new win.AbortController();
+        const options = {passive:true, signal:dockEvents.signal};
+        win.addEventListener('scroll', queueDockFit, options);
+        win.visualViewport?.addEventListener('scroll', queueDockFit, options);
+        win.visualViewport?.addEventListener('resize', queueDockFit, options);
+        dockObserver?.observe(slot);
+        for (const el of doc.querySelectorAll('#cloud-root,.workspace-nav,.topbar,.play-header,.readonly-banner,.import-notice')) dockObserver?.observe(el);
+      }
+    }
+    shortDock = fitDock();
+  }
   function placePanel() {
     if (position) return positionPanel(position.x, position.y);
     const anchor = host.getBoundingClientRect(), layer = root.getBoundingClientRect();
     positionPanel(anchor.right - layer.left - panel.offsetWidth - 10, anchor.top - layer.top + 10);
   }
+  // Moving a live panel between hosts can reset the scroller. A different
+  // column width can also rewrap every line above the current reading point.
+  function captureReadingPosition() {
+    const offset = content.scrollTop;
+    if (!offset) return;
+    if (content.scrollHeight - content.clientHeight - offset < 2) return () => { content.scrollTop = content.scrollHeight; };
+    const top = content.getBoundingClientRect().top;
+    const rows = content.querySelectorAll('.ba-history[open] .ba-turn,.ba-answer > *,.ba-staged-title,.ba-proposal-groups label,.ba-trace[open] li,.ba-config label');
+    for (const row of rows) {
+      const rect = row.getBoundingClientRect();
+      if (!rect.height || rect.bottom <= top || rect.top >= top + content.clientHeight) continue;
+      const inset = rect.top - top;
+      return () => {
+        const shift = row.getBoundingClientRect().top - content.getBoundingClientRect().top - inset;
+        content.scrollTop += shift;
+      };
+    }
+    return () => { content.scrollTop = offset; };
+  }
   function syncPanelLayout() {
     const opened = !panel.hidden, dockHost = presentation?.host ?? getContext().dockHost;
     if (!presentation) doc.querySelector('.compact-nav [data-action="assistant-task"]')?.setAttribute('aria-expanded',String(opened));
     const docked = !presentation && opened && (win.innerWidth <= 600 || !!win.matchMedia?.('(any-pointer: coarse)').matches);
-    const floating = !presentation && opened && (docked || floatingRequested || !dockHost);
+    watchDock(opened && !docked && !presentation ? dockHost ?? null : null);
+    const floating = !presentation && opened && (docked || floatingRequested || !dockHost || shortDock);
+    const parent = presentation?.host ?? (floating ? doc.body : opened && dockHost ? dockHost : host);
+    const restoreReading = opened && root.parentElement !== parent ? captureReadingPosition() : null;
     root.classList.toggle('ba-floating', floating);
     root.classList.toggle('ba-docked', docked);
     root.classList.toggle('ba-task-panel', opened && !floating);
-    button('float').hidden = !!presentation || !dockHost || docked;
+    button('float').hidden = !!presentation || !dockHost || docked || shortDock;
     button('float').textContent = floatingRequested ? copy().dock : copy().float;
     q('.ba-mode-switch').hidden = !!presentation || !dockHost || floating;
     if ((!docked || !staged) && isBoardView()) { panel.classList.remove('ba-collapsed'); actionView(copy()); }
-    const parent = presentation?.host ?? (floating ? doc.body : opened && dockHost ? dockHost : host);
     if (root.parentElement !== parent) {
       const focus = root.contains(doc.activeElement) ? doc.activeElement : null;
       parent.append(root);
@@ -861,6 +931,7 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     else placePanel();
     if (presentation) presentation.onOpenChange(opened);
     else onPanelChange?.({open:opened,docked,floating,touchSheet:docked});
+    restoreReading?.();
   }
   function setOpen(opened) {
     if (opened && panel.hidden) opener = doc.activeElement?.closest('[data-action="assistant-task"],[data-ba="open"]');
@@ -904,7 +975,8 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
       syncModelOptions();
     }
     if (scope !== ctx.scope) switchScope(ctx.scope);
-    q('.ba-scope').textContent = ctx.title || '';
+    const scopeLabel = q('.ba-scope');
+    scopeLabel.textContent = scopeLabel.title = ctx.title || '';
     updateGuide(ctx, lang);
     const viewOnly = !!ctx.readOnly || !!ctx.play?.reference;
     q('.ba-safety-strip').hidden = viewOnly;
