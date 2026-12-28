@@ -239,17 +239,26 @@ test('DOM integration: edit, route drawing, undo, formation, playback, import UI
       Object.defineProperty(input, 'files', { configurable: true, value: [{ size: raw.length, text: async () => raw }] }); input.dispatchEvent(new win.Event('change', { bubbles: true })); await Promise.resolve(); await Promise.resolve();
       assert.match(query('#toast').textContent, /导入失败/); assert.equal(win.localStorage.getItem(STORAGE_KEY), before); assert.ok(!query('[data-action="confirm-import"]'));
     });
-    await t.test('one-click 4–3 adds all 11 defenders, preserves offense, avoids duplicates and supports undo', () => {
+    await t.test('selecting a defense previews the correct play size, preserves offense and supports undo', () => {
       const before = decodeWorkspace(win.localStorage.getItem(STORAGE_KEY)), selected = before.plays.find(p => query('h1').textContent.includes(p.title));
       assert.equal(before.settings.league, 7);
-      const button = query('[data-action="add-defense-43"]'); assert.ok(button); assert.match(button.textContent, /添加.*4–3/);
-      click('add-defense-43');
+      const button = query('[data-action="defense-formation"]'); assert.ok(button); assert.match(button.textContent, /添加.*11 人制/);
+      click('defense-formation');
+      assert.equal(query('#defense-template').value,'4–3');
+      assert.match(query('#defense-status').textContent,/4 名锋线.*3 名线卫.*4 名后卫/);
+      assert.deepEqual(decodeWorkspace(win.localStorage.getItem(STORAGE_KEY)),before);
+      query('#defense-apply').click();
       const after = decodeWorkspace(win.localStorage.getItem(STORAGE_KEY)), play = after.plays.find(p => p.id === selected.id), defenders = play.players.filter(p => p.side === 'defense');
       assert.equal(defenders.length, 11);
       assert.deepEqual(defenders.map(p => p.label), ['DE', 'DT', 'DT', 'DE', 'W', 'M', 'S', 'CB', 'CB', 'SS', 'FS']);
       assert.deepEqual(play.players.filter(p => p.side === 'offense'), selected.players); assert.deepEqual(play.routes, selected.routes); assert.deepEqual(play.ball, selected.ball);
-      assert.match(query('[data-action="add-defense-43"]').textContent, /重设/);
-      click('add-defense-43'); const reset = decodeWorkspace(win.localStorage.getItem(STORAGE_KEY)).plays.find(p => p.id === selected.id);
+      assert.match(query('[data-action="defense-formation"]').textContent, /重设/);
+      click('defense-formation'); change('#defense-template','3–4');
+      assert.match(query('#defense-status').textContent,/3 名锋线.*4 名线卫.*4 名后卫/);
+      assert.deepEqual(decodeWorkspace(win.localStorage.getItem(STORAGE_KEY)),after);
+      query('#defense-apply').click();
+      const reset = decodeWorkspace(win.localStorage.getItem(STORAGE_KEY)).plays.find(p => p.id === selected.id);
+      assert.deepEqual(reset.players.filter(p => p.side === 'defense').map(p => p.label), ['LE','NT','RE','OLB','MLB','MLB','OLB','CB','CB','SS','FS']);
       assert.equal(reset.players.filter(p => p.side === 'defense').length, 11); assert.deepEqual(reset.players.filter(p => p.side === 'offense'), selected.players);
       click('undo'); assert.deepEqual(decodeWorkspace(win.localStorage.getItem(STORAGE_KEY)), after);
       click('undo'); assert.deepEqual(decodeWorkspace(win.localStorage.getItem(STORAGE_KEY)), before);
@@ -284,7 +293,11 @@ test('DOM integration: edit, route drawing, undo, formation, playback, import UI
       click('add-player:defense'); const second = decodeWorkspace(win.localStorage.getItem(STORAGE_KEY)).plays[0].players.at(-1); click('clear-selection');
       change('[data-ball="holderId"]', first.id); change('[data-ball="receiverId"]', second.id);
       const withDefenders = decodeWorkspace(win.localStorage.getItem(STORAGE_KEY));
-      click('add-defense-43'); assert.match(query('.modal-body').textContent,/清除.*路线/); click('confirm-defense-43'); const after = decodeWorkspace(win.localStorage.getItem(STORAGE_KEY)), play = after.plays[0];
+      click('defense-formation');
+      assert.match(query('#defense-effects').textContent,/清除.*路线.*球权/);
+      click('close-modal');
+      assert.deepEqual(decodeWorkspace(win.localStorage.getItem(STORAGE_KEY)), withDefenders);
+      click('defense-formation'); query('#defense-apply').click(); const after = decodeWorkspace(win.localStorage.getItem(STORAGE_KEY)), play = after.plays[0];
       assert.equal(play.players.filter(p => p.side === 'defense').length, 11);
       assert.deepEqual(play.routes, before.plays[0].routes);
       assert.equal(play.ball.holderId, play.players.find(p => p.label === 'QB').id); assert.equal(play.ball.receiverId, '');

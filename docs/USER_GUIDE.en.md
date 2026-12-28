@@ -7,12 +7,26 @@ Detailed instructions for editing, rehearsal, roster management, Madden imports 
 ## Quick start
 
 1. Open the [demo workspace](https://playbook-studio-tim.kind-wolf-6204.chatgpt.site/editor/local). Home shows plays from the active playbook. Search by play name or formation, or reopen the most recent play. With edit access, choose **New play** or **Import**. Find **Player management** in the secondary navigation.
-2. Drag players into position. Use **添加对象** (Add objects) to add individual players or a complete **4–3 defensive formation**.
+2. Drag players into position. Use **Add objects** to add a single player, or choose **Add defense** to use a preset, a saved formation or your own group sizes.
 3. Select a player, choose **跑动** (Route) or press `R`, then click to place route points. Press `Enter` or select **完成** (Finish).
 4. Switch to **战术演练** (Rehearsal) to play, pause, or scrub the timeline. The space bar also toggles playback.
 5. Save in the current browser or export a JSON backup. For team sharing, sign in to the [cloud app](https://playbook-studio-tim.kind-wolf-6204.chatgpt.site/editor/) and create a playbook.
 
 Eight teaching examples are included: Mesh, Four Verticals, Flood, Slants, Inside Zone, Cover 3, Nickel Blitz, and Field Goal. Formation tools support **5v5 flag football**, plus 6-, 7-, 8-, 9-, 11-, and 12-player formats and custom templates.
+
+## Add or replace a defense
+
+Open the **Flood** sample to try two fronts against the same offensive routes.
+
+1. Choose **Add objects → Add defense**. On phones, tap **+** above the field. Under **Templates**, select **3–4**. Check for three defensive linemen, four linebackers and four defensive backs. Choose **Add defense** to confirm.
+2. Open **Add objects → Reset defense**, choose **Enter groups** and type `3-3-5`. The numbers represent linemen, linebackers and defensive backs, in that order. Check the preview and replacement notice before confirming. Rehearse the play or use **Undo** to return to the 3–4.
+3. For a team alignment, open **Templates** and select a saved defense with the same player count. If the template contains both sides, this action uses only its defensive alignment. Reopen the dialog to review any changes to the play or template made before you confirm.
+
+**Match your format.** Eleven-player presets include 4–3, 3–4, Nickel and Dime. To specify all three groups, match their total to your players per side. Try `2-2-2` for six players, `2-3-2` for seven, `3-2-3` for eight, `3-3-3` for nine or `3-4-5` for twelve. These numbers set starting positions. Assign coverage and movement separately. See [5v5 flag football](#5v5-flag-football) for flag groupings.
+
+**When should I reset?** Resetting replaces the defenders and removes their routes. Offensive players and routes stay in place. Recheck block targets, possession and receiver settings that referenced replaced players. To move just a few defenders and keep their routes, drag those markers.
+
+**Want to adjust as you go?** On the original Flood, open **AI assistant** and send `Add defense 3-4`, `Swap Y and Z routes` and `How many linebackers are there?` separately. The first two edits share one preview. The question checks the count without adding an edit. This example works without a key. If you switch plays and return on the same page, select **Preview again** to review your work, then keep adjusting or select **Apply**. [Try it step by step](AI_GUIDE.en.md#try-it-without-an-api-key) · [Resume or undo edits](AI_GUIDE.en.md#continuous-conversation-and-drafts)
 
 ## 5v5 flag football
 
@@ -20,7 +34,7 @@ Eight teaching examples are included: Mesh, Four Verticals, Flood, Slants, Insid
 
 1. Select **New play**, set **Players per side** to **5v5 flag football**, and choose offense or defense.
 2. Offense offers Spread, Trips and Bunch with C, QB, X, Y and Z. Defense offers Zone and Man with R, LCB, RCB, S and DB. The center can receive; templates do not create blocking assignments.
-3. Use **Add objects → Add 5-player opponents**, or the properties panel, to create a 5-on-5 diagram. Routes, mirroring, rehearsal, exports and printing work as usual.
+3. Choose **Add objects → Add 5-player opponents** for a quick 5-on-5 diagram. On an offensive play, **Add defense** also offers Flag 5 Zone and Flag 5 Man. Or choose **Enter groups** and type `1-2-2` for one rusher, two underneath and two deep. Routes, mirroring, rehearsal, exports and printing work as usual.
 4. In **Player management → DEPTH CHART**, create a **Flag 5 Offense / Flag 5 Defense** group, assign starters, then apply matching positions from play properties.
 
 The default player count affects new plays. Each play retains its own format. Changing the default does not trim existing plays, rosters or personnel groups; Madden imports retain their original 11 players. Saved formations are filtered by home-side count, and backups preserve format metadata.
@@ -31,7 +45,7 @@ This is a five-player diagram mode using the existing diagram grid, rather than 
 
 **Import** offers two paths: load playbook JSON without a model, or open the separate image/PDF dialog with a vision model and API key. Compare positions and routes with the source, check the plays to keep and choose **Import selected**. See the [AI guide](AI_GUIDE.en.md).
 
-Open **AI assistant → Matchup analysis** in the editor, not the primary navigation. Choose an offense and defense from the same playbook. Without a key, you can inspect local diagram facts and mirror the defense on the overlay without changing the saved play.
+Open **AI assistant → Professional analysis** in the editor. Choose an offense and defense from the same playbook. Without a key, you can inspect local diagram facts and mirror the defense on the overlay without changing the saved play. Apply or discard any pending edits before opening analysis.
 
 ## Quick tour
 
@@ -156,7 +170,7 @@ The board supports **100–300% zoom**, fit-to-screen, and adjustable height. De
 | Entry point | Access | Data and capabilities |
 |---|---|---|
 | [Cloud app](https://playbook-studio-tim.kind-wolf-6204.chatgpt.site/editor/) | An administrator-provided username and password, or the existing ChatGPT sign-in option | Cloud database, member permissions, access across devices, version history, and AI analysis |
-| [Demo without sign-in](https://timpickle.github.io/playbook-studio-web/) | Choose one of three workspace cards | The browser stores plays, the roster and each group’s DEPTH CHART locally. The AI demo uses a sample matchup and your own API key |
+| [Demo without sign-in](https://timpickle.github.io/playbook-studio-web/) | Open a sample or local play | This browser stores plays, the roster and each group’s DEPTH CHART. Local commands and reviews work without a key. Model calls require your own API key |
 | [Migration guide](https://timpickle.github.io/playbook-studio-web/landing.html) | Project links and migration tools | Opens the cloud app or local demo and exports data from the earlier browser-only version |
 
 Sharing is scoped to a **playbook**, with independent membership for each one. Owners manage members and restore history; owners and editors can maintain the roster and each personnel group’s DEPTH CHART. Viewers can inspect starters and backups and search the roster, as well as inspect, rehearse, export and print plays. Under **成员与权限** (Members and permissions), an owner can create a member account or add an existing one. Email invitation links must be copied and sent manually.

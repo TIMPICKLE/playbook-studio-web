@@ -9,14 +9,29 @@ import { makePlay, formationPlayers, validatePlay } from '../web/model.js';
 import { assistantPlayers, buildAssistantEdit } from '../web/assistant-edit.js';
 import { measuredRouteBreak, routeCenterX, routeDepthYards } from '../web/assistant-operations.js';
 import { hasEditableTrace } from '../web/madden-model.js';
+import { stageEdit } from '../web/assistant-draft.js';
+import { assertDecisionOutcome, evaluateOfflineTurn, evaluationEditor } from './eval-board-decisions.mjs';
 
 const corpusURL = new URL('../evals/board-assistant/cases.json', import.meta.url);
 const catalogURL = new URL('../web/data/huddle-catalog.json', import.meta.url);
-export const loadEvaluationCases = async () => JSON.parse(await readFile(corpusURL, 'utf8')).cases;
+const decisionURL = new URL('../evals/board-assistant/decisions.json', import.meta.url);
+const fixture = async url => JSON.parse(await readFile(url,'utf8')).cases;
+export async function loadEvaluationCases(suite = 'legacy') {
+  if (suite === 'legacy') return fixture(corpusURL);
+  if (suite === 'decisions') return fixture(decisionURL);
+  if (suite === 'all') return [...await fixture(corpusURL),...await fixture(decisionURL)];
+  throw Error('Choose --suite legacy, decisions or all.');
+}
 
 // Stable IDs make assertions independent of generated editor IDs. All names are synthetic.
 export function evaluationPlay(setup) {
-  const play = makePlay({ title: 'Evaluation · Gun Doubles', formation: 'Gun Doubles' });
+  const count = setup === 'flag5' ? 5 : setup === 'seven' ? 7 : 11;
+  const formation = count === 5 ? 'Flag 5 Spread' : 'Gun Doubles';
+  const play = makePlay({ title:'Evaluation · '+formation, formation, count });
+  // The extra suite also checks generated IDs across separate offline runs.
+  const emptyFront = ['open','saved','duplicate-saved','flag5','seven','quartet','multiple-routes'].includes(setup);
+  if (emptyFront || ['full','unknown-role'].includes(setup))
+    play.createdAt = '2026-01-01T00:00:00.000Z';
   play.id = 'eval-play';
   play.notes = '';
   for (const player of play.players) player.id = player.label.toLowerCase();
@@ -34,22 +49,46 @@ export function evaluationPlay(setup) {
     if (player.id === 'sam') player.label = 'SAM';
     if (setup === 'duplicate-avery' && player.id === 'mike') player.name = 'Avery Jones';
   }
-  play.players.push(...defense);
+  if (setup === 'unknown-role') defense.find(p=>p.id==='sam').label = 'A9';
+  if (!emptyFront) play.players.push(...defense);
   const names = { qb: 'Casey Smith', x: 'Alex Chen', y: 'Jordan Lee', z: '王建明', h: '王建华' };
   for (const player of play.players) if (names[player.id]) player.name = names[player.id];
   play.ball = { holderId: 'qb', receiverId: '', passAt: 2, arriveAt: 3 };
+  if (['open','full','quartet','multiple-routes'].includes(setup)) play.ball.receiverId = 'y';
   const seeded = buildAssistantEdit(play, [], [
     { kind: 'route', playerId: 'x', concept: 'dig', depthYards: setup === 'followup-depth' ? 8 : 10, breakTo: 'inside' },
     { kind: 'route', playerId: 'y', concept: 'out', depthYards: 6, breakTo: 'outside' },
     { kind: 'route', playerId: 'z', concept: 'post', depthYards: 10, breakTo: 'inside' },
+    ...(setup === 'quartet' ? [{kind:'route',playerId:'h',concept:'out',depthYards:8,breakTo:'outside'}] : []),
   ], 'en').play;
   for (const route of seeded.routes) route.id = 'route-' + route.playerId;
+  if (setup === 'multiple-routes') {
+    const alternatives = buildAssistantEdit(play,[],[
+      {kind:'route',playerId:'y',concept:'dig',depthYards:9,breakTo:'inside'},
+      {kind:'route',playerId:'z',concept:'out',depthYards:5,breakTo:'outside'},
+    ],'en').play.routes;
+    for (const route of alternatives) seeded.routes.push({...route,id:'second-'+route.playerId});
+  }
+  if (setup === 'full') {
+    const y = seeded.players.find(p => p.id === 'y');
+    seeded.routes.push({...seeded.routes.find(r=>r.playerId==='y'),id:'option-y',optional:true,
+      points:[{x:y.x,y:y.y},{x:y.x,y:46}],intent:{concept:'go',depthYards:10.5}});
+  }
   return validatePlay(seeded);
 }
 
 const sha256 = value => createHash('sha256').update(value).digest('hex');
 const sourcePaths = [
-  'scripts/eval-board-assistant.mjs', 'package-lock.json',
+  'scripts/eval-board-assistant.mjs', 'scripts/eval-board-decisions.mjs', 'package-lock.json',
+  'web/assistant-decision.js', 'web/assistant-language.js', 'web/assistant-route-report.js',
+  'web/assistant-draft.js', 'web/assistant-conflicts.js', 'web/assistant-targets.js',
+  'web/assistant-session.js', 'web/formation-layout.js', 'web/formation-operations.js', 'web/formation-commands.js',
+  'web/operation-bindings.js', 'web/route-exchange.js', 'web/editor-play-commands.js', 'web/game-formats.js',
+  'web/field-metrics.js', 'web/model-protocol.js', 'web/assistant-json.js', 'web/assistant-film-intent.js',
+  'web/board-personnel.js', 'web/player-group.js', 'web/defense-formation.js', 'web/defense-picker.js',
+  'web/editor-actions.js', 'web/editor-capabilities.js', 'web/coach-film-commands.js', 'web/depth-model.js',
+  'web/locales/coach-film.en.js', 'web/locales/coach-film.zh-CN.js', 'web/madden-catalog.js',
+  'web/data/madden-team-trace-aliases.js', 'web/data/madden-trace-status.js',
   'web/assistant-provider.js', 'web/assistant-harness.js', 'web/assistant-tools.js',
   'web/assistant-schema.js', 'web/assistant-proposal.js', 'web/assistant-edit.js',
   'web/assistant-operations.js', 'web/assistant-search.js', 'web/madden-model.js',
@@ -64,7 +103,10 @@ const sourcePaths = [
 export async function evaluationProvenance(cases) {
   const repositoryRoot = new URL('../', import.meta.url);
   const files = await Promise.all(sourcePaths.sort().map(async name => ({path:name,sha256:sha256(await readFile(new URL(name, repositoryRoot)))})));
-  const fixtureSha256 = sha256(await readFile(corpusURL));
+  const fixtures = [];
+  if (cases.some(row => !row.offline)) fixtures.push({file:'cases.json',sha256:sha256(await readFile(corpusURL))});
+  if (cases.some(row => row.offline)) fixtures.push({file:'decisions.json',sha256:sha256(await readFile(decisionURL))});
+  const fixtureSha256 = fixtures.length === 1 ? fixtures[0].sha256 : sha256(JSON.stringify(fixtures));
   let codeCommit = null, worktreeDirty = null, dirtyPaths = [];
   try {
     codeCommit = execFileSync('git', ['rev-parse', 'HEAD'], {cwd:repositoryRoot,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();
@@ -72,7 +114,7 @@ export async function evaluationProvenance(cases) {
     worktreeDirty = status.length > 0;
     dirtyPaths = status ? status.split('\n').map(line => line.slice(3)) : [];
   } catch { /* The byte fingerprints remain valid outside a Git checkout. */ }
-  return {fingerprintVersion:1,codeCommit,worktreeDirty,dirtyPaths,sourceSha256:sha256(JSON.stringify(files)),fixtureSha256,
+  return {fingerprintVersion:1,codeCommit,worktreeDirty,dirtyPaths,sourceSha256:sha256(JSON.stringify(files)),fixtureSha256,fixtures,
     selectedCasesSha256:sha256(JSON.stringify(cases)),files};
 }
 function toolErrorCount(events) {
@@ -103,6 +145,8 @@ export function assertEvaluationResult(testCase, result, { before, after, previo
   check(result.kind === expected.kind, `expected ${expected.kind}, received ${result.kind}`);
   if (result.kind !== expected.kind) return failures;
   const operations = operationList(result);
+  if (testCase.offline || expected.defense || expected.exchange || expected.exchanges || expected.inspect || expected.personnel)
+    assertDecisionOutcome(expected,result,{before,after},operations,check);
   if (expected.operationCount != null) check(operations.length === expected.operationCount, `expected ${expected.operationCount} operations`);
   for (const operation of expected.operations || []) {
     let found = operations.some(actual => matchesOperation(actual, operation));
@@ -154,8 +198,10 @@ export function assertEvaluationResult(testCase, result, { before, after, previo
   return failures;
 }
 
-export async function runEvaluationCase(testCase, { model, catalog, invoke = requestBoardAssistant } = {}) {
-  let play = evaluationPlay(testCase.setup);
+export async function runEvaluationCase(testCase, { model, catalog, invoke = requestBoardAssistant, offline = false } = {}) {
+  const base = evaluationPlay(testCase.setup);
+  let play = base, stages = [];
+  const editor = evaluationEditor(base,testCase.setup);
   let previous = [], previousRouteIds = [];
   const turns = [];
   const started = performance.now();
@@ -164,14 +210,27 @@ export async function runEvaluationCase(testCase, { model, catalog, invoke = req
     const before = play;
     const turnStarted = performance.now();
     try {
-      const result = await invoke({ instruction: turn.instruction, mode: testCase.mode, locale: testCase.locale,
-        board: { ...play, play, playId: play.id, players: assistantPlayers(play, []), selectedPlayerId: 'x' }, previous,
-        model, runtime, loadCatalog: async () => catalog, onEvent: event => events.push(event) });
+      const selected = turn.selected ?? testCase.selected ?? ['x'];
+      const request = {instruction:turn.instruction, mode:testCase.mode, locale:testCase.locale, previous, editor,
+        board:{...play,play,playId:play.id,players:assistantPlayers(play,[]),selectedPlayerId:selected[0],
+          selectedPlayerIds:selected,source:stages.length ? 'staged' : 'committed'},
+        model,runtime,loadCatalog:async () => catalog,onEvent:event => events.push(event)};
+      const result = offline ? await evaluateOfflineTurn(request,turn.offline || testCase.offline) : await invoke(request);
       let change;
-      if (result.kind === 'edit') change = buildAssistantEdit(play, [], operationList(result), testCase.locale);
+      if (result.kind === 'edit' && testCase.offline) {
+        const draft = stageEdit(base,[...stages,{instruction:turn.instruction,operations:operationList(result)}],
+          {locale:testCase.locale,formations:editor?.data.formations});
+        stages = draft.steps;
+        change = stages.at(-1).proposal;
+      } else if (result.kind === 'edit') change = buildAssistantEdit(play, [], operationList(result), testCase.locale);
       const failures = assertEvaluationResult({ ...testCase, expect: turn.expect }, result,
         { before, after: change?.play, previousRouteIds, catalog });
-      const routeIds = change?.routeIds || (change?.routeId ? [change.routeId] : []);
+      // A read-only report can establish both subjects for a later "swap
+      // their routes" command without introducing a board selection.
+      const highlighted = new Set(result.highlights || []);
+      const references = items => items.filter(item=>highlighted.has(item.id)).map(item=>item.id);
+      const routeIds = change?.routeIds || (change?.routeId ? [change.routeId] :
+        testCase.offline ? result.routeIds || references(before.routes) : []);
       turns.push({ turn: index + 1, instruction: turn.instruction, passed: !failures.length, failures,
         result, modelCalls: result.modelCalls || 0, providerCalls: result.providerCalls ?? events.filter(event => event.type === 'provider_call').length,
         toolCalls: result.toolsUsed?.length || 0, toolErrors: toolErrorCount(events),
@@ -179,7 +238,9 @@ export async function runEvaluationCase(testCase, { model, catalog, invoke = req
         durationMs: Math.round(performance.now() - turnStarted), events });
       previous = [...previous, { instruction: turn.instruction, kind: result.kind,
         summary: result.summary || result.message || change?.summary || '', operations: operationList(result),
-        routeIds, playerIds: [...new Set(operationList(result).flatMap(op => [op.playerId, ...(op.playerIds || [])].filter(Boolean)))] }].slice(-5);
+        routeIds, ...(testCase.offline && change ? {status:'pending'} : {}),
+        playerIds: testCase.offline ? [...new Set(change?.effects.flatMap(effect=>effect.playerIds) || result.playerIds || references(before.players))]
+          : [...new Set(operationList(result).flatMap(op => [op.playerId, ...(op.playerIds || [])].filter(Boolean)))] }].slice(-5);
       if (change) { play = change.play; previousRouteIds = routeIds; }
       if (failures.length) break;
     } catch (error) {
@@ -197,6 +258,10 @@ export async function runEvaluationCase(testCase, { model, catalog, invoke = req
 }
 
 export async function runEvaluation(cases, options) {
+  if (options.offline) {
+    if (cases.some(row=>!row.offline)) throw Error('Offline mode requires --suite decisions.');
+    options = {...options,model:{provider:'offline',model:'local-and-scripted'}};
+  }
   const provenance = await evaluationProvenance(cases);
   const outcomes = new Array(cases.length);
   let next = 0;
@@ -210,7 +275,11 @@ export async function runEvaluation(cases, options) {
       options.onCase?.(outcome);
     }
   }
+  // durationMs below is the legacy sum of case durations. Parallel runs
+  // overlap. Keep elapsed suite time (excluding provenance) separate.
+  const started = performance.now();
   await Promise.all(Array.from({length: Math.min(concurrency, cases.length)}, worker));
+  const elapsedMs = Math.round(performance.now() - started);
   const turns = outcomes.flatMap(outcome => outcome.turns);
   const passed = outcomes.filter(outcome => outcome.passed).length;
   const categories = Object.fromEntries([...new Set(cases.map(testCase => testCase.category))].map(category => {
@@ -218,12 +287,20 @@ export async function runEvaluation(cases, options) {
     return [category, { total: rows.length, passed: rows.filter(row => row.passed).length }];
   }));
   return { generatedAt: new Date().toISOString(), provenance, provider: options.model.provider, model: options.model.model,
+    ...(options.offline ? {offline:true, checks:{
+      localTurns:turns.filter(turn=>turn.result?.offlinePath === 'local').length,
+      scriptedTurns:turns.filter(turn=>turn.result?.offlinePath === 'scripted-tools').length,
+      rejectedProbes:turns.reduce((n,turn)=>n+(turn.result?.rejectedProbes || 0),0),
+      deferredProbes:turns.reduce((n,turn)=>n+(turn.result?.deferredProbes || 0),0),
+      routeChoices:turns.reduce((n,turn)=>n+(turn.result?.verifiedChoices?.length || 0),0),
+    }} : {}),
     cases: outcomes.length, passed, passRate: outcomes.length ? passed / outcomes.length : 0,
     modelCalls: turns.reduce((total, turn) => total + turn.modelCalls, 0),
     providerCalls: turns.reduce((total, turn) => total + turn.providerCalls, 0),
     toolErrors: turns.reduce((total, turn) => total + turn.toolErrors, 0),
     toolCalls: turns.reduce((total, turn) => total + turn.toolCalls, 0),
     repairs: turns.reduce((total, turn) => total + turn.repairs, 0),
+    timing:{scope:options.offline ? 'offline-evaluation' : 'assistant-evaluation',concurrency,elapsedMs},
     durationMs: outcomes.reduce((total, outcome) => total + outcome.durationMs, 0), categories, outcomes };
 }
 
@@ -233,8 +310,9 @@ function parseArguments(args) {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--run') options.run = true;
+    else if (arg === '--offline') options.offline = true;
     else if (arg === '--list') options.list = true;
-    else if (['--model', '--provider', '--limit', '--case', '--out', '--concurrency'].includes(arg)) {
+    else if (['--model', '--provider', '--limit', '--case', '--out', '--concurrency', '--suite'].includes(arg)) {
       if (!args[i + 1]) throw new Error('Missing value for ' + arg);
       const key = arg === '--case' ? 'pattern' : arg.slice(2);
       options[key] = args[++i];
@@ -244,20 +322,26 @@ function parseArguments(args) {
   if (!Number.isInteger(options.concurrency) || options.concurrency < 1 || options.concurrency > 4) throw new Error('--concurrency must be an integer from 1 to 4');
   options.limit = Number(options.limit);
   if (!(options.limit > 0)) throw new Error('--limit must be positive');
+  if (options.run && options.offline) throw Error('Choose either --run or --offline.');
+  options.suite ||= options.offline ? 'decisions' : 'legacy';
   return options;
 }
 async function main() {
   const options = parseArguments(process.argv.slice(2));
-  const cases = (await loadEvaluationCases()).filter(testCase => !options.pattern || testCase.id.includes(options.pattern)).slice(0, options.limit);
+  const cases = (await loadEvaluationCases(options.suite)).filter(testCase => !options.pattern || testCase.id.includes(options.pattern)).slice(0, options.limit);
   if (!cases.length) throw new Error('No evaluation cases selected');
-  if (options.list || !options.run) {
+  if (options.list || (!options.run && !options.offline)) {
     process.stdout.write(JSON.stringify(cases.map(({ id, category, locale, instruction, expect }) => ({ id, category, locale, instruction, expect })), null, 2) + '\n');
     return;
   }
-  const apiKey = process.env.BOARD_ASSISTANT_API_KEY || process.env.OPENAI_API_KEY;
-  if (!apiKey) throw new Error('Set BOARD_ASSISTANT_API_KEY or OPENAI_API_KEY before --run. No requests were sent.');
-  const catalog = JSON.parse(await readFile(catalogURL, 'utf8'));
-  const report = await runEvaluation(cases, { concurrency: options.concurrency, model: { provider: options.provider, model: options.model, apiKey }, catalog,
+  let model, catalog;
+  if (options.run) {
+    const apiKey = process.env.BOARD_ASSISTANT_API_KEY || process.env.OPENAI_API_KEY;
+    if (!apiKey) throw new Error('Set BOARD_ASSISTANT_API_KEY or OPENAI_API_KEY before --run. No requests were sent.');
+    model = { provider: options.provider, model: options.model, apiKey };
+    catalog = JSON.parse(await readFile(catalogURL, 'utf8'));
+  }
+  const report = await runEvaluation(cases, { concurrency: options.concurrency, offline:options.offline, model, catalog,
     onCase(outcome) { process.stderr.write(`${outcome.passed ? 'PASS' : 'FAIL'} ${outcome.id}\n`); } });
   if (options.out) {
     const target = path.resolve(options.out);
@@ -266,8 +350,8 @@ async function main() {
   }
   process.stdout.write(JSON.stringify({ provider: report.provider, model: report.model, cases: report.cases, passed: report.passed,
     passRate: report.passRate, modelCalls: report.modelCalls, providerCalls: report.providerCalls, toolCalls: report.toolCalls,
-    toolErrors: report.toolErrors, repairs: report.repairs, provenance: report.provenance,
-    durationMs: report.durationMs, categories: report.categories }, null, 2) + '\n');
+    toolErrors: report.toolErrors, repairs: report.repairs, checks:report.checks, provenance: report.provenance,
+    timing: report.timing, durationMs: report.durationMs, categories: report.categories }, null, 2) + '\n');
   if (report.passed !== report.cases) process.exitCode = 1;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) main().catch(error => {

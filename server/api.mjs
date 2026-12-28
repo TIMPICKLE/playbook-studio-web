@@ -223,9 +223,11 @@ export async function handleApi(request, env, user) {
           const editorData = input.editor.data;
           const operations = reply.operations || [reply.operation];
           const original = requestedRevision !== record.revision ? input.board.play : JSON.parse(record.data_json).plays.find(play => play.id === input.board.playId) || input.board.play;
-          const current = JSON.parse(latest.data_json).plays.find(play => play.id === input.board.playId);
+          const currentData = JSON.parse(latest.data_json);
+          const current = currentData.plays.find(play => play.id === input.board.playId);
           const proposal = proposeEdit(input.board.play,operations,{locale:input.locale,roster:editorData.roster,formations:editorData.formations,depthChart:editorData.depthChart});
-          if (!current || proposalConflicts(original,current,operations,proposal)) fail(409,'本次修改涉及的对象已改变，请重新生成提案');
+          const context = {locale:input.locale, roster:currentData.roster, previousRoster:editorData.roster, formations:currentData.formations, depthChart:currentData.depthChart};
+          if (!current || proposalConflicts(original,current,operations,proposal,context)) fail(409,'本次修改涉及的对象已改变，请重新生成提案');
         }
         return {...reply, revision:latest.revision};
       };

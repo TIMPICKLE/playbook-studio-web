@@ -10,7 +10,12 @@ async function fixture(t, {width=1440, raw=encodeWorkspace(starterWorkspace()), 
   const win = new Window({url:'http://localhost:3000/local.html', width, height:1000});
   win.document.body.innerHTML=readFileSync(new URL('../web/index.html',import.meta.url),'utf8').split('<body>')[1].split('</body>')[0];
   win.localStorage.setItem(STORAGE_KEY,raw);
-  if (!native) win.HTMLDialogElement.prototype.showModal=undefined;
+  if (!native) {
+    // happy-dom shares its element prototype across the test windows.
+    const proto=win.HTMLDialogElement.prototype, original=proto.showModal;
+    proto.showModal=undefined;
+    t.after(()=>{ proto.showModal=original; });
+  }
   const names=['window','document','navigator','localStorage','location','history','Image','Blob','requestAnimationFrame','cancelAnimationFrame'];
   const previous=Object.fromEntries(names.map(name=>[name,Object.getOwnPropertyDescriptor(globalThis,name)]));
   for(const name of names)Object.defineProperty(globalThis,name,{configurable:true,value:['requestAnimationFrame','cancelAnimationFrame'].includes(name)?win[name].bind(win):win[name]});
@@ -25,7 +30,12 @@ async function fixture(t, {width=1440, raw=encodeWorkspace(starterWorkspace()), 
     const event=new win.KeyboardEvent('keydown',{key:value,bubbles:true,cancelable:true,...extra});
     node.dispatchEvent(event);return event;
   };
-  return {win,q,click,key,saved:()=>win.localStorage.getItem(STORAGE_KEY),data:()=>decodeWorkspace(win.localStorage.getItem(STORAGE_KEY))};
+  const change = (selector, value) => {
+    const input = q(selector);
+    input.value = value;
+    input.dispatchEvent(new win.Event('change',{bubbles:true}));
+  };
+  return {win,q,click,key,change,saved:()=>win.localStorage.getItem(STORAGE_KEY),data:()=>decodeWorkspace(win.localStorage.getItem(STORAGE_KEY))};
 }
 
 function openAnnotation(f) {
@@ -250,7 +260,7 @@ const saveActions = {
     selector.dispatchEvent(new f.win.Event('change',{bubbles:true}));
     f.click('confirm-apply-formation');
   },
-  defense(f) { f.click('add-defense-43'); },
+  defense(f) { f.click('defense-formation'); f.q('#defense-apply').click(); },
   personnel(f) {
     const selector=f.q('#personnel-group');
     selector.value='spread';
@@ -287,6 +297,104 @@ for(const [name,run] of Object.entries(saveActions)) {
     assert.deepEqual(f.data(),before);
   });
 }
+
+async function openDesigner(f) {
+  f.click('design-play');
+  assert.equal(f.q('#new-formation'),null,'the initial creation dialog closed');
+  await import('../web/play-designer.js');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.ok(f.q('#pd-formation'),f.q('#toast')?.textContent || 'designer failed to open');
+}
+
+test('reduced defenses agree across the new-play preview, inspector, AI designer and saved play', async t => {
+  const f = await fixture(t);
+  const {change} = f;
+  const values = selector => [...f.q(selector).options].map(item=>item.value);
+  f.click('new');
+  change('#new-book','defense');
+  for (const [count,first] of [[6,'2–2–2'],[8,'3–2–3'],[9,'3–3–3'],[7,'2–3–2']]) {
+    change('#new-count',String(count));
+    assert.equal(f.q('#new-formation').value,first);
+    assert.equal(values('#new-formation').includes('4–3'),false);
+    assert.equal(f.q('#new-formation-preview').querySelectorAll('[data-player]').length,count);
+    assert.equal(f.q('[data-action="design-play"]').hidden,false);
+  }
+  const options = values('#new-formation');
+  assert.deepEqual(options,['2–3–2','2–2–3']);
+  const labels = node => [...node.querySelectorAll('.player-label')].map(item=>item.textContent);
+  const preview = labels(f.q('#new-formation-preview'));
+  f.q('#new-title').value='Small defense';
+  f.click('create-play');
+  const created = f.data();
+  const play = created.plays.find(item=>item.title==='Small defense');
+  assert.equal(play.formation,'2–3–2');
+  assert.deepEqual(play.players.map(p=>p.label),preview);
+  assert.deepEqual(values('#apply-formation'),['', ...options.map(item=>'builtin:'+item)]);
+  change('#apply-formation','builtin:2–2–3');
+  const modified = f.data().plays.find(item=>item.id===play.id);
+  assert.equal(modified.formation,'2–2–3');
+  assert.equal(modified.players.length,7);
+  assert.notDeepEqual(modified.players.map(p=>p.label),preview);
+  f.click('undo');
+  assert.deepEqual(f.data(),created);
+  f.click('new');
+  assert.equal(f.q('#new-formation').value,'2–3–2');
+  await openDesigner(f);
+  assert.deepEqual(values('#pd-formation'),options);
+  change('#pd-formation','2–2–3');
+  assert.deepEqual(labels(f.q('.pd-pitch')),modified.players.map(p=>p.label));
+  f.q('[data-pd="close"]').click();
+  assert.deepEqual(f.data(),created);
+});
+
+test('saved single-unit geometries enter the designer without silently dropping opponents from a paired template', async t => {
+  const data = starterWorkspace();
+  const defense = data.plays.find(play=>play.book==='defense');
+  defense.players[0].label = 'EDGE';
+  const saved = {id:'custom-one', name:'Nickel', book:'defense',league:11,players:defense.players};
+  const tight = structuredClone(saved);
+  tight.id = 'tight';
+  tight.players[0].x = tight.players[1].x + 1;
+  tight.players[0].y = tight.players[1].y;
+  data.formations = [saved,tight,{...saved,id:'paired',name:'Pair',players:[...defense.players,...data.plays[0].players]}];
+  const f = await fixture(t,{raw:encodeWorkspace(data)});
+  const original = f.saved();
+  const {change} = f;
+  f.click('new');
+  change('#new-book','defense');
+  change('#new-formation','custom:paired');
+  const design = f.q('[data-action="design-play"]');
+  assert.equal(design.hidden,true);
+  assert.equal(f.q('#new-formation-preview').querySelectorAll('[data-player]').length,22);
+  change('#new-formation','custom:tight');
+  assert.equal(design.hidden,true);
+  assert.equal(f.q('#new-formation-preview').querySelectorAll('[data-player]').length,11);
+  change('#new-formation','custom:custom-one');
+  assert.equal(design.hidden,false);
+  await openDesigner(f);
+  const customValue = f.q('#pd-formation').value;
+  assert.notEqual(customValue,'Nickel');
+  assert.equal(f.q('.pd-pitch .player-label').textContent,'EDGE');
+  change('#pd-formation','Nickel');
+  assert.notEqual(f.q('.pd-pitch .player-label').textContent,'EDGE');
+  change('#pd-formation',customValue);
+  assert.equal(f.q('.pd-pitch .player-label').textContent,'EDGE');
+  f.q('[data-pd="close"]').click();
+  assert.equal(f.saved(),original);
+});
+
+test('a newer edit invalidates a pending inspector replacement',async t=>{
+  const f = await fixture(t);
+  const {change} = f;
+  change('#apply-formation','builtin:I Formation');
+  assert.ok(f.q('[data-action="confirm-apply-formation"]'));
+  change('[data-prop="title"]','Newer revision');
+  const fresh = f.data();
+  assert.equal(fresh.plays[0].title,'Newer revision');
+  f.click('confirm-apply-formation');
+  assert.deepEqual(f.data(),fresh);
+  assert.match(f.q('#toast').textContent,/变化|changed/);
+});
 
 test('without showModal the fallback isolates all background roots and restores their prior inert state',async t=>{
   const f=await fixture(t,{native:false}),background=f.q('#cloud-root');

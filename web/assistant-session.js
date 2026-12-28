@@ -12,6 +12,7 @@ export const TURN_STATUS = Object.freeze({pending:'pending', applied:'applied', 
 // still remembered afterwards, so settling as applied re-adds a missing record.
 export function createConversation(limit = CONVERSATION_TURNS) {
   let turns = [];
+  const observed = new WeakSet();
   const keep = () => {
     // Never evict a live draft merely because the conversation is long.
     let excess = Math.max(0, turns.filter(turn => turn.status !== TURN_STATUS.pending).length - limit);
@@ -19,6 +20,13 @@ export function createConversation(limit = CONVERSATION_TURNS) {
   };
   return {
     add(record) { const turn = {...record}; turns = [...turns, turn]; keep(); return turn; },
+    observe(turn) { observed.add(turn); },
+    archiveObservations() {
+      for (const turn of turns) if (observed.has(turn)) {
+        turn.status = TURN_STATUS.stale;
+        observed.delete(turn);
+      }
+    },
     settle(turn, status, patch = {}) {
       const next = Object.assign(turn, patch, {status});
       if (status === TURN_STATUS.applied && !turns.includes(turn)) { turns = [...turns, next]; keep(); }
@@ -36,7 +44,7 @@ export function createConversation(limit = CONVERSATION_TURNS) {
 }
 
 const list = value => Array.isArray(value) ? value : [];
-const operationPlayers = operation => [operation?.playerId, operation?.receiverId, operation?.nearId,
+const operationPlayers = operation => [operation?.playerId, operation?.otherPlayerId, operation?.receiverId, operation?.nearId,
   ...list(operation?.playerIds), ...list(operation?.targetIds)];
 
 // Derives what a follow-up may lean on. Every ID is checked against the board the

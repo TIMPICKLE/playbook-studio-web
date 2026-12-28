@@ -1,5 +1,6 @@
 import { animationLength, escapeHTML as escape } from './model.js';
-import { formationOptions, LEAGUE_SIZES } from './game-formats.js';
+import { LEAGUE_SIZES } from './game-formats.js';
+import { formationCatalog } from './formation-layout.js';
 import { designExamples, designSeed, designPrompt, applyDesign } from './play-design.js';
 import { assistantReview } from './assistant-review.js';
 import { fieldSVG, updateAnimation } from './field.js';
@@ -63,7 +64,8 @@ export function openPlayDesigner({initial={}, guard, workspace, request, commit,
   const examples = designExamples(locale);
   const instruction = initial.instruction || '';
   const seed = designSeed(initial,locale);
-  let versions = [{play:seed}], pending, saving = false, closed = false, time = 0, discussion = [];
+  const savedValue = 'seed:' + seed.id;
+  let versions = [{play:seed, saved:!!initial.alignment}], pending, saving = false, closed = false, time = 0, discussion = [];
   const current = () => versions.at(-1).play;
   const win = document.defaultView;
   const entry = win.location.href;
@@ -280,8 +282,14 @@ export function openPlayDesigner({initial={}, guard, workspace, request, commit,
     title.value = play.title;
     size.value = String(play.league);
     side.value = play.book;
-    formation.innerHTML = formationOptions(play.book,play.league).map(name=>option(name)).join('');
-    formation.value = play.formation;
+    const {presets} = formationCatalog({side:play.book,count:play.league});
+    // Keep a saved layout separate from a same-named preset. Generated
+    // alignments can have a coach-defined name outside the available presets.
+    const hasSaved = initial.alignment && play.book === seed.book && play.league === seed.league;
+    const saved = hasSaved ? option(savedValue, seed.formation + tr(' · 已保存',' · Saved')) : '';
+    if (!versions.at(-1).saved && !presets.includes(play.formation)) presets.push(play.formation);
+    formation.innerHTML = presets.map(name=>option(name)).join('') + saved;
+    formation.value = versions.at(-1).saved ? savedValue : play.formation;
     find('.pd-format').hidden = !!source.value || revised;
     find('.pd-meta strong').textContent = revised ? tr('AI 草稿','AI draft') + ' · V' + (versions.length-1)
       : source.value ? tr('本地范例','Local example') : tr('初始阵型','Starting formation');
@@ -300,7 +308,8 @@ export function openPlayDesigner({initial={}, guard, workspace, request, commit,
   function reset(event) {
     if (pending || saving || versions.length>1) return;
     const form = event.target===formation ? formation.value : undefined;
-    const newSeed = designSeed({count:Number(size.value),book:side.value,formation:form,example:source.value,
+    const layout = form === savedValue ? {alignment:initial.alignment} : {formation:form};
+    const newSeed = designSeed({count:Number(size.value),book:side.value,...layout,example:source.value,
       category:side.value===initial.book ? initial.category : undefined,
       title:event.target!==source ? title.value : undefined},locale);
     // Changing the example must not silently replace a coach's custom name.
@@ -308,7 +317,7 @@ export function openPlayDesigner({initial={}, guard, workspace, request, commit,
       if (title.value !== baseTitle) newSeed.title = title.value;
       else baseTitle = newSeed.title;
     }
-    versions = [{play:newSeed}];
+    versions = [{play:newSeed, saved:form === savedValue}];
     discussion = [];
     say();
     display();

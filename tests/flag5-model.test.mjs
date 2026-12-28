@@ -81,9 +81,9 @@ test('common editor schemas accept five and oppose using the play size rather th
   const legacy = makePlay(); delete legacy.league;
   assert.equal(execute(legacy, {kind:'opponents_set', enabled:true}).players.length, 22);
   const paired = execute(makePlay(), {kind:'opponents_set', enabled:true});
-  const legacyDefense = execute(paired, {kind:'formation_apply', formation:'4–3'});
-  assert.equal(legacyDefense.players.length, 11, 'legacy cross-unit replacement does not duplicate existing defenders');
-  assert.ok(legacyDefense.players.every(player => player.side === 'defense'));
+  const before = clone(paired);
+  assert.throws(()=>execute(paired, {kind:'formation_apply', formation:'4–3'}), /side|formation|preset/i);
+  assert.deepEqual(paired,before,'a defensive preset must never wipe out the home offense');
 });
 
 test('changing the flag offense formation preserves the existing defense and its movement', () => {

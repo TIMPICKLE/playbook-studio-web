@@ -2,7 +2,7 @@
 
 [简体中文](AI_GUIDE.md) · **English** · [Back to README](../README.en.md)
 
-The board assistant edits and operates the editor. Matchup analysis uses diagrams and coaching references to discuss conditional situations. Both concern **American football** and share model-connection settings, with different inputs and workflows.
+To try editing a play, [start without an API key](#try-it-without-an-api-key). The board assistant can adjust players, alignments and routes on your current diagram. To compare an offense and a defense, see [matchup analysis](#matchup-analysis-facts-before-scenarios).
 
 This guide describes the current repository implementation. The version available online depends on the actual deployment.
 
@@ -32,8 +32,9 @@ Only the 11-player grid is calibrated in yards. Other formats show spacing as a 
 |---|---|---|
 | Design a new play | Home → **Start designing** | Required for generation. Local examples are free of model calls. |
 | Inspect spacing, release and route timing | Play card → **AI review** | Only to send a follow-up |
-| Add defense, edit routes, manage plays, control rehearsal or export | Open a play → **AI assistant** in the mobile bottom bar or desktop sidebar | Required for model requests |
-| Inspect diagram facts and retrieved coaching references | Editor → **AI assistant** → **AI matchup analysis** | No |
+| Check routes, count linebackers, add a defense or swap routes | Open an editable play → **AI assistant** in the mobile bottom bar or desktop sidebar | [These short requests](#try-it-without-an-api-key) run without a key |
+| Describe a team-specific alignment, manage plays or export | In the same assistant, specify what to change and what to keep | Required when the assistant calls a model |
+| Inspect diagram facts and coaching references | Editor → **AI assistant → Professional analysis** | No |
 | Reconstruct plays from images or PDFs | **Import → Choose images or PDF** | Yes, with a vision model |
 | Generate conditional offense-versus-defense scenarios | The same analysis page → model settings → **Analyze matchup** | Yes |
 
@@ -41,15 +42,15 @@ Start with the [no-sign-in demo](https://playbook-studio-tim.kind-wolf-6204.chat
 
 ## 5v5 flag football and AI
 
-Create a **5v5 flag football** play first, or ask the assistant to “Create a five-player flag Trips offense.” Then request “Add five opponents, keeping the offense” or “Have center C run a receiving route.” The assistant, diagram brief and model analysis receive the explicit flag format. The center is not assumed to be a blocking lineman, and eleven-player protection, tackling or contact coaching is not treated as flag rules.
+Create a **5v5 flag football** offense. In the regular board assistant, send `Add defense Flag 5 Man` or `Add defense 1-2-2`. The second request places one rusher, two underneath and two deep. With a model connected, you can also ask “Create a five-player flag Trips offense” or “Have center C run a receiving route.”
 
 Flag analysis currently excludes the built-in eleven-player coaching corpus that has not been adapted. Import your own flag knowledge pack to supplement diagram analysis. Supply event-specific rush, QB-running and field-distance rules; matching a flag play against an eleven-player formation produces a format warning.
 
-An explicit **4–3 defense** request still creates the complete eleven players. Madden remains an eleven-player source. Changing the default count does not convert existing plays. See the [flag workflow](USER_GUIDE.en.md#5v5-flag-football).
+On a five-player diagram, “Add a 4-3 defense” prompts you to check the count and offers five-player options. To work with eleven players, open or create an eleven-player play. Madden supplies eleven-player plays. Changing the default count does not convert existing plays. See the [flag workflow](USER_GUIDE.en.md#5v5-flag-football).
 
 ## Connect a model
 
-Both AI entry points use the same provider and API-format settings in cloud and no-sign-in versions: **choose the provider, choose the API format, then enter the model ID and API key**. Preset providers do not require a URL.
+Open **AI assistant → Model settings**. Choose the provider and API format, enter your model ID and API key, then select **Done**. Preset providers do not require a URL.
 
 | Provider | Available API formats |
 |---|---|
@@ -61,7 +62,7 @@ Both AI entry points use the same provider and API-format settings in cloud and 
 
 The board assistant and cloud matchup analysis call tools. Choose a model that **supports tool calls through the selected API format**. No-sign-in matchup analysis remains a single request, but still requires the requested structured analysis result. Protocol support does not establish that every provider model supports that format or the required capabilities.
 
-> **Model ID note:** Prefilled defaults (`gpt-6.1-terra`, `deepseek-flash`) may not match an active model on your personal provider account. When using your own API key, replace the model ID with an enabled tool-calling model (for example, `gpt-4o`, `deepseek-chat`, `claude-sonnet-4-6`, or `openai/gpt-4o-mini`). Local full deployments are strictly browser-memory BYOK and do not read provider API keys from `.dev.vars`.
+> **How do I check the connection?** Compare the prefilled ID with the models available to your account. **Model ready** means the connection fields are filled in. To test access, try [describing a specific alignment](#use-your-own-formations-and-routes) on a sample play. Check the model’s preview and choose **Discard**. The local examples run without contacting your provider, so they cannot validate a key.
 
 ### Entering a custom address
 
@@ -83,26 +84,47 @@ Some services use the name “Claude Code Messages.” Here this means the **Ant
 
 Changing API format within one provider retains the model ID, key and custom address; the actual endpoint is resolved for the new format when sending. Switching providers selects the new provider's default model and format, and clears the key and custom address to avoid reusing another provider's credentials.
 
-The two AI entry points share the provider, API format, model, custom address and current-session key. Confirming connection settings in one makes them available in the other. Non-secret preferences persist in this browser; **the key stays in current page memory and must be re-entered after refresh**. It is not stored in plays, exports or persistent storage. Signing out or losing access clears credentials.
+The Home play designer, board assistant, matchup analysis and image import share confirmed connection settings. Your browser remembers preferences such as the provider and model. **The key stays in page memory** and is excluded from plays and exports. Re-enter it after reloading the page, switching languages or signing out. Full local deployments also require a key in the browser. The server does not read model keys from `.dev.vars`.
 
 Requests consume your selected provider's credits. The application handles stateless OpenAI Responses history and tool results. You do not need to manage `response_id` or provide a previous response ID.
 
 ## Board assistant: from instruction to result
 
-1. Open the play you want to work on and select **AI**. On desktop, AI and properties share a task area, with an optional floating panel. Touch users can collapse the panel to inspect the field. Type an instruction, or dictate it if the browser supports speech recognition. Review dictated text before sending.
-2. Describe the goal, such as “Add a complete 4-3 defense to this Mesh diagram while retaining the offense and its routes.” You do not need internal IDs or manually placed new players.
-3. Inspect the response. Data edits show a diagram preview or change list; view and rehearsal controls report the executed state; file workflows show **Continue**.
-4. Review the proposed changes and rehearse or compare them when available. **Apply** and **Discard** stay above the composer as you scroll. Select the pending count to jump to the preview. On touch screens, use **See field** to collapse the conversation and **Back to preview** to return.
-5. If relevant objects, personnel or formations change while the proposal is pending, regenerate or inspect the refreshed preview before applying.
+Open an editable play and choose **AI assistant**. On desktop, the assistant shares the right panel with properties and can float over the editor. On phones, open it from the bottom bar. Type a request or use dictation where supported and check the text before sending.
 
-The edit and Madden search examples express a preference, not a capability switch. You can search offensive catalog plays while viewing a defensive diagram. Actual permissions and device conditions still apply.
+### Try it without an API key
+
+Open the original **Flood** sample with only the offense on the field. In the regular editor, send these requests separately. Leave the edits pending. If **Find a Madden play** is active above the composer, clear it with × first.
+
+1. `Add defense 3-4`. The field shows **Preview · Offense 11 · Defense 11**. You can also choose **Add defense** and select **3–4**.
+2. `How many linebackers are there?` The assistant should report **four** and highlight them on the field.
+3. `Swap Y and Z routes`. The defense stays in place. Y now runs straight and Z breaks out. Z starts near the sideline, so look for the notice about shortening the route. Player positions and the pass target stay in place.
+4. `Show Y and Z routes`. Check the endpoints under **Pending preview**. Neither question adds an edit, so you still have two turns pending.
+5. Choose **Preview rehearsal** or **Compare**. The original has zero defenders. Exit comparison to see all eleven in the preview. Select **Apply** to keep both edits. **Undo play edit** reverses them together. If you’re just exploring, select **Discard**.
+
+**Apply** and **Discard** stay above the composer as you scroll. Select the pending count to jump back to the preview. On touch screens, use **See field** and **Back to preview**.
+
+Starting from the original Flood, you can also send `Add defense 3-4, then swap Y and Z routes`. Both changes appear in **one turn**. Send them separately if you want the option to keep just one.
+
+**Want a dry run?** On the original Flood, send `Only simulate: copy Y’s route to H, then swap H and Z routes`. The assistant measures the final routes and notes any steps that shortened a route to fit the field. H runs straight and Z breaks right. The simulation starts from the pending preview if one exists and adds no changes to it.
+
+**Need to pick players?** With no selection or recent pair, send `Swap routes`. Choose two teammates with primary routes or blocks, check the preview and apply when ready.
+
+The requests above run locally. For coaching advice, specific alignments or more complex changes, [connect a model](#connect-a-model) and describe what you want.
+
+After a model-assisted simulation, expand **Check simulated measurements** when available. The board measures route depth from the line of scrimmage and lateral position from the field centerline. A receiver who finishes closer to the middle can still be well to the right.
 
 ### Instructions to try
 
 | Goal | Example instruction | What to inspect |
 |---|---|---|
-| Add defense | “Add a complete 4-3 defense and retain the offense.” | Eleven new defenders; existing offense and routes retained |
-| Reset defense | “Reset the existing defense to 4-3.” | Explicit replacement, old defensive routes removed and stale references repaired |
+| Explore other defenses | “Add defense” | Pick an option or reply to the formation question with `3-3-5` |
+| Specify group sizes | “Add defense 3-3-5” | Three linemen, three linebackers and five defensive backs |
+| Assign coverage after aligning the defense | “Add a 3-4 defense, then assign the right safety to the right deep half, then swap Y and Z routes” | On the original Flood, FS drops into the right deep half and Y and Z exchange assignments. One preview and one undo cover all three steps |
+| Reset defense | “Reset defense 5-2-4” | Old defenders and their routes are replaced. The offense stays in place |
+| Inspect a route | “Show X’s route” | Check X’s current assignment on the diagram |
+| Refine the same route | First send `Change X to a 5-yard slant`, then `Change X to a 5-yard post` | X now runs a post with the break still at five yards |
+| Swap primary routes | Select two teammates and send “Swap selected routes” | Check the starting points, breaks, timing and any boundary adjustments |
 | Add and style a marker | “Add a blue square LB.” | Position, label, color and shape |
 | Move a player | “Move the left X three yards outside.” | The intended marker and its attached routes |
 | Change a route | “Have the left wide receiver run a 12-yard post.” | Intended player, actual depth, inside break and any field-boundary adjustment |
@@ -114,7 +136,7 @@ The edit and Madden search examples express a preference, not a capability switc
 | Play details and geometry | “Rename this play Red Mesh and mirror it.” | Title and all affected mirrored objects |
 | Playbook and personnel | “Duplicate this play.” “Save this formation.” “Apply an existing starter group.” | New play, template name or actual matched roster assignments |
 | View and layout | “Use a light field and hide yard lines.” “Expand the board and zoom to 150%.” | Device-local view changes, not changed diagram coordinates |
-| Rehearsal and history | “Loop rehearsal at half speed.” “Pause at two seconds.” “Undo the last edit.” | Playback, timeline, speed or an existing history checkpoint |
+| Rehearsal and history | “Loop rehearsal at half speed.” “Undo the last edit.” | Check the playback speed. For undo, review the named edit and target play before confirming |
 | Navigation and filtering | “Switch to the defense playbook.” “Filter for Mesh.” “Open properties.” | Play list, active diagram and panel |
 | Catalog search and import | “Find Madden concepts against Cover 3.” | Actual catalog candidates, editability and conditional recommendations |
 | Files and printing | “Export SVG.” “Print this play as a wristband.” “Import a local playbook.” | **Continue**, followed by the real browser workflow |
@@ -131,37 +153,45 @@ From Home or the editor, open **Import → Choose images or PDF**. Pick or drop 
 - **Factual broadcast reconstruction**: When a TV broadcast or All-22 frame contains no drawn telestrator lines, only visible player alignments are reconstructed (`routes: []`, no fabricated routes); drawn telestrator lines are extracted when present.
 - **Review candidates**: Compare each result with its source and check routes and player counts. Invalid plays are excluded. Select uncertain plays explicitly.
 - **Atomic undoable import**: Selecting **Import selected** commits all checked plays in one undoable editor transaction; raw image pixels are never persisted into chat history or D1 storage.
-- **Vision-capable model required**: Configure a vision-capable model (such as OpenAI `gpt-4o`, Anthropic `claude-sonnet-4-6`, OpenRouter vision models, or a compatible custom gateway). Text-only DeepSeek models are rejected before sending.
+- **Choose a model with image input.** Check the model’s capabilities. The app’s DeepSeek preset handles text. Select a vision model to import images.
 
-Identify players by role, name, number or relative alignment: `X`, `#12`, `Alex`, or “the left wide receiver.” Add side or name when several markers match. The assistant can use temporary references for newly created objects in the same group; you do not need to copy internal IDs.
+### Use your own formations and routes
 
-### What adding a 4-3 means
+**Start from the numbers.** On an eleven-player play you can use 4–3, 3–4, Nickel or Dime, or enter the counts of linemen, linebackers and defensive backs. Try `Add defense 2-3-2` on a seven-player diagram or `Add defense 3-4-5` on a twelve-player diagram. The three numbers should add up to the players per side. A formation sets starting positions. Assign Cover 2, Cover 3 or other coverage responsibilities separately.
 
-The operation adds **four defensive linemen, three linebackers and four defensive backs**: eleven defenders. A seven-player workspace setting does not truncate this group while still calling it a 4-3. If defenders already exist, the assistant refuses to stack another group; explicitly request a reset to replace them.
+**Use a team template.** If your playbook contains a saved defense named Team Shell for this player count, send `Add defense Team Shell`. If names collide or a suggestion is missing, compare templates under [Add objects → Add defense](USER_GUIDE.en.md#add-or-replace-a-defense). When defenders are present, choose **Preview replacement** or send “Reset defense 3-4.” Applying removes the old defenders and their routes. Recheck any block targets, ball possession or receiver settings that pointed to them.
 
-A 4-3 describes personnel and starting alignment. **It does not automatically assign Cover 2, Cover 3 or matching rules.** Add coverage responsibilities separately. Adding defense retains the offense. Replacing the entire starting formation is a different operation that clears current routes, zones and annotations; inspect its change list before applying.
+**Describe specific positions.** With a model connected, try “Add a 3-3-5 defense with two deep safeties and a nickel back over the slot on the right. Keep the offensive routes.” For team-specific terms, include the side, player roles and relative positions. Check the alignment before assigning coverage, pressure or movement.
+
+**Several players share a label.** Try `Show CB routes` on the 3–4 preview. Use the unit, position and primary assignment to choose a player. Look for **Outside** and **Inside** if two players line up on the same side. You can also select a marker on the field, or give a connected model the player’s name, number or relative position.
+
+**Only one player has a route.** Try `Swap Y and H routes` on the original Flood. H has no primary route, so the assistant offers **Copy** or **Move**. Copy keeps Y’s route and adds it to H. Move transfers it to H. When both players have routes, you can swap them directly. To keep the original endpoints, try “Swap Y and Z routes, keep the original landmarks.”
 
 ### When changes take effect
 
 | Result | When it takes effect | Undo and next steps |
 |---|---|---|
-| Diagram objects, details, formations and related edits | After **Apply** | One edit-history checkpoint for the group |
-| Create, duplicate or delete plays; save a formation | After reviewing the change list and selecting **Apply** | Undo the group; retain at least one play |
-| View, layout, navigation and rehearsal controls | When the host finishes the action | Actual state is returned; display preferences do not modify play data |
-| Files, printing and dialogs requiring further input | **Continue** opens the workflow | Select the file, confirm import or finish printing there |
+| Diagram objects, details and formations | After **Apply** | Undo the group in one step |
+| Create, duplicate or delete plays, or save a formation | Review the list and select **Apply** | Undo the group together. Keep at least one play in the book |
+| Ask the assistant to undo, redo or change a drawing in progress | Check the action and affected play, then choose **Apply** | If the drawing or history has changed, verify the intended action again |
+| View, layout, navigation and rehearsal controls | When the assistant completes the action | Display preferences leave play coordinates intact |
+| Files, printing and dialogs requiring further input | **Continue** opens the workflow | Select a file, confirm import or finish printing there |
 
-`awaiting_user` means a workflow is prepared or waiting for input. It does not mean a file has been imported, a download saved, or a page printed. Check browser downloads after export starts. Opening the print panel still requires printing. For “edit, then export,” apply the edit before sending the export instruction.
+To export an edited diagram, apply the changes first, then ask for the export. Check your browser’s downloads after export starts. You can review Madden search results with a preview pending. Apply or discard it before selecting **Add to playbook**.
 
-A pending preview does not save the play. The assistant's dedicated undo can expire after other edits; use the editor's labeled undo/redo history then.
+If you make other edits after applying a proposal, **Undo play edit** may expire. Check the action named by the editor’s **Undo** or **Redo** control.
 
 ### Continuous conversation and drafts
 
-- Before applying, continue with “Two yards deeper” or “Move that receiver left.” Changes accumulate in the same draft and still require confirmation. Collapsing the assistant does not discard the proposal.
-- Select the turns you want to keep, choose **Update preview**, then **Apply**. If a later turn depends on an earlier one, keep both. Review all committed changes in the receipt. One undo reverses the group.
-- Open the conversation history to review each instruction and its status. A failed request leaves earlier proposals intact. Retrying sends the original instruction and preserves any new draft in the composer.
-- Conversations are isolated by workspace and play. Returning to a play restores its in-page history. Switching plays or changing relevant objects requires a fresh preview; proposals cannot be applied to a different diagram. Conversations remain in page memory and do not survive refresh.
+**Keep editing the preview.** When adjusting players, formations or routes on the current play, send your next change before applying. Closing the assistant leaves the proposal intact. If a request fails, your earlier preview stays available. **Retry instruction** resends the original request and keeps any new text in the composer.
 
-Recent exchanges and valid targets are supplied to the model, but this does not guarantee reliable pronoun resolution by every provider. Check the highlighted target and preview. See the [UX report](UX_REDESIGN.md) for validation limits.
+**Keep only some changes.** Use **Undo last step** to remove the most recent edit. To choose several turns, check the ones to keep and select **Update preview**. If a later turn uses a player added earlier, keep both. **Discard** drops the whole pending proposal.
+
+**Check another play and come back.** Handle separate requests such as creating or deleting a play before switching. The assistant keeps your diagram edits together. Return to the original play on the same page and select **Preview again**. This checks the entire group against the latest diagram without contacting the model or saving changes. If it succeeds, keep editing or select **Apply**. If there’s a conflict, check what you or a teammate changed, then discard the conflicting proposal and make a fresh request.
+
+**Check which diagram an answer describes.** Open **This play’s conversation** to see each turn’s status. After removing a step, discarding or editing, previous route measurements or player counts may show **Earlier diagram**. Ask again and check for **Current diagram** or **Pending preview**. For repeated labels, check the highlighted player.
+
+**Before you reload.** Conversations, unsent text and pending proposals live on this page. Changing languages reloads it. To keep an edit, cancel the language switch, return to the corresponding play and apply the changes first.
 
 ### Progress checks and process details
 
@@ -173,7 +203,7 @@ Expand **Activity** to review each turn’s board reads, player lookups, preview
 
 ### What works without a key
 
-Open **AI assistant → Matchup analysis** in the editor, not the primary navigation. Choose an offense and defense from the same playbook. Without a key, you can inspect local diagram facts and mirror the defense on the overlay without changing the saved play. Retrieved references and local calculations are not a model report.
+Open **AI assistant → Professional analysis** in the editor and choose an offense and a defense from the same playbook. Apply or discard any pending edits first. Without a key, you can inspect local diagram facts and mirror the defense on the overlay without changing the saved play. Send a separate request to generate a model report.
 
 The brief describes visible markers, paths and zones. Drawn blocking lines do not establish a real protection count. A route intersecting a zone does not establish simultaneous arrival.
 
@@ -209,7 +239,7 @@ Removal of the six/ten quota applies to the **board assistant**. Separate cloud 
 
 ## Import team knowledge
 
-Use the references area of **AI matchup analysis**. Imported packs support matchup analysis; they do not become long-term memory for the board assistant or make reference images editable.
+Open **Professional analysis** and find the references area. Imported packs support matchup analysis; they do not become long-term memory for the board assistant or make reference images editable.
 
 | File | Current handling |
 |---|---|
@@ -250,7 +280,7 @@ Pages and figure regions preserve provenance. **Being on the same page does not 
 
 | Entry point | Possible request data |
 |---|---|
-| Board assistant | Current diagram and notes, player names or numbers, and tool-read outlines of plays, roster, formations and personnel groups |
+| Board assistant | Short requests handled locally make no model call for that turn. Later model requests can include recent conversation, pending diagrams, notes, player names or numbers, and requested details about plays, rosters, formations and personnel groups |
 | Independent image/PDF import | Resized/cropped image pixels are sent for that request only and are not stored in chat history or D1 |
 | Separate matchup analysis | Selected offensive and defensive diagram objects, coverage assumptions, game context and selected reference excerpts; follow-ups also carry the previous valid report, scenario and question. Complete roster, player names, image pixels and coach notes are excluded by default |
 | Opt-in coach notes in analysis | Up to the first 3,000 characters per play in cloud analysis, or 2,000 per play in the no-sign-in demo |
@@ -261,16 +291,17 @@ Keys remain in current page memory. The no-sign-in version requests the provider
 
 | Situation | What to do |
 |---|---|
-| The assistant still says it cannot add 4-3 defense | Check that the updated version has been deployed and select an editable play. Explicitly request a reset if defenders exist; no Madden defensive catalog entry is required |
-| A player is missing or the wrong repeated role is selected | Add offensive/defensive side, left/right, name or number. Check the actual marker in the preview |
+| You want a 3-4 and see only a few choices | On an editable eleven-player offense, send “Add defense 3-4.” If defenders are present, use “Reset defense 3-4.” You can also choose a formation under **Add objects** |
+| No key yet, or the model returns 401 | Try the local examples above. For a defense, you can also use **Add objects**. To restore model access, see the HTTP guidance below |
+| Multiple players share a label on the same side | Choose by position, primary assignment or number. Check the highlighted player. Add a name or specific position if needed |
 | The play is only a source image | Use a reconstructed editable entry or the existing conversion workflow. Opening conversion does not mean all images have been recognized |
-| Applying says the play has changed | Relevant objects, personnel or formations changed. Regenerate and inspect the preview |
-| Continue after collapsing the panel | Reopen the assistant on the same play. Switching plays requires a fresh preview. Refreshing the page clears the conversation and pending changes |
+| Applying says the play has changed | Select **Preview again** to check the current diagram. If changes conflict, inspect the latest edits, discard the old proposal and make a new request |
+| You switched plays and want to continue | Return to the original play on the same page and select **Preview again** to check the entire group. [How to resume or undo edits](#continuous-conversation-and-drafts) |
 | Selected groups require an earlier step | Keep the group that creates the target or prerequisite, then update the preview; do not bypass validation |
 | The report is marked outdated | Review its original diagram for reference; analyze the current input before following up or preparing edits |
 | No references match | Check concept terms, coverage assumptions and query words, or import relevant material. Missing references must not be fabricated |
 | A teammate cannot see imported knowledge | Packs are local to a browser and playbook. Export the pack for the teammate to import on their device |
-| Incompatible format, or HTTP 400 / 404 | Check model support for the chosen format, whether prefilled default model IDs (`gpt-6.1-terra` / `deepseek-flash`) were replaced with an active model ID, the address prefix, and the final endpoint. Custom gateways do not gain `/v1` automatically. Messages is not a Claude Code login |
+| Incompatible format, or HTTP 400 / 404 | Check API format, the model ID enabled for your account, URL prefix and final endpoint. Custom gateways do not gain `/v1` automatically |
 | Network or CORS error | Direct browser calls require provider CORS support; cloud custom hosts require administrator authorization. Check connectivity rather than assuming a selectable configuration is reachable |
 | HTTP 401 / 403 | Check the provider, model permission and matching API key; check the allowlist for a cloud custom host |
 | HTTP 503 (LangSmith tracing guard) | Local or server host shell sets `LANGCHAIN_TRACING` (even `"false"`), `LANGSMITH_TRACING`, or `OTEL_ENABLED`; unset them and restart the server |

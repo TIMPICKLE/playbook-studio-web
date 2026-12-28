@@ -1,4 +1,4 @@
-const CACHE = 'playbook-studio-v30-assistant-viewport';
+const CACHE = 'playbook-studio-v34-composable-commands';
 // Heavy graph, PDF.js, and Madden geometry modules are fetched and cached on first use.
 const FILES = [
   './play-design.js', './play-designer.js', './play-designer.css', './assistant-review.js', './assistant-tasks.js', './import-batch.js',
@@ -12,6 +12,9 @@ const FILES = [
   './assistant-transition.js', './assistant-display.js', './history-transition.js', './vendor/d3-interpolate-path-2.3.0.js',
   './assistant-schema.js', './assistant-proposal.js', './assistant-conflicts.js', './assistant-draft.js', './assistant-session.js', './vendor/assistant-zod.js',
   './game-formats.js', './defense-formation.js', './editor-play-commands.js', './editor-actions.js', './editor-capabilities.js',
+  './formation-layout.js', './formation-commands.js', './formation-operations.js', './defense-picker.js',
+  './operation-bindings.js', './route-exchange.js', './assistant-decision.js', './assistant-language.js', './assistant-targets.js',
+  './assistant-json.js', './assistant-route-report.js', './assistant-film-intent.js',
   './model-protocol.js', './editor-render.js', './editor-dialog.css', './component-layout.css', './mobile-studio.css',
   './madden-traces.js', './data/madden-trace-index.js', './data/madden-trace-evidence.js', './locales/madden-loading.js',
   './onboarding.js', './onboarding-steps.js', './onboarding.css', './locales/onboarding.en.js', './locales/onboarding.zh-CN.js', './vendor/driver-1.14.0.js', './vendor/driver-1.14.0.css',

@@ -41,7 +41,7 @@ test('switching into a static play cannot show a completed rehearsal and adding 
   assert.ok(f.node('#field').classList.contains('is-running'));
 });
 
-test('a single assistant request can finish the first route and rehearse the resulting play',async t=>{
+test('one confirmed assistant request can finish the first route and rehearse the resulting play',async t=>{
   const seed=starterWorkspace();
   seed.plays=[makePlay()];
   const actions=[{kind:'draft_action',action:'finish'},{kind:'playback_set',playing:true}];
@@ -70,6 +70,11 @@ test('a single assistant request can finish the first route and rehearse the res
   prompt.value='Finish this route and play it';
   f.emit(prompt,'input');
   f.click('[data-ba="send"]');
+  await f.waitFor('[data-ba="apply"]');
+  assert.equal(f.node('#field').classList.contains('is-running'),false);
+  assert.ok(!f.node('[data-action="finish-route"]').disabled,'the draft must survive until confirmation');
+  assert.match(f.node('.ba-output').textContent,/Finish drawing/);
+  f.click('[data-ba="apply"]');
   await f.waitFor('#field.is-running');
   assert.ok(!f.node('#timeline').disabled);
   assert.equal(f.node('#field').querySelectorAll('[data-route]').length,1);

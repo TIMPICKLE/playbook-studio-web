@@ -1,5 +1,5 @@
 import { proposeEdit } from './assistant-proposal.js';
-import { proposalConflicts } from './assistant-conflicts.js';
+import { proposalConflicts, rosterDependencies } from './assistant-conflicts.js';
 
 // A conversation edits one working copy. Each accepted model turn becomes a step
 // staged on top of the previous ones; the coach commits the whole stack as a
@@ -17,12 +17,26 @@ export class StagedEditConflict extends Error {
   constructor(message = 'A staged edit no longer applies to the current play.') { super(message); this.name = 'StagedEditConflict'; }
 }
 
-function rewrite(value, ids) {
+export function hasChangedRoster(steps, roster) {
+  return steps.some(step=>step.roster != null && step.roster!==rosterDependencies(step.before,step.operations,roster));
+}
+
+// Only IDs allocated on this board can change when a proposal is replayed.
+// Text, slot aliases and workspace references (roster, group, saved template)
+// have their own meaning even when their value coincides with a generated ID.
+const REFERENCES = new Set([
+  'playerId','otherPlayerId','nearId','relativeToId','playerIds','targetIds','blockTargets',
+  'holderId','unconfirmedHolderId','receiverId','objectId','routeId','otherRouteId','routeIds',
+  'zoneId','annotationId',
+]);
+function rewrite(value, ids, field) {
   if (!ids.size) return value;
-  if (typeof value === 'string') return ids.get(value) || value;
-  if (Array.isArray(value)) return value.map(item => rewrite(item, ids));
-  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, rewrite(item, ids)]));
-  return value;
+  if (typeof value === 'string') return REFERENCES.has(field) ? (ids.get(value) ?? value) : value;
+  if (Array.isArray(value)) return value.map(item => rewrite(item, ids, field));
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).map(([key,item]) => [
+    key, key === 'id' && TYPES.includes(field) ? (ids.get(item) ?? item) : rewrite(item, ids, key),
+  ]));
 }
 const created = (before, after, type) => {
   const existing = new Set(before[type].map(item => item.id));
@@ -39,18 +53,28 @@ export function stageEdit(base, steps, options = {}) {
   let play = base;
   for (const step of steps) {
     const operations = rewrite(step.operations, ids);
-    if (!step.proposal) { const proposal = proposeEdit(play, operations, options); staged.push({instruction:step.instruction, operations, before:play, proposal}); play = proposal.play; continue; }
+    const roster = rosterDependencies(play,operations,options.roster);
+    if (step.roster!=null && step.roster!==roster) throw new StagedEditConflict();
+    const record = {instruction:step.instruction, operations, before:play, roster};
+    if (!step.proposal) {
+      const proposal = proposeEdit(play, operations, options);
+      staged.push({...record,proposal});
+      play = proposal.play;
+      continue;
+    }
     let proposal;
     try { proposal = proposeEdit(play, operations, options); }
     catch { throw new StagedEditConflict(); }
-    const original = {play:step.proposal.play, routeIds:step.proposal.routeIds};
-    if (proposalConflicts(rewrite(step.before, ids), play, operations, rewrite(original, ids))) throw new StagedEditConflict();
+    const original = {play:rewrite(step.proposal.play, ids),
+      routeIds:rewrite(step.proposal.routeIds, ids, 'routeIds'), effects:step.proposal.effects};
+    if (proposalConflicts(rewrite(step.before, ids), play, operations, original, {replayed:proposal}))
+      throw new StagedEditConflict();
     for (const type of TYPES) {
       const old = created(step.before, step.proposal.play, type), fresh = created(play, proposal.play, type);
       if (old.length !== fresh.length) throw new StagedEditConflict();
       old.forEach((id, index) => { if (id !== fresh[index]) ids.set(id, fresh[index]); });
     }
-    staged.push({instruction:step.instruction, operations, before:play, proposal});
+    staged.push({...record,proposal});
     play = proposal.play;
   }
   const stepPlayers = step => unique([...step.proposal.playerIds, ...step.proposal.effects.flatMap(effect => effect.playerIds)]);

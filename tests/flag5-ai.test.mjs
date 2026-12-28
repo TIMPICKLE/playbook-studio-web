@@ -42,13 +42,19 @@ test('flag board context retains a custom-named play format and exposes five-pla
   assert.equal(board.capabilities.defensePlayerCount,5);
   assert.deepEqual(board.capabilities.defenseFormations,['Flag 5 Zone','Flag 5 Man']);
   assert.equal(board.capabilities.defaultOpponentFormation,'Flag 5 Zone');
-  assert.equal(board.capabilities.tackleDefense.count,11);
+  assert.equal(board.capabilities.formationCatalog.defense.count,5);
+  assert.match(board.capabilities.formationCatalog.defense.grouping,/1-2-2/);
+  assert.equal(board.capabilities.tackleDefense,undefined,'do not recommend an eleven-player overlay for a flag request');
   assert.deepEqual(board.capabilities.addOpponents,{kind:'opponents_set',enabled:true,count:5});
   const preview=await tools.run('preview_edit',{operations:[{kind:'opponents_set',enabled:true}]});
   assert.equal(preview.error,undefined);
   assert.equal(preview.playerIds.length,5);
   assert.deepEqual(preview.effects[0].playerLabels,['R','LCB','RCB','S','DB']);
-  const explicitTackle=await tools.run('preview_edit',{operations:[{kind:'defense_formation',formation:'4-3',mode:'add'}]});
+  const tackle={operations:[{kind:'defense_formation',formation:'4-3',mode:'add'}]};
+  assert.match((await tools.run('preview_edit',tackle)).error,/5-player/);
+  const comparison=createBoardTools(boardAssistantInput({instruction:'Compare with an 11-player 4-3 tackle defense',board:off}));
+  await comparison.run('read_board',{});
+  const explicitTackle=await comparison.run('preview_edit',tackle);
   assert.equal(explicitTackle.error,undefined);
   assert.equal(explicitTackle.playerIds.length,11,'an explicit 4-3 comparison is never truncated to five');
   assert.equal(off.players.length,5,'preview does not write to the current play');
@@ -59,7 +65,8 @@ test('the board harness previews and submits five-player opponents without Madde
   const operations=[{kind:'opponents_set',enabled:true,count:5}];let round=0;
   const result=await runBoardAssistant({input,runtime,searchCatalog:async()=>{throw new Error('No Madden import');},callModel:async messages=>{
     assert.match(messages[0].content,/center may receive|center can receive/);
-    assert.match(messages[0].content,/eleven-player defense_formation/);
+    assert.match(messages[0].content,/five-player catalog/);
+    assert.doesNotMatch(messages[0].content,/eleven-player defense_formation/);
     if(++round===1)return calls(invoke('read_board',{}));
     if(round===2)return calls(invoke('preview_edit',{operations}));
     return calls(invoke('submit_result',{result:{kind:'edit',operations}}));

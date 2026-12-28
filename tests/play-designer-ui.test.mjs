@@ -88,6 +88,24 @@ test('design dialog keeps model settings in memory, iterates on the preview and 
   assert.equal(q('.play-designer'),null);
 });
 
+test('a generated alignment keeps its own name and undo returns to the original front', async t => {
+  const {q,click,configure,commits} = fixture(t,{
+    initial:{instruction:'自定义防守',count:11,book:'defense',formation:'3–4'},
+    async generate({board}) {
+      const players = board.play.players.map(({label,x,y},i)=>({label,x:i ? x : x-3,y}));
+      return {kind:'edit',operations:[{kind:'defense_formation',mode:'reset',alignment:{name:'Spike front',players}}]};
+    },
+  });
+  configure();
+  click('generate');
+  await tick();
+  assert.equal(q('#pd-formation').value,'Spike front');
+  assert.match(q('.pd-meta span').textContent,/11v11 · Spike front/);
+  click('undo');
+  assert.equal(q('#pd-formation').value,'3–4');
+  assert.equal(commits.length,0);
+});
+
 test('cancelled generation cannot replace a later version and failures preserve the prompt and preview',async t=>{
   let finish, signal, n=0;
   const {q,click,configure,commits}=fixture(t,{async generate(input){

@@ -158,7 +158,10 @@ test('an imported editable offense adds the explicit default 4-3 opponent withou
   const imported=f.saved().plays.find(play=>play.diagramSource?.catalogId===entry.id);
   assert.ok(imported);
   f.q('[data-madden="close"]').click();
-  f.q('[data-action="add-defense-43"]').click();
+  f.q('[data-action="defense-formation"]').click();
+  assert.equal(f.q('#defense-template').value,'4–3');
+  assert.deepEqual(f.saved().plays.find(play=>play.id===imported.id),imported,'preview leaves the imported diagram unchanged');
+  f.q('#defense-apply').click();
   const combined=f.saved().plays.find(play=>play.id===imported.id),defense=combined.players.filter(player=>player.side==='defense');
   const shape=players=>players.map(({label,x,y,side})=>({label,x,y,side}));
   assert.deepEqual(shape(defense),shape(formationPlayers('4–3',11,'defense')));

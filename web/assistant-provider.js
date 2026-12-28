@@ -1,4 +1,4 @@
-import { validateFilmCommand } from './coach-film-commands.js';
+import { createRequestedFilmExecutor, withFilmConfirmation } from './assistant-film-intent.js';
 import { runBoardAssistant, BOARD_AGENT_LIMITS } from './assistant-harness.js';
 import { providerFailureMessage, providerMessages, workspaceLimitError } from './locales/assistant-provider.js';
 import { validatePlay, COLORS, clone, decodeWorkspace, defaultBallHolder, encodeWorkspace } from './model.js';
@@ -175,20 +175,22 @@ export async function requestBoardAssistant({ instruction, board, locale, mode, 
     const payloadInput={...input,...(input.editor ? {editor:{view:input.editor.view}} : {})};
     const path = '/api/workspaces/' + encodeURIComponent(workspace.id) + (input.designDraft ? '/play-design' : '/board-assistant');
     const base = {...payloadInput, model:config, revision:workspace.revision};
-    let filmRelay = film ? { enabled:true } : null;
+    const executeFilm = film && !input.designDraft && createRequestedFilmExecutor(input,film);
+    let filmRelay = executeFilm ? { enabled:true } : null;
     while (true) {
       signal?.throwIfAborted();
       const reply = await cloudBoardTurn(path, filmRelay ? {...base, filmRelay} : base, {request, fetchImpl, signal, onTool, onEvent, locale});
-      if (reply?.kind !== 'film_host_call') return reply;
+      if (reply?.kind !== 'film_host_call') return withFilmConfirmation(input,film,reply,signal);
       signal?.throwIfAborted();
-      if (!film || !reply.continuation || !['read_film','control_film'].includes(reply.call?.name)) throw Error(words(locale).invalid);
+      if (!executeFilm || !reply.continuation || !['read_film','control_film'].includes(reply.call?.name)) throw Error(words(locale).invalid);
       let receipt;
       try {
-        if (reply.call.name === 'control_film') {validateFilmCommand(reply.call.command);receipt = await film.execute(reply.call.command);}
+        if (reply.call.name === 'control_film') receipt = await executeFilm(reply.call.command);
         else receipt = await film.read();
       } catch (error) {
         signal?.throwIfAborted();
         receipt = {error:error?.message || words(locale).invalid, ...(error?.code ? {code:error.code} : {}), ...(error?.details ? {details:error.details} : {})};
+        if (error?.code === 'FILM_CONFIRM_REQUIRED') return withFilmConfirmation(input,film,{kind:'error',status:'failed',code:error.code,message:receipt.error,receipt},signal);
       }
       filmRelay = {continuation:reply.continuation, receipt};
     }
@@ -201,7 +203,8 @@ export async function requestBoardAssistant({ instruction, board, locale, mode, 
     return searchMaddenCatalog(await (loadCatalog || loadAssistantCatalog)(), args, options);
   };
   if (input.editor) input.editor.loadCatalog = loadCatalog || (await import('./assistant-search.js')).loadAssistantCatalog;
-  return invokeBoardModel({ ...resolved, browser:true }, input, {
+  const result = await invokeBoardModel({ ...resolved, browser:true }, input, {
     runtime: runtime || await import('./vendor/assistant-langgraph.js'), signal, fetchImpl, searchCatalog, film, onTool, onEvent,
   });
+  return withFilmConfirmation(input,film,result,signal);
 }

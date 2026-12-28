@@ -14,10 +14,14 @@ const defenders = play => play.players.filter(player => player.side === 'defense
 const offense = play => play.players.filter(player => player.side === 'offense');
 const freshIds = () => {let next=0;return () => 'test-defense-'+next++;};
 
-test('the model contract exposes only explicit supported defensive formation operations', () => {
+test('the model contract accepts multiple formation sources but keeps replacement explicit', () => {
   assert.deepEqual(parseBoardOperations([add,reset]),[add,reset]);
+  for (const spec of [{formation:'3-4'}, {formation:'4–3'}, {formation:'3–3–5'}, {formationId:'odd'}]) {
+    const op = {kind:add.kind,mode:add.mode,...spec};
+    assert.deepEqual(parseBoardOperations([op]),[op]);
+  }
   for (const invalid of [
-    {...add,formation:'3-4'}, {...add,formation:'4–3'}, {...add,mode:'replace'},
+    {...add,formation:''}, {...add,formationId:'odd'}, {...add,mode:'replace'},
     {kind:'defense_formation',formation:'4-3'}, {...add,count:7}, {...add,coverage:'cover2'},
   ]) assert.throws(() => parseBoardOperations([invalid]));
   for (const tool of [previewEditTool,submitResultTool]) {
@@ -102,7 +106,9 @@ test('read_board advertises local formation creation and permits preview without
   const unread=await tools.run('preview_edit',{operations:[add]});
   assert.match(unread.error,/read|读取|查看/i);
   const board=await tools.run('read_board',{});
-  assert.deepEqual(board.capabilities.defenseFormations,['4-3']);
+  assert.deepEqual(board.capabilities.defenseFormations,['4–3','3–4','Nickel','Dime']);
+  assert.deepEqual(board.capabilities.formationCatalog.defense.presets,board.capabilities.defenseFormations);
+  assert.match(board.capabilities.formationCatalog.defense.grouping,/DL-LB-DB/);
   assert.equal(board.players.filter(player=>player.side==='defense').length,0);
   assert.equal(tools.resolved.size,0);
   const preview=await tools.run('preview_edit',{operations:[add]});

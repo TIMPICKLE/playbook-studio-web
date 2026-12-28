@@ -67,6 +67,41 @@ test('AI editor actions use the real host for workspace transactions, local cont
     const original = saved(), selected = original.plays.find(play=>q('h1').textContent.includes(play.title));
     assert.ok(selected);
 
+    await t.test('history changes always wait for confirmation and cannot act on a different transaction', async () => {
+      const history = action => send([{kind:'history_action',action}],'local');
+      const mirror = () => q('[data-action="mirror"]').click();
+      mirror();
+      const mirrored = saved();
+      assert.notDeepEqual(mirrored,original);
+      await history('undo');
+      assert.ok(ba('apply'));
+      assert.match(q('.ba-output').textContent,/撤销/);
+      assert.doesNotMatch(q('.ba-output').textContent,/history_action|action=undo/);
+      assert.deepEqual(saved(),mirrored);
+      ba('discard').click();
+      assert.deepEqual(saved(),mirrored);
+      await history('undo');
+      ba('apply').click();
+      await until(()=>!ba('apply')&&JSON.stringify(saved())===JSON.stringify(original));
+      await history('redo');
+      assert.deepEqual(saved(),original);
+      ba('apply').click();
+      await until(()=>!ba('apply')&&JSON.stringify(saved())===JSON.stringify(mirrored));
+      await history('undo');
+      // Changing, then restoring the same shape must not authorize a
+      // different transaction, even if serialized workspace data matches.
+      q('[data-action="undo"]').click(); q('[data-action="redo"]').click();
+      assert.deepEqual(saved(),mirrored);
+      if (ba('apply')) {
+        ba('apply').click();
+        await until(()=>!!ba('retry')||!!q('.ba-recovery'));
+        assert.deepEqual(saved(),mirrored);
+        ba('discard')?.click();
+      }
+      q('[data-action="undo"]').click();
+      assert.deepEqual(saved(),original);
+    });
+
     await t.test('create, duplicate and delete preview without persistence, apply once, and undo across selected-play scopes', async () => {
       const created = await send([{kind:'play_create',title:'AI Host Create',book:'offense',formation:'Gun Trips',count:11}],'workspace');
       assert.deepEqual(saved(),original);
@@ -262,6 +297,28 @@ test('AI editor actions use the real host for workspace transactions, local cont
         assert.equal(q('.ba-card strong').textContent,entry.name);
       };
       try {
+        choose(selected);
+        const stage = async text => {
+          const node=q('[data-ba-prompt]');
+          node.value=text;
+          node.dispatchEvent(new win.Event('input',{bubbles:true}));
+          ba('send').click();
+          await until(()=>node.value==='' && !node.readOnly && !!ba('apply'));
+        };
+        for (const decision of ['discard','apply']) {
+          await stage('添加3-4');
+          await stage('互换 Y 和 Z 的路线');
+          await search(selected,catalog[0]);
+          assert.equal(ba('add').disabled,true);
+          assert.match(q('.ba-output').textContent,/搜索结果会保留/);
+          ba('add').click();
+          assert.deepEqual(saved(),original);
+          assert.equal(win.document.querySelectorAll('[data-ba-group]').length,2);
+          ba(decision).click();
+          await until(()=>!ba('apply')&&ba('add')&&!ba('add').disabled);
+          assert.equal(q('.ba-card strong').textContent,catalog[0].name);
+          if(decision==='apply') await undo(original);
+        }
         await search(selected,catalog[0]);
         await search(target,catalog[1]);
         choose(selected);

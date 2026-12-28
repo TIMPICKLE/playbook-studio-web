@@ -1,8 +1,10 @@
 import { z } from './vendor/assistant-zod.js';
-import { COLORS, FORMATIONS, clone, defaultBallHolder, formationPlayers, mirrorPlay, movePlayer, setBallHolder, uid } from './model.js';
+import { COLORS, clone, mirrorPlay, motionFollowerPoints, movePlayer, setBallHolder, snapToMotionEnd, uid } from './model.js';
 import { spaceMaddenLine } from './madden-model.js';
 import { linkRosterPlayer, personnelAssignments } from './board-personnel.js';
-import { LEAGUE_SIZES, defaultFormation, defaultPersonnelFor, getPlayLeague, isAutoPersonnel, resolveFormation } from './game-formats.js';
+import { LEAGUE_SIZES, getPlayLeague } from './game-formats.js';
+import { formationVariants, formationMode } from './formation-commands.js';
+import { applyUnitFormation, defaultOpponentLayout } from './defense-formation.js';
 import { movePlayerGroup, removePlayerGroup } from './player-group.js';
 
 const id = z.string().min(1).max(100);
@@ -44,11 +46,11 @@ export const EDITOR_PLAY_COMMANDS = [
   command('ball_update', z.strictObject({ kind: z.literal('ball_update'), patch: patch({ holderId: z.string().max(100), receiverId: z.string().max(100), passAt: z.number().min(0).max(10), arriveAt: z.number().min(.1).max(15) }) }), 'Set the ball carrier, receiver or pass timing. An empty holder clears possession and receiver. Set a holder before assigning a receiver.'),
   command('play_update', z.strictObject({ kind: z.literal('play_update'), patch: patch({ title: z.string().max(120), category: z.string().max(60), personnel: z.string().max(80), notes: z.string().max(10000), favorite: z.boolean() }) }), 'Update play details, coach notes or favorite status.'),
   command('play_mirror', z.strictObject({ kind: z.literal('play_mirror') }), 'Mirror players, routes, zones and annotations horizontally.'),
-  command('formation_apply', z.union([
-    z.strictObject({ kind: z.literal('formation_apply'), formation: z.enum(FORMATIONS), count: count.optional() }),
-    z.strictObject({ kind: z.literal('formation_apply'), formationId: id, count: count.optional() }),
-  ]), 'Replace home-side markers with a built-in or saved formation, using the current play league unless count is supplied. Clears replaced players\' routes and resets their ball assignments; existing opponents and their routes remain.', true),
-  command('opponents_set', z.strictObject({ kind: z.literal('opponents_set'), enabled: z.boolean(), count: count.optional() }), 'Ensure the opposing formation is present or absent. Existing opposing players are retained when enabling.', true),
+  command('formation_apply', z.union(formationVariants('formation_apply',{count:count.optional()})), 'Replace the current side only. Choose a compatible preset, numeric defense, saved ID or custom layout. Clears replaced assignments. Never use to add the opposing unit.', true),
+  command('opponents_set', z.union([
+    z.strictObject({ kind:z.literal('opponents_set'), enabled:z.boolean(), count:count.optional() }),
+    ...formationVariants('opponents_set', {enabled:z.literal(true), count:count.optional(), mode:formationMode.optional()}),
+  ]), 'Add a specific opposing formation. Omit the layout only to toggle generic opponents. Existing opponents stay unless reset is explicitly requested.', true),
   command('line_space', z.strictObject({ kind: z.literal('line_space') }), 'Use the existing safe spacing adjustment for an editable Madden offensive line.'),
   command('personnel_apply', z.strictObject({ kind: z.literal('personnel_apply'), groupId: id }), 'Apply matching starters from an existing depth-chart group without moving role markers.'),
 ];
@@ -59,14 +61,9 @@ const find = (items, value, name) => items.find(item => item.id === value) || fa
 const has = (value, key) => Object.hasOwn(value, key);
 const close = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) <= .01;
 
-function translatedPoints(points, anchor) {
-  const dx = anchor.x - points[0].x, dy = anchor.y - points[0].y;
-  return points.map(point => ({ x: point.x + dx, y: point.y + dy }));
-}
-
 function translateRoute(route, anchor) {
   const first = route.points[0];
-  const translated = translatedPoints(route.points, anchor);
+  const translated = motionFollowerPoints(route.kind, route.points, anchor);
   if (translated.some(point => point.x < 0 || point.x > 100 || point.y < 0 || point.y > 100)) fail('Moving the route would put a waypoint outside the field.');
   route.points = translated;
   if (first.x !== anchor.x || first.y !== anchor.y) delete route.intent;
@@ -76,7 +73,8 @@ function motionFollowers(play, before) {
   if (before.kind !== 'motion' || before.optional) return [];
   const end = before.points.at(-1);
   return play.routes.filter(route => route.id !== before.id && route.playerId === before.playerId &&
-    route.kind !== 'motion' && close(route.points[0], end));
+    route.kind !== 'motion' && (close(route.points[0], end) ||
+      (route.kind === 'block' && !route.optional && close(route.points[0], before.points[0]))));
 }
 
 function relinkMotion(play, before, after) {
@@ -104,7 +102,7 @@ export function prepareWaypointMove(play, routeId, index) {
     routeIds: [route.id, ...followers.map(follower => follower.id)],
     move(at) {
       route.points[index] = at;
-      for (const { follower, points } of origins) follower.points = translatedPoints(points, at);
+      for (const { follower, points } of origins) follower.points = motionFollowerPoints(follower.kind, points, at);
     }
   };
 }
@@ -140,6 +138,35 @@ function applyRoutePurpose(play, route) {
   }
 }
 
+// Blocks and motion coexist. A hand-drawn block starts at the marker
+// before the editor knows whether motion is active. Keep its contact points
+// and start it at release, including when a coach activates an alternative.
+function syncMotionLinks(play, route, before, retiming = false) {
+  if (route.optional || route.kind === 'pass') return;
+  const own = path => path.playerId === route.playerId && !path.optional;
+  const motion = route.kind === 'motion' ? route : play.routes.find(path => own(path) && path.kind === 'motion');
+  if (!motion) return;
+  // A later exchange in this same group must see the same start time as
+  // a separately saved and reloaded route.
+  if (route.kind === 'route') {
+    if (close(route.points[0],motion.points.at(-1))) route.delay = snapToMotionEnd(route.delay,motion);
+    return;
+  }
+  const blocks = route.kind === 'block' ? [route] : play.routes.filter(path => own(path) && path.kind === 'block');
+  const owner = find(play.players, route.playerId, 'Player');
+  const anchor = motion.points.at(-1), release = motion.delay + motion.duration;
+  const addingMotion = route.kind === 'motion' && (before?.kind !== 'motion' || before.optional);
+  for (const block of blocks) {
+    if (!close(block.points[0], owner) && !close(block.points[0], anchor))
+      fail('Start a block at its owner or the end of pre-snap motion.');
+    const delay = addingMotion ? release + block.delay : snapToMotionEnd(block.delay, motion);
+    if (retiming && delay < release) fail('A block cannot start before pre-snap motion ends.');
+    if (Math.max(delay, release) > 10) fail('The motion would delay a following assignment beyond 10 seconds.');
+    block.points = motionFollowerPoints(block.kind, block.points, anchor);
+    block.delay = Math.max(delay, release);
+  }
+}
+
 function updateRoute(play, route, fields) {
   const before = clone(route);
   Object.assign(route, clone(fields));
@@ -149,6 +176,7 @@ function updateRoute(play, route, fields) {
   if (before.kind !== route.kind && route.kind === 'block' && !has(fields, 'endCap')) route.endCap = 'bar';
   relinkMotion(play, before, route);
   if (has(fields, 'optional') || has(fields, 'kind')) applyRoutePurpose(play, route);
+  syncMotionLinks(play, route, before, has(fields, 'delay'));
 }
 
 /** Mutates a caller-owned draft; callers clone before execution and validate the complete group. */
@@ -187,6 +215,7 @@ export function runEditorPlayCommand(play, input, { idFactory = uid, roster = []
     const owner = find(play.players, op.playerId, 'Player');
     const route = { id: idFactory(), playerId: owner.id, kind: op.routeKind, points: clone(op.points), color: op.color ?? (op.routeKind === 'pass' ? COLORS.pass : owner.color), smooth: op.smooth ?? false, endCap: op.endCap ?? (op.routeKind === 'block' ? 'bar' : 'arrow'), optional: op.optional ?? false, delay: op.delay ?? 0, duration: op.duration ?? (op.routeKind === 'block' ? 2 : 4) };
     applyRoutePurpose(play, route);
+    syncMotionLinks(play, route);
     play.routes.push(route); result.createdId = route.id;
   } else if (op.kind === 'route_update') updateRoute(play, find(play.routes, op.routeId, 'Route'), op.patch);
   else if (op.kind === 'zone_add') {
@@ -210,46 +239,19 @@ export function runEditorPlayCommand(play, input, { idFactory = uid, roster = []
   } else if (op.kind === 'play_update') Object.assign(play, op.patch);
   else if (op.kind === 'play_mirror') Object.assign(play, mirrorPlay(play));
   else if (op.kind === 'formation_apply') {
-    const custom = op.formationId ? formations.find(item => item.id === op.formationId) || fail('Saved formation not found.') : null;
-    if (custom && custom.book !== play.book) fail('The saved formation belongs to another playbook.');
-    const side = play.book === 'defense' ? 'defense' : 'offense';
-    const previousLeague = getPlayLeague(play);
-    const league = op.count ?? (custom ? getPlayLeague(custom, previousLeague) : previousLeague);
-    if (custom && op.count !== undefined && custom.players.filter(player => player.side === side).length !== league) fail('The saved formation player count does not match the requested league size.');
-    const formation = custom?.name || resolveFormation(op.formation, play.book, league);
-    const source = custom ? clone(custom.players) : formationPlayers(formation, league, side);
-    const home = source.filter(player => player.side === side);
-    // Legacy books allow a defensive template inside the offense category.
-    // Keep their explicit whole-board replacement instead of doubling that side.
-    const retained = home.length ? play.players.filter(player => player.side !== side) : [];
-    const positions = custom && retained.length ? home : source;
-    const players = positions.map(player => ({ ...player, id: idFactory() }));
-    if (!players.length || players.length > 40) fail('A formation must contain 1–40 players.');
-    if (retained.length + players.length > 40) fail('Player limit reached.');
-    const retainedIds = new Set(retained.map(player => player.id));
-    play.players = [...players, ...retained]; play.formation = formation; play.league = league;
-    if (league !== previousLeague) {
-      play.personnel = defaultPersonnelFor(play.book, formation, league, 'en');
-    } else if (!custom && isAutoPersonnel(play.personnel)) {
-      play.personnel = defaultPersonnelFor(play.book, formation, league, /人制|腰旗/.test(play.personnel) ? 'zh-CN' : 'en');
-    }
-    play.routes = play.routes.filter(route => retainedIds.has(route.playerId)).map(route => route.blockTargets
-      ? { ...route, blockTargets: route.blockTargets.map(target => retainedIds.has(target) ? target : null) } : route);
-    if (!retained.length || side === 'defense') play.zones = [];
-    if (!retained.length) play.annotations = [];
-    if (play.ball.holderId && !retainedIds.has(play.ball.holderId)) setBallHolder(play, defaultBallHolder(play.players));
-    if (!retainedIds.has(play.ball.unconfirmedHolderId)) delete play.ball.unconfirmedHolderId;
-    if (!retainedIds.has(play.ball.receiverId)) play.ball.receiverId = '';
+    const custom = op.formationId && formations.find(item => item.id === op.formationId);
+    if (op.formationId && !custom) fail('Saved formation not found.');
+    const count = op.count ?? getPlayLeague(custom, getPlayLeague(play));
+    result.layout = applyUnitFormation(play, op, {home:true, side:play.book, count, formations, reset:true, idFactory});
   } else if (op.kind === 'opponents_set') {
-    const opposingSide = play.book === 'defense' ? 'offense' : 'defense';
-    const existing = play.players.filter(player => player.side === opposingSide);
+    const side = play.book === 'defense' ? 'offense' : 'defense';
+    const existing = play.players.filter(player => player.side === side);
     if (!op.enabled && existing.length) removePlayers(play, new Set(existing.map(player => player.id)));
-    if (op.enabled && !existing.length) {
-      const league = op.count ?? getPlayLeague(play);
-      const formation = league === 5 ? defaultFormation(opposingSide, league) : opposingSide === 'offense' ? 'Gun Doubles' : '4–3';
-      const players = formationPlayers(formation, league, opposingSide).map(player => ({ ...player, id: idFactory() }));
-      if (play.players.length + players.length > 40) fail('Player limit reached.');
-      play.players.push(...players);
+    const explicit = op.formation != null || op.formationId != null || op.alignment != null;
+    if (op.enabled && (!existing.length || explicit)) {
+      const count = op.count ?? getPlayLeague(play);
+      const spec = explicit ? op : {formation:defaultOpponentLayout(side, count)};
+      result.layout = applyUnitFormation(play, spec, {side, count, formations, reset:op.mode === 'reset', idFactory});
     }
   } else if (op.kind === 'line_space') {
     const spaced = spaceMaddenLine(play);

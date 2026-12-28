@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import { createBoardAssistant } from '../web/board-assistant.js';
+import { planBoardRequest, recognizeBoardRequest } from '../web/assistant-decision.js';
+import { makePlay } from '../web/model.js';
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 function fixture(onRequest, onAdd = () => true, Speech, handlers = {}) {
@@ -20,6 +22,106 @@ function fixture(onRequest, onAdd = () => true, Speech, handlers = {}) {
   click('open'); click('settings'); type('[data-ba-key]','test-opaque-value'); click('done');
   return {win, assistant, host, context, q, click, type};
 }
+
+test('local choices are reachable without credentials and hand keyboard focus to the decision then the preview', async t => {
+  const play = makePlay({count:11});
+  const context = {play,locale:'zh-CN'};
+  const recognizeLocal = text => recognizeBoardRequest(text,context);
+  const requests = [];
+  const f = fixture(request => {
+    requests.push(request);
+    const plan = planBoardRequest(recognizeLocal(request.prompt),context);
+    if (plan.kind !== 'edit') return plan;
+    return {kind:'preview',stackable:true,summary:'3–4',operations:plan.operations,discard(){}};
+  },undefined,undefined,{recognizeLocal});
+  t.after(()=>f.assistant.destroy());
+  f.context.play = play;
+  f.click('settings'); f.type('[data-ba-key]',''); f.click('done');
+  f.assistant.refresh();
+  assert.equal(f.q('[data-ba-ready]').dataset.state,'local');
+  assert.match(f.q('[data-ba-ready-text]').textContent,/无需密钥|No key/);
+  f.context.readOnly = true; f.assistant.refresh();
+  assert.equal(f.q('[data-ba-ready]').dataset.state,'setup');
+  f.context.readOnly = false; f.assistant.refresh();
+
+  const prompt = f.q('[data-ba-prompt]'), doc = f.win.document;
+  f.type('[data-ba-prompt]','添加防守阵型');
+  prompt.focus();
+  prompt.dispatchEvent(new f.win.CompositionEvent('compositionstart',{bubbles:true}));
+  for (const extra of [{},{isComposing:true},{keyCode:229}]) {
+    prompt.dispatchEvent(new f.win.KeyboardEvent('keydown',{key:'Enter',bubbles:true,...extra}));
+  }
+  assert.equal(f.q('[data-ba="send"]').disabled,true);
+  assert.equal(requests.length,0);
+  prompt.dispatchEvent(new f.win.CompositionEvent('compositionend',{bubbles:true}));
+  assert.equal(f.q('[data-ba="send"]').disabled,false);
+  f.click('send'); await flush();
+  const buttons = () => [...doc.querySelectorAll('[data-ba="local-suggestion"]')];
+  assert.equal(buttons().length,4);
+  assert.match(buttons()[0].closest('[role="group"]').getAttribute('aria-label'),/防守/);
+  assert.equal(doc.activeElement,buttons()[0]);
+  assert.doesNotMatch(f.q('.ba-run-state').textContent,/已保留|preserved/);
+
+  const choice = buttons().find(b=>b.textContent==='3–4');
+  f.type('[data-ba-prompt]','稍后检查接球点');
+  choice.focus(); choice.click(); await flush();
+  assert.equal(prompt.value,'稍后检查接球点');
+  assert.equal(doc.activeElement,f.q('.ba-staged-title'));
+  assert.equal(f.q('[data-ba="apply"]').disabled,false);
+  assert.ok(requests.every(request=>request.localCommand && !('apiKey' in request)));
+  f.assistant.compose('添加防守阵型',{send:true}); await flush();
+  assert.match(f.q('.ba-run-state').textContent,/已保留|preserved/);
+  assert.equal(doc.activeElement,buttons()[0]);
+  f.context.readOnly = true; f.assistant.refresh();
+  assert.equal(buttons().length,0);
+  assert.equal(f.q('[data-ba="apply"]').disabled,true);
+});
+
+test('stale or unavailable local choices never dispatch a different saved formation', async t => {
+  const play = makePlay({count:11});
+  const template = {...makePlay({count:11,book:'defense'}),id:'original',name:'Scout left'};
+  const context = {play,locale:'zh-CN',formations:[template]};
+  const recognizeLocal = text => recognizeBoardRequest(text,context);
+  let calls = 0;
+  const f = fixture(({prompt})=>{
+    calls++;
+    return planBoardRequest(recognizeLocal(prompt),context);
+  },undefined,undefined,{recognizeLocal});
+  t.after(()=>f.assistant.destroy());
+  f.context.play = play;
+  f.assistant.compose('添加防守阵型',{send:true});
+  await flush();
+  const suggested = () => [...f.win.document.querySelectorAll('[data-ba="local-suggestion"]')].find(b=>b.textContent===template.name);
+  assert.ok(suggested());
+  const holder = f.win.document.createElement('section');
+  f.win.document.body.append(holder);
+  const leave = f.assistant.presentIn(holder,{guide:'Film',onOpenChange(){}});
+  assert.equal(suggested(),undefined);
+  leave();
+  assert.ok(suggested());
+  context.formations = [{...template,id:'same-name-another-template'}];
+  suggested().click();
+  await flush();
+  assert.equal(calls,1);
+  assert.match(f.q('.ba-status').textContent,/选项已变化|choice changed/);
+  assert.equal(f.q('[data-ba="apply"]'),null);
+});
+
+test('a reply does not pull focus away from another task while awaiting a local choice', async t => {
+  let respond;
+  const f = fixture(()=>new Promise(resolve=>{respond=resolve;}),undefined,undefined,{
+    recognizeLocal:()=>({kind:'chooseDefense'}),
+  });
+  t.after(()=>f.assistant.destroy());
+  f.context.play = makePlay({count:11});
+  f.assistant.compose('添加防守阵型',{send:true});
+  const other = f.win.document.createElement('button');
+  f.win.document.body.append(other);
+  other.focus();
+  respond({kind:'clarify',message:'Choose',choices:[{label:'3–4',instruction:'添加防守阵型 3–4'}]});
+  await flush();
+  assert.equal(f.win.document.activeElement,other);
+});
 
 test('a local request limit keeps the instruction available without pointing to model settings', async t => {
   const f=fixture(async()=>{throw Object.assign(new Error('Try again in 21 seconds.'),{code:'ai_rate_limit'});});
@@ -540,6 +642,41 @@ test('ambiguous real candidates can be picked and become the next conversation f
   f.click('send'); await flush();
   assert.deepEqual(requests[1].previous.at(-1).playerIds,['right-dt']);
   f.assistant.destroy(); await f.win.happyDOM.abort();
+});
+
+test('same-side candidates use preview positions and assignments, preserving candidate order and identity', async t => {
+  const outer = '1af15b45-99d8-418c-9822-38f605c80c07', inner = 'slot', selected = [], highlighted = [];
+  const candidates = [inner,outer,inner].map(id=>({id,label:'Z',side:'offense',x:16}));
+  const f = fixture(()=>({kind:'clarify',message:'Which Z?',candidates}),undefined,undefined,{
+    onSelectTarget:id=>selected.push(id),onHighlight:ids=>highlighted.push(ids),
+  });
+  t.after(()=>f.assistant.destroy());
+  const players = [{id:outer,x:93.75},{id:inner,x:72.25}].map(p=>({...p,label:'Z',side:'offense',y:67}));
+  const route = {kind:'route',playerId:outer,points:[{x:93.75,y:67},{x:93.75,y:47}]};
+  f.context.play = {players:players.map(p=>({...p,x:100-p.x})),routes:[]};
+  f.context.previewPlay = {players,routes:[route,{...route,playerId:inner,optional:true}]};
+  f.assistant.compose('Which Z?',{send:true}); await flush();
+  const buttons = [...f.win.document.querySelectorAll('[data-ba="choose-target"]')];
+  assert.equal(buttons.length,2);
+  assert.equal(buttons[0].closest('[role="group"]').getAttribute('aria-label'),'Which Z?');
+  assert.match(buttons[0].getAttribute('aria-label'),/无主路线.*场地右侧.*更靠中路|No primary route.*Field right.*Inside/);
+  assert.match(buttons[1].getAttribute('aria-label'),/直线.*场地右侧.*更靠边线|Straight.*Field right.*Outside/);
+  assert.doesNotMatch(f.q('.ba-candidates').outerHTML,/1af15b45|93\.75|72\.25|playerId/);
+  buttons[1].focus();
+  assert.deepEqual(highlighted.at(-1),[outer]);
+  buttons[1].click();
+  assert.deepEqual(selected,[outer]);
+});
+
+test('stacked defenders are distinguished by row even without route information', async t => {
+  const players = [56,31].map((y,index)=>({id:'d'+index,label:'CB',side:'defense',x:82,y}));
+  const f = fixture(()=>({kind:'clarify',message:'Which CB?',candidates:players}));
+  t.after(()=>f.assistant.destroy());
+  f.context.play = {players,routes:[]};
+  f.assistant.compose('Which CB?',{send:true}); await flush();
+  const choices = [...f.win.document.querySelectorAll('[data-ba="choose-target"]')];
+  assert.match(choices[0].textContent,/从上第 2 排|Row 2 from top/);
+  assert.match(choices[1].textContent,/从上第 1 排|Row 1 from top/);
 });
 
 test('choosing a subset recomputes a preview before Apply and settles the correct original turns', async () => {

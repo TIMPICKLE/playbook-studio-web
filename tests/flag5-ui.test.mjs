@@ -78,7 +78,16 @@ test('5v5 flag UI carries its format through creation, opponents, formations, re
       assert.deepEqual(new Set(play.players.map(player => player.label)), new Set(['C', 'QB', 'X', 'Y', 'Z']));
       assert.equal(play.routes.length, 0, 'flag formations do not preset blocking');
       assert.match(q('[data-play-format]').textContent, /5.*腰旗/);
-      assert.equal(q('[data-action="add-defense-43"]'), null, 'the flag menu offers matching five-player opponents');
+      click('defense-formation');
+      assert.deepEqual([...q('#defense-template').options].map(o=>o.value), ['Flag 5 Zone','Flag 5 Man']);
+      change('#defense-template','Flag 5 Man');
+      assert.equal(q('#defense-apply').disabled,false);
+      q('#defense-apply').click();
+      assert.equal(countSide(current(),'defense'),5);
+      assert.equal(current().players.find(p=>p.label==='LCB').y,57);
+      click('undo');
+      assert.deepEqual(current(),play);
+      assert.ok(q('[data-action="opponents"]'), 'the quick matching-opponents action is still available');
       click('opponents');
       const paired = current(), defenders = structuredClone(paired.players.filter(player => player.side === 'defense'));
       assert.equal(countSide(paired, 'offense'), 5); assert.equal(defenders.length, 5);

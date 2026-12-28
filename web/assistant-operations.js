@@ -1,11 +1,13 @@
-import { uid, validatePlay } from './model.js';
+import { canonical } from './assistant-json.js';
+import { motionFollowerPoints, snapToMotionEnd, uid, validatePlay } from './model.js';
 import { parseBoardOperations, routeBreak } from './assistant-schema.js';
-import { withDefense43 } from './defense-formation.js';
+import { applyUnitFormation, defensiveCount } from './defense-formation.js';
+import { bindOperation, createOperationAliases, registerOperationAliases } from './operation-bindings.js';
+import { exchangeRoutes } from './route-exchange.js';
 import { runEditorPlayCommand } from './editor-play-commands.js';
-import { SCRIMMAGE_Y, UNITS_PER_YARD_Y as YARDS_Y } from './field-metrics.js';
+import { SCRIMMAGE_Y, UNITS_PER_YARD_X as YARDS_X, UNITS_PER_YARD_Y as YARDS_Y } from './field-metrics.js';
 export { routeDepthYards } from './field-metrics.js';
 
-const YARDS_X = 100 / 53.333333;
 const BREAK_TOLERANCE = .01;
 const field = n => Math.max(0, Math.min(100, n));
 const point = (x, y) => ({ x: field(x), y: field(y) });
@@ -27,7 +29,7 @@ export function measuredRouteBreak(originX, endX, centerX) {
 }
 function translateRouteTo(route, anchor) {
   const dx = anchor.x - route.points[0].x, dy = anchor.y - route.points[0].y;
-  const translated = route.points.map(p => ({x: p.x + dx, y: p.y + dy}));
+  const translated = motionFollowerPoints(route.kind, route.points, anchor);
   if (translated.some(p => p.x < 0 || p.x > 100 || p.y < 0 || p.y > 100)) fail('Moving the route would put a waypoint outside the field.');
   route.points = translated;
   if (Math.abs(dx) > .01 || Math.abs(dy) > .01) delete route.intent;
@@ -79,12 +81,31 @@ function routePoints(centerX, op, start) {
     case 'screen': return [start, { x: start.x + side * 4 * YARDS_X, y: start.y + 2 * YARDS_Y }];
   }
 }
+// A shorter leg is still useful. A missing leg changes the assignment.
+// Only check newly generated concepts. Imported and explicit paths retain
+// their geometry, and exchanges have their own re-anchoring checks.
+function checkClippedConcept(concept, requested, points) {
+  const start = points[0];
+  if (requested.some(p => Math.abs(p.x-start.x) >= BREAK_TOLERANCE) &&
+      points.every(p => Math.abs(p.x-start.x) < BREAK_TOLERANCE))
+    throw Object.assign(Error('The sideline would erase the lateral break. Move the player infield or choose an inside break.'),
+      {code:'assignment.noBreak', concept});
+  const last = points.at(-1), pivot = points.at(-2);
+  if (requested.at(-1).y < 0 && Math.abs(last.y-pivot.y) < BREAK_TOLERANCE)
+    throw Object.assign(Error('There is no room to continue upfield at this depth. Move the break closer to the line.'),
+      {code:'assignment.noDepth', concept});
+}
 function run(play, op, makeId, context) {
   const command = runEditorPlayCommand(play, op, {...context,idFactory:makeId});
   if (command) return command;
   if (op.kind === 'defense_formation') {
-    Object.assign(play, withDefense43(play, { reset: op.mode === 'reset', idFactory: makeId }));
-    return;
+    const layout = applyUnitFormation(play, op, {side:'defense', reset:op.mode==='reset', count:defensiveCount(play, op),
+      formations:context.formations, idFactory:makeId});
+    return {layout};
+  }
+  if (op.kind === 'route_exchange') {
+    const center = routeCenterX(play.players);
+    return exchangeRoutes(play, op, makeId, (intent, start) => routePoints(center, intent, start), center);
   }
   if (op.kind === 'block' && Array.isArray(op.playerIds)) {
     if (new Set(op.playerIds).size !== op.playerIds.length) fail('Invalid blocking scheme.');
@@ -133,6 +154,7 @@ function run(play, op, makeId, context) {
       const requested = routePoints(routeCenterX(play.players), op, start);
       clippedAtBoundary = requested.some(({x, y}) => x < 0 || x > 100 || y < 0 || y > 100);
       points = requested.map(({x, y}) => point(x, y));
+      if (clippedAtBoundary && !op.points) checkClippedConcept(op.concept, requested, points);
     }
     else {
       const ids = op.targetIds;
@@ -162,11 +184,15 @@ function run(play, op, makeId, context) {
         : [start, point(targetX, actor.y)];
     const route = baseRoute(actor, old, 'motion', points, undefined, makeId); route.delay = 0; route.duration = op.type === 'shift' ? 1 : 2;
     upsert(play, route, old);
-    const next = primary(play, actor.id);
-    if (next) {
+    const previousMotionEnd = old ? old.delay + old.duration : 0;
+    for (const next of play.routes) {
+      if (next.playerId !== actor.id || next.kind === 'motion') continue;
+      const linked = old && snapToMotionEnd(next.delay,old) >= previousMotionEnd &&
+        Math.hypot(next.points[0].x-old.points.at(-1).x, next.points[0].y-old.points.at(-1).y) <= .01;
+      if (!linked && (next.optional || next.kind === 'pass')) continue;
       translateRouteTo(next, points.at(-1));
-      const previousMotionEnd = old ? old.delay + old.duration : 0;
       next.delay = Math.max(0, next.delay - previousMotionEnd) + route.delay + route.duration;
+      if (next.delay > 10) fail('The motion would delay a following assignment beyond 10 seconds.');
     }
     return { routeId: route.id };
   }
@@ -177,6 +203,7 @@ function run(play, op, makeId, context) {
       dx = (target - actor.x) / YARDS_X; dy = op.alignment === 'off' ? -2 : 0;
     }
     const old = position(actor); actor.x = field(actor.x + dx * YARDS_X); actor.y = field(actor.y - dy * YARDS_Y);
+    if (actor.x === old.x && actor.y === old.y) return;
     for (const r of play.routes.filter(r => r.playerId === actor.id)) {
       r.points = r.points.map(p => point(p.x + actor.x - old.x, p.y + actor.y - old.y));
       delete r.intent;
@@ -185,7 +212,24 @@ function run(play, op, makeId, context) {
   }
   if (op.kind === 'timing') {
     const r = selectedRoute(play, op, ['route', 'block', 'motion']); if (!r) fail('No active route.');
-    r.delay = op.delay; r.duration = op.duration; return { routeId: r.id };
+    if (r.kind === 'motion' && !r.optional) {
+      const end = r.points.at(-1), previous = r.delay + r.duration;
+      for (const path of play.routes) {
+        if (path.playerId !== actor.id || path.kind === 'motion') continue;
+        if (Math.hypot(path.points[0].x-end.x,path.points[0].y-end.y) > .01) continue;
+        const delay = snapToMotionEnd(path.delay,r);
+        if (delay < previous) continue;
+        path.delay = delay - previous + op.delay + op.duration;
+        if (path.delay > 10) fail('The motion would delay a following assignment beyond 10 seconds.');
+      }
+    }
+    const motion = r.kind === 'motion' ? null : active(play, actor.id, 'motion');
+    const end = motion?.points.at(-1);
+    const follows = end && Math.hypot(r.points[0].x-end.x, r.points[0].y-end.y) <= .01;
+    r.delay = follows ? snapToMotionEnd(op.delay, motion) : op.delay;
+    if (follows && r.delay < motion.delay + motion.duration) fail('A route cannot start before pre-snap motion ends.');
+    r.duration = op.duration;
+    return { routeId: r.id };
   }
   if (op.kind === 'remove_route') {
     const r = selectedRoute(play, op, ['route', 'block', 'motion']);
@@ -219,37 +263,38 @@ function run(play, op, makeId, context) {
   }
   fail('Unsupported operation.');
 }
-export function buildOperations(play, operations, { idFactory = uid, roster = [], formations = [], depthChart } = {}) {
+export function buildOperations(play, operations, { idFactory = uid, roster = [], formations = [], depthChart, beforeStep } = {}) {
   operations = parseBoardOperations(operations);
-  const copy = structuredClone(play), changed = new Set(), operationChanges = [], aliases = new Map(); let routeId;
-  const references = new Set(['playerId','receiverId','holderId','nearId','objectId','routeId','zoneId','annotationId','relativeToId']);
-  const bind = (value, key) => {
-    if (typeof value === 'string' && references.has(key) && value.startsWith('$')) {
-      if (!aliases.has(value.slice(1))) fail('Unknown local object reference. Create it earlier in this operation group.');
-      return aliases.get(value.slice(1));
-    }
-    if (Array.isArray(value)) return value.map(item => bind(item, ['targetIds','playerIds'].includes(key) ? 'playerId' : key));
-    if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([field,item]) => [field,bind(item,field)]));
-    return value;
-  };
+  const copy = structuredClone(play), changed = new Set(), operationChanges = [], aliases = createOperationAliases(play); let routeId;
   for (const original of operations) {
-    const op = bind(original);
+    const op = bindOperation(original, aliases);
+    if (beforeStep) beforeStep(structuredClone(copy),op);
     const before = Object.fromEntries(['players', 'routes', 'zones', 'annotations'].map(type =>
-      [type, new Map(copy[type].map(item => [item.id, JSON.stringify(item)]))]));
+      [type, new Map(copy[type].map(item => [item.id, canonical(item)]))]));
     const outcome = run(copy,op,idFactory,{roster,formations,depthChart});
-    if (op.as) {
-      if (!outcome?.createdId || aliases.has(op.as)) fail('Local object references must be unique and name a newly created object.');
-      aliases.set(op.as,outcome.createdId);
-    }
+    const bindings = registerOperationAliases(aliases, op, outcome);
     routeId = outcome?.routeId || routeId;
-    const step = { operation:op, centerX: routeCenterX(copy.players), clippedAtBoundary: outcome?.clippedAtBoundary ?? false };
+    const step = { operation:op, centerX:routeCenterX(copy.players), clippedAtBoundary:outcome?.clippedAtBoundary ?? false };
+    if (outcome?.routeId) step.routeId = outcome.routeId;
+    if (bindings) step.bindings = bindings;
+    if (outcome?.replaced) step.replaced = true;
+    if (outcome?.adapted) step.adapted = true;
+    if (outcome?.limitedPlayerIds?.length) step.limitedPlayerIds = outcome.limitedPlayerIds;
+    if (outcome?.layout) {
+      const {players, ...layout} = outcome.layout;
+      step.layout = layout;
+    }
     for (const type of ['players', 'routes', 'zones', 'annotations']) {
-      step[type] = structuredClone(copy[type].filter(item => before[type].get(item.id) !== JSON.stringify(item)));
+      step[type] = structuredClone(copy[type].filter(item => before[type].get(item.id) !== canonical(item)));
       step['removed' + type[0].toUpperCase() + type.slice(1)] = [...before[type].keys()].filter(id => !copy[type].some(item => item.id === id));
     }
     for (const route of step.routes) changed.add(route.id);
     for (const id of step.removedRoutes) changed.add(id);
     step.previousPlayers = step.players.map(player => before.players.has(player.id) ? JSON.parse(before.players.get(player.id)) : null);
+    // An idempotent move or timing request still has a measured result.
+    if (op.kind === 'move_player' && !step.players.length) step.unchangedPlayer = JSON.parse(before.players.get(op.playerId));
+    if (outcome?.routeId && !step.routes.length && ['route','motion','timing'].includes(op.kind))
+      step.unchangedRoute = structuredClone(copy.routes.find(r => r.id === outcome.routeId));
     operationChanges.push(step);
   }
   return {play:validatePlay(copy),routeId,routeIds:[...changed],operationChanges};
