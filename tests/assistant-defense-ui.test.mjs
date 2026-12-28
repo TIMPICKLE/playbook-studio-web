@@ -34,7 +34,7 @@ test('AI adds 4-3 on offensive Mesh through read, preview, apply and undo withou
       assert.equal(board.book,'offense');
       assert.equal(board.formation,'Gun Trips');
       assert.equal(board.players.filter(player=>player.side==='defense').length,existing);
-      assert.deepEqual(board.capabilities.defenseFormations,['4-3']);
+      assert.deepEqual(board.capabilities.defenseFormations,['4–3','3–4','Nickel','Dime']);
       name='preview_edit';args={operations};
     }else{
       assert.equal(turn,2);
@@ -56,7 +56,9 @@ test('AI adds 4-3 on offensive Mesh through read, preview, apply and undo withou
   };
   const send=async(operation='add',defenseCount=0,reject=false)=>{
     mode=operation;existing=defenseCount;rejected=reject;toolsUsed.length=0;
-    const input=q('[data-ba-prompt]');input.value=operation==='reset'?'重设为 4-3 防守':'添加 4-3 防守';
+    // Include an open coaching qualifier to exercise the provider tool loop.
+    // An exact defense with protected offense now runs locally.
+    const input=q('[data-ba-prompt]');input.value='结合当前对位，'+(operation==='reset'?'重设为 4-3 防守，并保留进攻':'添加 4-3 防守，并保留进攻');
     input.dispatchEvent(new win.Event('input',{bubbles:true}));ba('send').click();
     await until(()=>reject?toolsUsed.length===3&&!!q('.ba-output')?.textContent.includes('已有防守阵容'):!!q('.assistant-preview')&&!!ba('apply'));
     assert.deepEqual(toolsUsed,['read_board','preview_edit','submit_result']);
@@ -70,16 +72,28 @@ test('AI adds 4-3 on offensive Mesh through read, preview, apply and undo withou
     ba('open').click();ba('settings').click();q('[data-ba-key]').value='test-provider-key';ba('done').click();
 
     await send();
+    const checkCount = (layer,label)=>{
+      const tag = q('#field .field-tag');
+      assert.equal(tag.dataset.layer,layer);
+      assert.equal(tag.querySelector('span').textContent,label);
+    };
+    checkCount('preview','预览 · 进攻 11 · 防守 11');
+    ba('compare').click();
+    checkCount('before','原图 · 进攻 11 · 防守 0');
+    ba('compare').click();
+    checkCount('preview','预览 · 进攻 11 · 防守 11');
     const firstIds=[...q('.assistant-preview').querySelectorAll('[data-player]')].map(node=>node.dataset.player);
     assert.equal(firstIds.length,11,'the preview visibly creates all defenders');
     assert.ok(firstIds.every(id=>!selected.players.some(player=>player.id===id)));
     assert.deepEqual(saved(),original,'a preview must not change workspace persistence');
     assert.equal(q('#field .pitch-stage > .pitch-svg').querySelectorAll('[data-player]').length,11);
     ba('discard').click();assert.equal(q('.assistant-preview'),null);assert.deepEqual(saved(),original);
+    checkCount('current','进攻 11 · 防守 0');
 
     await send();
     assert.deepEqual([...q('.assistant-preview').querySelectorAll('[data-player]')].map(node=>node.dataset.player),firstIds);
     await apply();
+    checkCount('current','进攻 11 · 防守 11');
     const added=saved(),mixed=added.plays.find(play=>play.id===selected.id);
     assert.equal(mixed.players.filter(player=>player.side==='defense').length,11);
     assert.deepEqual(mixed.players.filter(player=>player.side==='offense'),selected.players);
@@ -97,15 +111,19 @@ test('AI adds 4-3 on offensive Mesh through read, preview, apply and undo withou
     await send('reset',11);
     const replacementIds=[...q('.assistant-preview').querySelectorAll('[data-player]:not([data-removing])')].map(node=>node.dataset.player);
     assert.equal(replacementIds.length,11);
+    checkCount('preview','预览 · 进攻 11 · 防守 11');
     assert.ok(replacementIds.every(id=>!oldIds.includes(id)));
     for(const id of oldIds)assert.equal(q(`#field .pitch-stage > .pitch-svg [data-player="${id}"]`).style.opacity,'0','removed defenders are masked during replacement preview');
     assert.deepEqual(saved(),added);
     await apply();
+    checkCount('current','进攻 11 · 防守 11');
     const resetPlay=saved().plays.find(play=>play.id===selected.id);
     assert.equal(resetPlay.players.filter(player=>player.side==='defense').length,11);
     assert.deepEqual(resetPlay.players.filter(player=>player.side==='offense'),selected.players);
     ba('undo').click();assert.deepEqual(saved(),added,'assistant undo restores the exact previous defense');
+    checkCount('current','进攻 11 · 防守 11');
     q('[data-action="undo"]').click();assert.deepEqual(saved(),original,'the original add is one undo checkpoint');
+    checkCount('current','进攻 11 · 防守 0');
   }finally{
     ba('close')?.click();globalThis.fetch=originalFetch;
     await win.happyDOM.abort();

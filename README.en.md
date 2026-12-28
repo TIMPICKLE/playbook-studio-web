@@ -164,7 +164,7 @@ Start on **Home**. Search by formation, format, personnel or a phrase from a coa
 | **Rehearse** | Playback, looping, speed and timeline controls for inspecting route and pass timing |
 | **Playbooks and players** | Offense, defense and special teams; favorites, notes, formations and personnel-group **DEPTH CHARTs** |
 | **Madden library** | Redesigned compact dark studio drawer covering **13 NFL teams and 1,827 entries (1,056 editable)**; filter, preview and click or drag into your playbook |
-| **AI board assistant** | Natural-language editing, formations, Madden search, rehearsal and film-room controls; built-in readiness banner and 3-item safety strip (preview first, rehearse & refine, one-click undo) |
+| **AI board assistant** | Set a defense, check routes and swap assignments locally. Connect a model for specific alignments, Madden searches, rehearsal and film-room controls |
 | **AI matchup analysis** | Zero-key high-contrast matchup overlay, diagram facts brief and coaching references; connect a model for sourced conditional scenarios and non-destructive edit handoffs |
 | **Team collaboration** | Cloud autosave, owner/editor/viewer permissions, access across devices, conflict handling and recovery across the latest 20 saved versions |
 | **Export and print** | PNG, SVG and JSON; A4 playbooks, wristband cards and call sheets |
@@ -188,7 +188,7 @@ Open the **[online demo](https://playbook-d8gv8tvxiac9ddb6d-1539632452.ap-shangh
 ## Quick start
 
 1. Open the [online demo](https://playbook-d8gv8tvxiac9ddb6d-1539632452.ap-shanghai.app.tcloudbase.com/editor/index.html), sign in with one of the demo accounts above, and select the **Mesh** sample play.
-2. Open a sample or create a play. Drag players into position; **Add objects** can add a complete **4–3 defense** (or 5-player opponents for 5v5 flag plays).
+2. Drag players into position. Choose **Add objects → Add defense** to select a preset such as 3–4 or 4–3, use a saved formation or [enter group sizes](docs/USER_GUIDE.en.md#add-or-replace-a-defense). Flag plays also offer a one-tap five-player opponent.
 3. Select a player, press `R`, and click route points. While drawing, `Ctrl/Cmd+Z` undoes one point and `Ctrl/Cmd+Shift+Z` restores it. Press `Enter` to finish. Undo now acts on the completed edit.
 4. Switch to **Rehearse**, press Space to play or pause, and scrub the timeline; on desktop click **Film room** beside the play title for full-screen coaching playback.
 5. Export JSON backups. Follow the Agent Skill below to run your own full persistent local instance.
@@ -233,17 +233,18 @@ Home design, the board assistant, matchup analysis and visual import share a bro
 
 ### 1. Board AI assistant (editing, rehearsal and film room)
 
-Click **✦ AI** on the field or switch to the docked **AI assistant** tab (also supports floating drag). The panel includes a readiness banner, a three-item safety strip (**Preview before applying · Rehearse & refine · One-click undo**), and quick-start examples:
+On desktop, open the **AI assistant** tab on the right or float the panel over the field. On phones, tap **AI** in the bottom bar. Preview and rehearse proposed edits before you apply them.
 
-- **Draw and edit:** try “Add a complete 4–3 defense and retain the offense,” “Have X run a 12-yard post,” “Have the OL zone block left,” or “Duplicate this play.”
-- **Continuous drafts and group selection:** refine across multiple turns before committing, preview-rehearse pending edits, choose specific turn groups, click **Apply** to write as one undoable transaction, or discard cleanly.
-- **Editor and film controls:** drive rehearsal, zoom, Madden catalog search, and Coach Film Room keyframes, depth comparisons, and on-device lessons.
+- **Try it without a key.** Open the original Flood sample and send `Add defense 3-4`, `Swap Y and Z routes` and `Show Y and Z routes` separately. Check the front and routes in the same [pending preview](docs/AI_GUIDE.en.md#try-it-without-an-api-key).
+- **Keep refining the play.** Add another request before applying. If you change which turns to keep, choose **Update preview**. Switch plays and come back on the same page, then choose **Preview again** to check the whole group. Select **Apply** when ready. One undo reverses the group. [How to resume or undo changes](docs/AI_GUIDE.en.md#continuous-conversation-and-drafts)
+- **Connect a model** to describe a team-specific alignment, or try “Have the OL zone block left” or “Duplicate this play.” Check players, paths and timing in the preview before applying.
+- **Rehearse and teach.** Adjust speed, zoom the field, search the Madden library or use Coach Film Room to find key frames, compare depth and prepare lessons on your device.
 
 ![Docked Board AI assistant panel showing the readiness banner, three-item safety strip, and quick-start prompt pills](docs/assets/readme/ai-board-assistant.webp)
 
 ### 2. AI matchup analysis (zero-key brief + conditional scenarios)
 
-Open **AI assistant → Matchup analysis** in the editor, not the primary navigation. Choose an offense and defense from the same playbook. Without a key, you can inspect local diagram facts and mirror the defense on the overlay without changing the saved play.
+Open **AI assistant → Professional analysis** in the editor. Choose an offense and defense from the same playbook. Without a key, you can inspect local diagram facts and mirror the defense on the overlay without changing the saved play.
 
 - **Works immediately without an API key:** renders the high-contrast Dark Studio overlay diagram, computes the local diagram facts brief, and retrieves matching principles from the 13 built-in bilingual cards or your locally imported team knowledge packs (Markdown / TXT / JSON / local PDF preprocessing).
 - **Conditional model scenarios:** combine coverage assumptions (unknown, Cover 3 spot, Cover 3 Match, Cover 2, Cover 2 Read, man) and an optional player perspective to generate sourced “if… then…” scenarios with clickable diagram and reference highlights, follow-up discussion, and non-destructive edit handoffs to the editor.
@@ -260,8 +261,8 @@ Open **AI assistant → Matchup analysis** in the editor, not the primary naviga
 | **OpenRouter** | OpenAI Chat Completions, OpenAI Responses | Preset endpoints for multi-model routing |
 | **Custom compatible service** | All three formats | Enter full HTTPS base URL (never auto-adds `/v1`); requires `AI_ALLOWED_HOSTS` in full local mode |
 
-- **Browser-memory BYOK only:** both AI entry points share one configuration; non-secret preferences persist in `localStorage`, while the **API key stays strictly in current page memory** and clears on page reload, provider switch, or sign-out. The backend has **no** server-side LLM API key environment variables, and local deployment does not supply model credits.
-- **Use an active model ID:** prefilled UI defaults (such as `gpt-6.1-terra` or `deepseek-flash`) may not match your personal provider account; replace them with an enabled tool-calling model ID (for example `gpt-4o`, `deepseek-chat`, or `claude-sonnet-4-6`).
+- **Use your own model account.** In **Model settings**, select a provider and enter your API key and a model ID enabled for tool calls. Check the prefilled ID against your account. Local examples run independently of the model. Try [describing a specific alignment](docs/AI_GUIDE.en.md#use-your-own-formations-and-routes) on a sample play to test the connection.
+- **The page keeps the key in memory.** Your browser saves preferences such as the provider and model. Re-enter your key after a reload, language switch or sign-out. The no-sign-in demo calls your provider directly. The full app sends model requests through the server. Local deployment includes no model credits.
 
 **[Detailed AI guide: setup, examples, knowledge, troubleshooting and limits →](docs/AI_GUIDE.en.md)** · **[AI protocol, rate-limit and security reference →](skills/playbook-studio-local-deploy/references/ai-providers-and-protocols.md)**
 
@@ -317,7 +318,7 @@ npm run build
 
 Then follow the **[six deployment steps](docs/AGENT_DEPLOYMENT.en.md)** to initialize the local D1 database and accounts, start the service, and open `http://127.0.0.1:8787/editor/index.html` (do not substitute `npm run dev` or `/editor/local.html` for full deployment).
 
-**AI requires a separate provider, active model ID and API key in the browser; deploying locally does not supply model credits.** See [AI setup](docs/AGENT_DEPLOYMENT.en.md#ai-configuration).
+**To call a model, set your provider, model ID and API key in the browser.** [Local commands](docs/AI_GUIDE.en.md#try-it-without-an-api-key) work without a key. See [AI setup](docs/AGENT_DEPLOYMENT.en.md#ai-configuration).
 
 For a no-sign-in static preview, run `npm run start:local` and open `http://localhost:3000/` (no accounts or shared APIs).
 
@@ -338,7 +339,7 @@ See the [deployment appendix](docs/AGENT_DEPLOYMENT.en.md#appendix-other-deploym
 |---|---|
 | [Agent local deployment Skill](skills/playbook-studio-local-deploy/SKILL.md) / [AGENTS.md](AGENTS.md) | 7-phase coding-agent runbook, AI protocol contracts, troubleshooting matrix and verification template |
 | [Deployment guide](docs/AGENT_DEPLOYMENT.en.md) | Human-facing local deployment steps, AI setup, maintenance and hosting appendix |
-| [AI feature guide](docs/AI_GUIDE.en.md) | Both AI entry points, configuration, knowledge packs, data boundaries and troubleshooting |
+| [AI feature guide](docs/AI_GUIDE.en.md) | Local commands, model setup, multi-turn editing, knowledge packs, data boundaries and troubleshooting |
 | [User guide](docs/USER_GUIDE.en.md) | Visual walkthrough, 5v5 flag football, per-page tour, DEPTH CHART, rehearsal, Madden and collaboration |
 | [Web platform optimization](docs/WEB_PLATFORM_OPTIMIZATION.md) | Lazy geometry, stable rendering, native dialogs and repeatable audits |
 | [AI command architecture](docs/EDITOR_COMMAND_ARCHITECTURE.md) / [Tool flow](docs/BOARD_ASSISTANT.md) | Shared manual/AI execution, previews and undo |

@@ -41,3 +41,44 @@ dialog.editor-dialog #editor-field-error {margin:-4px 0 12px;padding:7px 10px;sc
 .import-choices button:is(:hover,:focus-visible) { background:#80808020; }
 .import-choices svg { width:18px; height:18px; }
 #app .play-actions .share-entry { display:inline-flex; align-items:center; gap:6px; flex:none; }
+
+dialog.editor-dialog:has(.defense-picker) { container:defense-view / size; }
+.defense-picker { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+.defense-method { display:flex; gap:4px; padding:3px; border:1px solid var(--hairline,#ffffff20); background:var(--night-1,#14181e); border-radius:10px; }
+.defense-method button { flex:1; min-height:38px; padding:5px 8px; border:1px solid transparent; border-radius:7px; font-weight:600; font-size:13px; color:var(--text-2,#c3c9d2); }
+.defense-method button[aria-pressed=true] { background:var(--night-3,#282e38); color:var(--text-1,#f2f5fa); border-color:var(--hairline-strong,#ffffff26); }
+.defense-picker .form-field { margin:0; min-width:0; }
+.defense-picker :is(select,input) { min-width:0; width:100%; min-height:42px; }
+.defense-picker :is(.form-field,.new-formation-preview)[hidden] { display:none; }
+.defense-picker .new-formation-preview { display:grid; place-items:center; min-width:0; }
+.defense-picker .new-formation-preview .pitch-svg { max-height:clamp(160px,36dvh,300px); }
+.defense-picker .player-body, .defense-picker .player-label { transform:scale(1.2); }
+.defense-picker .defense-context { opacity:.5; }
+#defense-status, #defense-effects { margin:0; line-height:1.55; font-size:13px; overflow-wrap:anywhere; }
+#defense-status { color:var(--accent-main,#b8d9ff); font-weight:600; }
+#defense-status.is-error { color:var(--ui-danger,#ff8e7e); }
+#defense-effects { color:var(--text-2,#c3c9d2); }
+#defense-effects.has-replacement { border-left:2px solid var(--ui-warning,#efba75); padding-left:10px; }
+#defense-effects:empty { display:none; }
+@media (pointer:coarse) {
+  .defense-picker :is(.defense-method button,select,input) { min-height:44px; font-size:16px; }
+}
+@container defense-view (max-height:660px) {
+  .modal:has(.defense-picker) > :is(header, footer) { padding-block:6px; }
+  .modal:has(.defense-picker) > .modal-body { padding-block:10px; }
+  .defense-picker { gap:8px; }
+}
+@container defense-view (max-height:450px) and (min-width:510px) {
+  dialog.editor-dialog .modal:has(.defense-picker) { max-width:760px; }
+  .defense-picker { grid-template-columns:minmax(244px, .9fr) minmax(0,1.1fr); column-gap:16px; }
+  .defense-picker > :is(.defense-method,.form-field,#defense-status) { grid-column:1; }
+  .defense-picker .new-formation-preview { grid-area:1/2/4/3; align-self:start; }
+  #defense-effects { grid-column:1/-1; }
+  .defense-picker .defense-method button { font-size:14px; padding-inline:3px; }
+}
+@container defense-view (max-height:400px) {
+  .modal:has(.defense-picker) > :is(header, footer) { padding-block:2px; }
+  .modal:has(.defense-picker) h2 { font-size:16px; }
+  .defense-picker { row-gap:4px; }
+  #defense-status, #defense-effects { font-size:12px; line-height:1.45; }
+}

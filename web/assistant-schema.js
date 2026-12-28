@@ -2,6 +2,7 @@ import { z } from './vendor/assistant-zod.js';
 import { EditorPlayOperationSchema } from './editor-play-commands.js';
 import { EditorActionSchema } from './editor-actions.js';
 import { FILM_COMMAND_SCHEMAS } from './coach-film-commands.js';
+import { formationVariants, formationMode } from './formation-commands.js';
 
 const id = z.string().min(1).max(100);
 const routeId = id.optional();
@@ -31,11 +32,12 @@ const offset = z.union([
 ]);
 const alignment = z.strictObject({ kind: z.literal('move_player'), playerId: id, alignment: z.enum(['wide','slot','tight','off']) });
 
-export const BoardOperationSchema = z.union([
-  EditorPlayOperationSchema,
+export const SEMANTIC_OPERATIONS = [
   semanticRoute, pointRoute, targetBlock, groupBlock,
-  z.strictObject({ kind: z.literal('defense_formation'), formation: z.literal('4-3'),
-    mode: z.enum(['add', 'reset']).describe('Add 11 defenders to the current diagram while preserving offense. Use reset only when the user explicitly asks to replace the existing defense. This sets personnel and alignment, not coverage.') }),
+  ...formationVariants('defense_formation', {mode:formationMode}),
+  z.strictObject({kind:z.literal('route_exchange'), playerId:id, otherPlayerId:id, routeId, otherRouteId:routeId,
+    geometry:z.enum(['relative','landmarks']).optional().describe('Default: preserve route concepts and mirror hand-drawn cuts across the center. Use landmarks for fixed field destinations or relative for exact offsets.'),
+    mode:z.enum(['swap','copy','move']).describe('Swap both route or block assignments at once, or copy/move from playerId to otherPlayerId. Keep positions. Specify route IDs to disambiguate or replace an existing destination.')}),
   z.strictObject({ kind: z.literal('motion'), playerId: id, routeId, type: z.enum(['jet','orbit','across','shift']), toward: direction }),
   offset, alignment,
   z.strictObject({ kind: z.literal('pass'), receiverId: id, routeId, throwAt: z.number().min(0).max(10), arriveAt: z.number().positive().max(15) }),
@@ -43,7 +45,8 @@ export const BoardOperationSchema = z.union([
   z.strictObject({ kind: z.literal('timing'), playerId: id, routeId, delay: z.number().min(0).max(10), duration: z.number().min(.2).max(10) }),
   z.strictObject({ kind: z.literal('remove_route'), playerId: id, routeId }),
   z.strictObject({ kind: z.literal('annotate'), nearId: id, text: z.string().trim().min(1).max(200) }),
-]);
+];
+export const BoardOperationSchema = z.union([EditorPlayOperationSchema, ...SEMANTIC_OPERATIONS]);
 export const BoardOperationsSchema = z.array(BoardOperationSchema).min(1).max(20);
 const context = z.strictObject({ instruction: z.string().max(2000).optional(), coverage: z.enum(['unknown','cover3_spot','cover3_match','cover2','man']).optional(), defensePlayId: id.optional() });
 export const BoardResultSchema = z.discriminatedUnion('kind', [
@@ -57,12 +60,22 @@ export const BoardResultSchema = z.discriminatedUnion('kind', [
 export const PreviewEditSchema = z.strictObject({ operations: BoardOperationsSchema });
 export const PreviewActionsSchema = z.strictObject({ actions: z.array(EditorActionSchema).min(1).max(20) });
 export const SubmitResultSchema = z.strictObject({ result: BoardResultSchema });
+// Transport shorthand only. The editor accepts fully expanded operations.
+const previewReference = kind => z.strictObject({kind:z.literal(kind), previewId:id, summary:z.string().max(500).optional()});
+export const PreviewReferenceSchema = previewReference('edit');
+export const ActionPreviewReferenceSchema = previewReference('editor');
 export const DesignResultKinds = Object.freeze(['edit','answer','clarify']);
 const draftResultSchema = z.strictObject({result:z.discriminatedUnion('kind',
   BoardResultSchema.options.filter(option=>DesignResultKinds.includes(option.shape.kind.value)))});
 const toJSON = schema => { const { $schema, ...json } = z.toJSONSchema(schema, { io: 'input', target: 'draft-7' }); return json; };
-export const submitResultTool = { type: 'function', function: { name: 'submit_result', description: 'Submit the final grounded result. For edits, preview the complete operation group first and inspect its actual effects. This ends the current request.', parameters: toJSON(SubmitResultSchema) } };
-export const submitDesignTool = {type:'function',function:{...submitResultTool.function,parameters:toJSON(draftResultSchema)}};
+function submissionParameters(schema) {
+  const parameters = toJSON(schema);
+  parameters.properties.result.oneOf.push(toJSON(PreviewReferenceSchema));
+  if (schema === SubmitResultSchema) parameters.properties.result.oneOf.push(toJSON(ActionPreviewReferenceSchema));
+  return parameters;
+}
+export const submitResultTool = { type: 'function', function: { name: 'submit_result', description: 'Submit a final grounded result. Preview edits, inspect the actual effects, then submit {result:{kind:"edit",previewId}} using the returned handle or the exact operations. Ends this request.', parameters: submissionParameters(SubmitResultSchema) } };
+export const submitDesignTool = {type:'function',function:{...submitResultTool.function,parameters:submissionParameters(draftResultSchema)}};
 export const previewEditTool = { type: 'function', function: { name: 'preview_edit', description: 'Simulate the complete operation group against the current diagram with full play validation, without saving. Inspect actual depth, breaks, boundary adjustments, target order and changed IDs before submitting. Inside and outside are relative to the offensive center, or the field midpoint when there is no unique center. Treat clipped geometry as an approximation.', parameters: toJSON(PreviewEditSchema) } };
 export const previewActionsTool = {type:'function',function:{name:'preview_actions',description:'Prepare workspace, local editor, or file interaction actions without executing them. Keep one execution lane per group. Inspect actual changes before submitting kind editor with the same actions.',parameters:toJSON(PreviewActionsSchema)}};
 export const controlFilmParameters = {
@@ -79,7 +92,8 @@ function operationError(operations) {
     const names = { route: operation?.points ? 'Invalid route waypoints.' : 'Invalid route concept or depth.',
       block: operation?.playerIds ? 'Invalid blocking scheme.' : 'Invalid block targets.', motion: 'Invalid motion.',
       move_player: operation?.alignment ? 'Invalid alignment.' : 'Invalid movement.', pass: 'Invalid pass timing.',
-      zone: 'Invalid zone.', timing: 'Invalid timing.', annotate: 'Invalid annotation.', defense_formation: 'Invalid defensive formation or mode.' };
+      zone: 'Invalid zone.', timing: 'Invalid timing.', annotate: 'Invalid annotation.', route_exchange: 'Specify both players and swap, copy or move.',
+      defense_formation: 'Choose one formation, formationId or alignment and an explicit add or reset mode.' };
     return names[operation?.kind] || 'Invalid operation.';
   }
   return 'Invalid operation.';

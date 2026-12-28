@@ -20,7 +20,7 @@ const bound = binding => capabilities.filter(capability => capability.uiBindings
 // expected list from the command registry being checked. Transient modal
 // close/cancel controls do not each represent a separate editor capability.
 const terminalFeatures = [
-  ['add-player','player_add'], ['add-defense-43','defense_formation'],
+  ['add-player','player_add'], ['defense-formation','defense_formation'],
   ['delete-selection','object_remove'], ['create-text','annotation_add'],
   ['delete-selection','players_remove'], ['selection-nudge','players_move'], ['multi-select','selection_set'],
   ['favorite','play_update'], ['mirror','play_mirror'],

@@ -69,11 +69,13 @@ test('consecutive turns build on the staged preview and commit as one undoable t
     timeline.dispatchEvent(new win.Event('change',{bubbles:true}));
     assert.deepEqual(saved(),original);
 
-    const first=await send('添加 4-3 防守',()=>[{kind:'defense_formation',formation:'4-3',mode:'add'}]);
+    const first=await send('添加 4-3 防守，并保留已有阵型',()=>[{kind:'defense_formation',formation:'4-3',mode:'add'}]);
     assert.equal(first.board.players.filter(player=>player.side==='defense').length,0);
     assert.equal(first.context.staged,undefined);
 
-    const second=await send('X 改成 5 码 slant',()=>[{kind:'route',playerId:x.id,concept:'slant',depthYards:5}],'X');
+    // Include an open qualifier here so this test still exercises the remote
+    // tool path. The exact short command has a separate zero-request UI test.
+    const second=await send('结合刚加的防守，把 X 改成 5 码 slant',()=>[{kind:'route',playerId:x.id,concept:'slant',depthYards:5}],'X');
     assert.equal(second.board.players.filter(player=>player.side==='defense').length,11,'the next turn reads the pending defense');
     assert.equal(second.context.staged,1);assert.equal(second.context.previous.at(-1).status,'pending');
     assert.equal(changes().length,2,'both turns stay listed for one confirmation');
@@ -110,6 +112,7 @@ test('consecutive turns build on the staged preview and commit as one undoable t
     ba('rehearse').click();
     assert.ok(rehearsalY(),'unchanged receiver is present in the rehearsal');
     assert.ok(q('.assistant-rehearsal-time'));
+    assert.equal(q('#field .field-tag span').textContent,'预览 · 进攻 11 · 防守 11');
     const start = rehearsalY().getAttribute('transform');
     await until(()=>rehearsalY()?.getAttribute('transform') !== start);
     assert.equal(originalY.style.opacity,'0');
@@ -122,7 +125,10 @@ test('consecutive turns build on the staged preview and commit as one undoable t
     assert.equal(rehearsalY().getAttribute('transform'),pausedAt);
     assert.match(q('.assistant-rehearsal-time').textContent,/1\.7/);
     assert.equal(liveClock.value,beforeClock);
-    ba('compare').click(); ba('compare').click();
+    ba('compare').click();
+    assert.equal(q('#field .field-tag span').textContent,'原图 · 进攻 11 · 防守 0');
+    ba('compare').click();
+    assert.equal(q('#field .field-tag span').textContent,'预览 · 进攻 11 · 防守 11');
     assert.equal(q('.assistant-rehearsal-time'),null);
     assert.equal(q('.assistant-rehearsal-range'),null);
     assert.equal(originalY.style.opacity,'','comparison restores the base under the static diff');
@@ -150,7 +156,7 @@ test('consecutive turns build on the staged preview and commit as one undoable t
     assert.equal(changes().length,2,'dropping the newest turn keeps the earlier ones');
     ba('revert').click();
     assert.equal(changes().length,1);assert.ok(!ba('revert'),'the first turn is dropped with Discard, not reverted');
-    await send('X 改成 5 码 slant',()=>[{kind:'route',playerId:x.id,concept:'slant',depthYards:5}],'X');
+    await send('结合防守站位，把 X 改成 5 码 slant',()=>[{kind:'route',playerId:x.id,concept:'slant',depthYards:5}],'X');
     await send('再深两码',({board})=>[{kind:'route',playerId:x.id,routeId:board.routes.find(item=>item.playerId===x.id&&item.intent).id,concept:'slant',depthYards:7}]);
 
     // Keep only the first two turns, explicitly re-preview them, then apply.

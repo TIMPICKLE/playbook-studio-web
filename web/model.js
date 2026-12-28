@@ -12,7 +12,7 @@ export const clamp = (n, min = 0, max = 100) => Math.max(min, Math.min(max, n));
 export const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const colorOK = value => /^#[0-9a-f]{6}$/i.test(value);
 
-const player = (label, x, y, side = 'offense') => ({ id: uid(), label, x, y, side, name: '', color: COLORS[side], shape: side === 'defense' ? 'square' : 'circle' });
+export const formationMarker = (label, x, y, side = 'offense') => ({ label, x, y, side, name: '', color: COLORS[side], shape: side === 'defense' ? 'square' : 'circle' });
 export const FORMATIONS = BUILT_IN_FORMATIONS;
 
 const flag5Points = {
@@ -24,6 +24,12 @@ const flag5Points = {
 };
 
 export function formationPlayers(formation = 'Gun Trips', count = 11, side) {
+  return formationMarkers(formation, count, side).map(marker => ({ id: uid(), ...marker }));
+}
+
+// Preset geometry has no identity. The editor or a preview transaction assigns
+// fresh IDs only after choosing which side and layout to place.
+export function formationMarkers(formation = 'Gun Trips', count = 11, side) {
   // Low-level callers may create partial diagrams; selectable league formats
   // remain the explicit shared list used by workspace and command validation.
   if (!Number.isInteger(count) || count < 1 || count > 12) fail('不支持的人数制');
@@ -31,7 +37,7 @@ export function formationPlayers(formation = 'Gun Trips', count = 11, side) {
   formation = resolveFormation(formation, defense ? 'defense' : 'offense', count);
   if (count === 5) {
     const points = flag5Points[formation] || flag5Points[defense ? 'Flag 5 Zone' : 'Flag 5 Spread'];
-    return points.map(p => player(...p, defense ? 'defense' : 'offense'));
+    return points.map(p => formationMarker(...p, defense ? 'defense' : 'offense'));
   }
   let points;
   if (defense) {
@@ -61,8 +67,14 @@ export function formationPlayers(formation = 'Gun Trips', count = 11, side) {
   // In reduced-player leagues, retain skill positions rather than only linemen.
   const order = defense ? [0, 1, 3, 5, 7, 8, 9, 10, 2, 4, 6] : [2, 5, 6, 7, 9, 8, 10, 0, 4, 1, 3];
   const chosen = count < 11 ? order.slice(0, count).map(i => points[i]) : points;
-  const result = chosen.map(p => player(...p, defense ? 'defense' : 'offense'));
-  if (count === 12) result.push(player(defense ? 'DB' : 'W', defense ? 50 : 20, defense ? 22 : 72, defense ? 'defense' : 'offense'));
+  const result = chosen.map(p => formationMarker(...p, defense ? 'defense' : 'offense'));
+  if (count === 12) {
+    // In Gun Empty the split back occupies the usual W slot. Stagger W
+    // between RB and Y so all three remain visible and individually selectable.
+    const extra = defense ? formationMarker('DB', 50, 22, 'defense')
+      : formation === 'Gun Empty' ? formationMarker('W', 27.5, 75) : formationMarker('W', 20, 72);
+    result.push(extra);
+  }
   return result;
 }
 
@@ -319,8 +331,34 @@ export function blockRouteAtPositions(route, positionFor) {
   return { ...route, points };
 }
 
+// A route scheduled at 0.3 s may follow a motion starting at 0.1 s and
+// lasting 0.2 s. Use exactly the same instant at the transition.
+export function snapToMotionEnd(delay, motion) {
+  if (!motion) return delay;
+  const end = motion.delay + motion.duration;
+  return Number.isFinite(end) && end <= 10 && Math.abs(delay - end) < 1e-9 ? end : delay;
+}
+
+// Running routes carry their displacement. A block names contacts on the
+// field, so changing the end of pre-snap motion moves only its anchor.
+export function motionFollowerPoints(kind, points, anchor) {
+  if (kind === 'block') return [{x:anchor.x,y:anchor.y}, ...points.slice(1)];
+  const dx = anchor.x - points[0].x, dy = anchor.y - points[0].y;
+  return points.map(point => ({ x: point.x + dx, y: point.y + dy }));
+}
+
 function movementRouteAt(routes, time) {
-  return routes.find(r => r.kind === 'motion' && time < r.delay + r.duration) || routes.find(r => r.kind === 'route') || routes.find(r => r.kind === 'block') || routes[0];
+  const active = routes.find(r => r.kind === 'motion' && time < r.delay + r.duration);
+  if (active) return active;
+  const next = routes.find(r => r.kind === 'route') || routes.find(r => r.kind === 'block') || routes[0];
+  if (next?.kind !== 'block') return next;
+  // Earlier diagrams can have a block drawn from the original marker.
+  // Keep them playable without rewriting an imported play during playback.
+  const motion = routes.find(r => r.kind === 'motion');
+  if (!motion) return next;
+  const start = motion.points.at(-1), end = motion.delay + motion.duration;
+  if (next.delay >= end && next.points[0].x === start.x && next.points[0].y === start.y) return next;
+  return {...next, delay:Math.max(next.delay,end), points:motionFollowerPoints(next.kind,next.points,start)};
 }
 
 function fixedPath(cache, route) {
@@ -419,7 +457,19 @@ export function createAnimationSampler(play) {
     ballAt: time => animatedBall(play, time, cache),
   };
 }
-export const animationLength = play => Math.max(6, play.ball.arriveAt, ...play.routes.filter(r => !r.optional).map(r => r.delay + r.duration));
+export function animationLength(play) {
+  // A legacy block may still have a zero delay even when motion precedes it.
+  const releases = new Map();
+  for (const route of play.routes) if (!route.optional && route.kind === 'motion')
+    releases.set(route.playerId, route.delay + route.duration);
+  let end = Math.max(6, play.ball.arriveAt);
+  for (const route of play.routes) {
+    if (route.optional) continue;
+    const release = route.kind === 'block' ? releases.get(route.playerId) || 0 : 0;
+    end = Math.max(end, Math.max(release, route.delay) + route.duration);
+  }
+  return end;
+}
 
 export function encodeWorkspace(data) { return JSON.stringify({ format: 'playbook-studio', version: VERSION, exportedAt: new Date().toISOString(), data }, null, 2); }
 
@@ -450,7 +500,10 @@ export function validatePlay(p) {
     const startsAtOwner = Math.hypot(points[0].x - owner.x, points[0].y - owner.y) <= .01;
     const motion = p.routes.find(m => m.playerId === r.playerId && m.kind === 'motion' && !m.optional && Array.isArray(m.points) && m.points.length > 1);
     const motionEnd = motion?.points.at(-1);
-    const startsAfterMotion = r.kind !== 'motion' && motionEnd && r.delay >= motion.delay + motion.duration && Math.hypot(points[0].x - motionEnd.x, points[0].y - motionEnd.y) <= .01;
+    const linked = r.kind !== 'motion' && motionEnd && Math.hypot(points[0].x - motionEnd.x, points[0].y - motionEnd.y) <= .01;
+    const requestedDelay = num(r.delay, 0, 10, '启动延迟');
+    const delay = linked ? snapToMotionEnd(requestedDelay,motion) : requestedDelay;
+    const startsAfterMotion = linked && delay >= motion.delay + motion.duration;
     if (!startsAtOwner && !startsAfterMotion) fail('路线起点与球员位置不一致');
     let blockTargets;
     if (r.kind === 'block' && r.blockTargets != null) {
@@ -463,7 +516,7 @@ export function validatePlay(p) {
       intent = { concept: choice(r.intent.concept, ['slant','out','in','dig','curl','comeback','hitch','post','corner','go','fade','seam','flat','wheel','drag','screen'], '路线概念'), depthYards: num(r.intent.depthYards, .01, 40, '路线深度') };
       if (r.intent.breakTo != null) intent.breakTo = choice(r.intent.breakTo, ['inside', 'outside'], '路线折向');
     }
-    return { id: id(r.id), playerId: r.playerId, points, kind: choice(r.kind, ['route', 'block', 'motion', 'pass'], '路线类型'), color: col(r.color), smooth: !!r.smooth, endCap: choice(r.endCap, ['arrow', 'bar', 'dot'], '路线终点'), delay: num(r.delay, 0, 10, '启动延迟'), duration: num(r.duration, .2, 10, '路线时长'), optional: !!r.optional, ...(r.kind === 'block' && r.stagedBlock === true ? { stagedBlock: true } : {}), ...(blockTargets ? { blockTargets } : {}), ...(intent ? { intent } : {}) };
+    return { id: id(r.id), playerId: r.playerId, points, kind: choice(r.kind, ['route', 'block', 'motion', 'pass'], '路线类型'), color: col(r.color), smooth: !!r.smooth, endCap: choice(r.endCap, ['arrow', 'bar', 'dot'], '路线终点'), delay, duration: num(r.duration, .2, 10, '路线时长'), optional: !!r.optional, ...(r.kind === 'block' && r.stagedBlock === true ? { stagedBlock: true } : {}), ...(blockTargets ? { blockTargets } : {}), ...(intent ? { intent } : {}) };
   }), '路线');
   const zones = unique(array(p.zones, 60, '区域').map(z => ({ id: id(z.id), x: num(z.x, 0, 100, '区域横坐标'), y: num(z.y, 0, 100, '区域纵坐标'), rx: num(z.rx, 1, 50, '区域半径'), ry: num(z.ry, 1, 50, '区域半径'), color: col(z.color), label: text(z.label, 80, '区域名称') })), '区域');
   const annotations = unique(array(p.annotations, 100, '标注').map(a => ({ id: id(a.id), x: num(a.x, 0, 100, '标注横坐标'), y: num(a.y, 0, 100, '标注纵坐标'), text: text(a.text, 200, '标注内容') })), '标注');

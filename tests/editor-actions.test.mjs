@@ -86,6 +86,20 @@ test('custom formation creation remaps marker IDs while retaining roster assignm
   assert.throws(() => prepareEditorActions(input, [{...actions[0], count:7}]), /player count/);
 });
 
+test('a saved ID cannot shadow a named front in play creation', () => {
+  const input=context();
+  const playFor = selection => {
+    const action={kind:'play_create',book:'defense',title:'Base',count:11,...selection};
+    const result=prepareEditorActions(input,[action]);
+    return result.data.plays.find(p=>p.id===result.selectedId);
+  };
+  const players=playFor({formation:'3-4'}).players;
+  input.data.formations.push({id:'Nickel',name:'Scout front',book:'defense',players});
+  assert.equal(playFor({formation:'Nickel'}).formation,'Nickel');
+  assert.equal(playFor({formationId:'Nickel'}).formation,'Scout front');
+  assert.equal(playFor({formation:'custom:Nickel'}).formation,'Scout front');
+});
+
 test('automatic duplicate names reserve space for a localized, unique suffix and preserve explicit titles', () => {
   for(const [locale,label] of [['en','Copy'],['zh-CN','副本']]){
     const input=context(), original=input.data.plays[0];

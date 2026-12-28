@@ -1,5 +1,7 @@
-import { makePlay, validatePlay, addRoute, uid } from './model.js';
-import { LEAGUE_SIZES, defaultCategoryFor, defaultFormation, defaultPersonnelFor, formationOptions } from './game-formats.js';
+import { validatePlay, addRoute, uid } from './model.js';
+import { LEAGUE_SIZES } from './game-formats.js';
+import { formationCatalog } from './formation-layout.js';
+import { makeAlignedPlay } from './formation-operations.js';
 import { proposeEdit } from './assistant-proposal.js';
 
 // All starters are fresh diagrams. They never copy the coach's roster or current play.
@@ -51,15 +53,17 @@ export function designSeed(options = {},locale = 'zh-CN') {
   const format = /(^|\D)(11|12|[5-9])\s*(?:v(?:s\.?)?\s*\2(?!\d)|人制?)/i;
   const count = example?.count || Number(instruction.match(format)?.[2] || options.count || 11);
   const intent = instruction.replace(format,'$1').trim();
-  const defense = /^(?:(?:请|帮我|给我)*\s*(?:设计|画|做|生成|创建)(?:一套|一个)?|(?:create|make|draw|design)\s+(?:an?\s+)?)?\s*(防守|defen[cs]e|defensive|cover\s*[0-9])/i.test(intent);
+  const opening = intent.replace(/^(?:(?:请|帮我|给我)*\s*(?:设计|画|做|生成|创建)(?:一套|一个)?|(?:create|make|draw|design)\s+(?:an?\s+)?)\s*/i, '');
+  const namedDefense = opening.match(/^((?:\d{1,2}\s*[-–—]\s*){1,2}\d{1,2}|nickel|dime)\s*(?:防守|defen[cs](?:e|ive))/i);
+  const defense = namedDefense || /^(防守|defen[cs]e|defensive|cover\s*[0-9])/i.test(opening);
   const book = example?.book || options.book || (defense?'defense':'offense');
-  const formation = (example || options).formation || defaultFormation(book,count);
-  if (!LEAGUE_SIZES.includes(count) || !['offense','defense'].includes(book) || !formationOptions(book,count).includes(formation))
+  if (!LEAGUE_SIZES.includes(count) || !['offense','defense'].includes(book) ||
+      (!example && options.alignment != null && options.formation != null))
     throw Error(locale==='en'?'Select a compatible formation.':'请选择适用的阵型。');
   const title = example?.title || options.title?.trim() || (locale==='en'?'New play':'新战术');
-  const category = (!example && options.category?.trim()) || defaultCategoryFor(book,formation,locale);
-  const play = makePlay({book,count,formation,title,category});
-  play.personnel = defaultPersonnelFor(book,formation,count,locale);
+  const formation = (example || options).formation || (book==='defense' && namedDefense?.[1]) || formationCatalog({side:book,count}).presets[0];
+  const spec = !example && options.alignment != null ? {alignment:options.alignment} : {formation};
+  const play = makeAlignedPlay({book,count,title,category:!example && options.category?.trim(),...spec}, {locale});
   if (example) {
     play.notes = example.notes;
     drawExample(play,example.id);

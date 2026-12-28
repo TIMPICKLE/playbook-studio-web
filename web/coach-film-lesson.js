@@ -4,6 +4,9 @@ import { filmLessonSource, formatFilmTime } from './coach-film-model.js';
 const MAX_STOPS = 3;
 const QUESTION_LIMIT = 160;
 const ANSWER_LIMIT = 320;
+// A confirmation must expire even if the only change was to a masked answer.
+// A fresh room gets a different revision without exposing any answer content.
+let lessonRevision = 0;
 const labels = {
   'zh-CN': {
     lesson: '课件', title: '停帧提问', empty: '把当前时刻和所选球员存为停点，最多三个。',
@@ -167,6 +170,7 @@ function mountLesson(workspaceId, { host, model, read, go, onProjectionChange })
   panel.append(reviewNotice);
 
   let stops = [], selected = -1, draft = null, revealed = false, dirty = false, busy = false, alive = true;
+  let contentRevision = ++lessonRevision;
   let signature, baseRaw = null, loadRevision = 0, needsRestore = false, restoring = null;
   try { needsRestore = doc.defaultView.localStorage.getItem(key) !== null; } catch { /* in-memory teaching remains usable */ }
   const formatTime = time => formatFilmTime(time, true) + words.seconds;
@@ -179,6 +183,7 @@ function mountLesson(workspaceId, { host, model, read, go, onProjectionChange })
     return activeAnswerInput().value.trim().slice(0, ANSWER_LIMIT);
   }
   function revise(nextModel) {
+    contentRevision = ++lessonRevision;
     model = nextModel;
     currentIds = new Set(model.players.map(player => player.id));
     signature = null;
@@ -230,7 +235,7 @@ function mountLesson(workspaceId, { host, model, read, go, onProjectionChange })
   }
   function snapshot({ includeAnswers = false } = {}) {
     return {
-      available: alive, open: !panel.hidden, selectedIndex: selected < 0 ? null : selected,
+      available: alive, open: !panel.hidden, contentRevision, selectedIndex: selected < 0 ? null : selected,
       revealed, dirty, busy, drafting: !!draft,
       ...(needsRestore ? {restorePending: true} : {}),
       ...(draft?.needsReview ? {draftNeedsReview: true} : {}),
@@ -322,7 +327,7 @@ function mountLesson(workspaceId, { host, model, read, go, onProjectionChange })
           if (!dirty) { status(words.unchanged); return; }
           const nextRaw = JSON.stringify({ version: 1, revision, stops });
           storage.setItem(key, nextRaw);
-          baseRaw = nextRaw; dirty = false; status(words.saved);
+          baseRaw = nextRaw; dirty = false; contentRevision = ++lessonRevision; status(words.saved);
         };
         const locks = doc.defaultView.navigator.locks;
         if (locks?.request) await locks.request(key, commit);
@@ -345,6 +350,7 @@ function mountLesson(workspaceId, { host, model, read, go, onProjectionChange })
         baseRaw = raw; needsRestore = false;
         stops = data.stops.map(({time, focusIds, question, answer}) => ({time, focusIds, question, answer, ...(stale ? {needsReview:true} : {})}));
         dirty = false; selected = stops.length ? 0 : -1; revealed = false;
+        contentRevision = ++lessonRevision;
         if (kind === 'lesson_load') { setOpen(true); showStop(selected); }
         status(stale ? words.stale : words.loaded);
       }
@@ -436,6 +442,7 @@ function mountLesson(workspaceId, { host, model, read, go, onProjectionChange })
         case 'lesson_save': case 'lesson_load': await persist(kind); break;
         default: throw lessonError('LESSON_INVALID_ACTION', words.input, { kind: kind ?? null });
       }
+      if (['lesson_add','lesson_update','lesson_replace','lesson_remove'].includes(kind)) contentRevision = ++lessonRevision;
       update();
       return snapshot();
     } catch (error) {

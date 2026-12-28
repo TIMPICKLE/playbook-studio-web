@@ -34,7 +34,8 @@ test('isolated play design uses only the unsaved draft, requires edit access and
     assert.doesNotMatch(options.body,/Private roster marker|Other team play marker/);
     assert.ok(!tools.some(tool=>['read_editor','preview_actions','control_film','search_madden'].includes(tool.function.name)));
     const schema=tools.find(tool=>tool.function.name==='submit_result').function.parameters.properties.result;
-    assert.deepEqual(schema.oneOf.map(option=>option.properties.kind.const),['edit','answer','clarify']);
+    assert.deepEqual([...new Set(schema.oneOf.map(option=>option.properties.kind.const))],['edit','answer','clarify']);
+    assert.ok(schema.oneOf.some(option=>option.properties.previewId && !option.properties.operations));
     assert.match(messages[0].content,/opponents_set/);
     assert.doesNotMatch(messages[0].content,/search_madden|preview_actions/);
     if(!evidence.length)return response(call('read_board',{}));
@@ -104,7 +105,8 @@ test('Worker protects mutation results with current membership while allowing re
       if(!evidence.length)return response(call('read_board',{}));
       if(evidence.length===1)return response(call('preview_edit',{operations}));
       assert.equal(evidence.at(-1).error,undefined);
-      return response(final({kind:'edit',operations}));
+      assert.ok(evidence.at(-1).previewId);
+      return response(final({kind:'edit',previewId:evidence.at(-1).previewId}));
     }
     const actions=mode==='workspace'?[{kind:'play_duplicate',playId:play.id}]:[{kind:'view_set',grid:false}];
     if(!evidence.length)return response(call('read_editor',{}));
@@ -114,7 +116,8 @@ test('Worker protects mutation results with current membership while allowing re
       return response(call('preview_actions',{actions}));
     }
     assert.equal(evidence.at(-1).error,undefined,'pure simulation remains available to read-only users');
-    return response(final({kind:'editor',actions}));
+    assert.ok(evidence.at(-1).previewId);
+    return response(final({kind:'editor',previewId:evidence.at(-1).previewId}));
   });
   assert.equal((await post(db,path,viewer,body)).status,404);assert.equal(calls,0);
   db.sql.prepare('INSERT INTO members(workspace_id,user_id,role,joined_at) VALUES(?,?,?,?)').run(book.id,viewer.userId,'viewer',Date.now());
@@ -141,7 +144,8 @@ test('workspace action proposals reject stale and concurrently changed revisions
     const evidence=outputs(JSON.parse(options.body).messages);
     if(!evidence.length)return response(call('read_editor',{}));
     if(evidence.length===1)return response(call('preview_actions',{actions}));
-    return response(final({kind:'editor',actions}));
+    assert.ok(evidence.at(-1).previewId);
+    return response(final({kind:'editor',previewId:evidence.at(-1).previewId}));
   });
   const body={instruction:'Save the current formation',board:{...play,playId:play.id},revision:book.revision,model};
   assert.equal((await post(db,path,owner,{...body,revision:0})).status,400);assert.equal(calls,0);

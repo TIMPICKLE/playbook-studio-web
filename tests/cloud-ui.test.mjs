@@ -63,7 +63,7 @@ test('cloud editor restricts readers, saves editor changes, imports legacy JSON 
     });
     q('[data-cloud-action="enter-editor"]').click(); await settle();
     await t.test('viewer sees shared data and exports but cannot mutate via controls, scripted events or keyboard', async () => {
-      assert.equal(q('#app').hidden, false); assert.equal(q('[data-action="add-defense-43"]').disabled, true); assert.equal(q('[data-prop="title"]').disabled, true);
+      assert.equal(q('#app').hidden, false); assert.equal(q('[data-action="defense-formation"]').disabled, true); assert.equal(q('[data-prop="title"]').disabled, true);
       assert.equal(q('[data-action="export"]').disabled, false); assert.equal(q('[data-cloud-action="members"]'), null);
       const space = q('[data-action="space-madden-line"]'); assert.equal(space.disabled, true);
       space.disabled = false; space.click(); // A scripted click must not bypass viewer permissions.

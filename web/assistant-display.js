@@ -1,6 +1,6 @@
 // The conversation and tool contracts keep their original data. This module
 // projects them into text and a small, inert set of elements for the coach.
-const objectId = /\b(?:proposal-[\w-]+-\d+|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\b/gi;
+const objectId = /\b(?:proposal-[\w-]+-\d+|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|[0-9a-f]{6,12}(?:…|\.{3})[0-9a-f]{3,12})\b/gi;
 
 // Skip only structured data. Braces in quoted strings do not end a block,
 // and an incomplete object consumes the remaining provider text.
@@ -35,8 +35,32 @@ export function readableText(value, fallback = '', key = '') {
 const own = (table, key) => typeof key === 'string' && Object.hasOwn(table, key);
 const array = x => Array.isArray(x) ? x : [];
 
+// Translate leaked implementation names in prose, never in requests, tool
+// results, saved notes, or the operations the coach actually approves.
+const commands = {
+  defense_formation:['防守布阵','defensive alignment'], formation_apply:['更换阵型','change formation'],
+  opponents_set:['设置对手','set opponents'], route_exchange:['调整路线归属','route transfer'],
+  read_board:['读取战术板','inspect diagram'], read_editor:['查看工作区','inspect workspace'],
+  preview_edit:['试算战术','preview changes'], preview_actions:['预览操作','preview actions'],
+  move_player:['调整站位','move player'], play_update:['调整战术信息','update play'],
+  resolve_player:['定位球员','find player'], resolve_players:['定位球员','find players'],
+  submit_result:['确认结果','check result'], get_command_schema:['检查操作条件','check requirements'],
+  list_capabilities:['可用操作','available actions'], capabilities:['可用操作','available actions'],
+};
+export function coachAnswer(text,locale) {
+  const en = locale === 'en';
+  return text
+    .replace(/[（(]\s*[,，]\s*/g,m=>m[0])
+    .replace(/[（(]\s*(?:(?:ID|编号)\s*[:：]?\s*)?[）)]/gi,'')
+    .replace(/\x60?(?:capabilities\.?)?\s*\bassignsCoverage\s*[:=]\s*false\b\x60?/gi,en?' alignment only':'仅布阵，不指定覆盖')
+    .replace(/(?:命令(?:就)?(?:是|为)\s*)?\x60?defense_formation\x60?\s*[（(]\s*\x60?mode\s*[:：=]\s*(add|reset)\x60?\s*[）)]/gi,
+      (_,mode) => en ? (mode==='add'?'add defense':'reset defense') : (mode==='add'?'添加防守阵型':'重设防守阵型'))
+    .replace(/\x60?\b([a-z]+(?:_[a-z]+)*)\b\x60?/g,(raw,name)=>own(commands,name)?commands[name][en?1:0]:raw)
+    .trim();
+}
+
 export function traceStep(event, key) {
-  if (event.type === 'validation_error') return {step:'validation', issue:true};
+  if (event.type === 'validation_error') return {step:'validation',issue:true,reason:event.reason,retrying:event.retrying === true};
   if (event.type === 'result') return {step:'result', kind:event.kind};
   const { name, args } = event;
   let evidence;
@@ -48,7 +72,7 @@ export function traceStep(event, key) {
     const groups = name === 'resolve_player' ? [evidence] : array(evidence?.results);
     const selectors = name === 'resolve_player' ? [args] : array(args?.selectors);
     const labels = selectors.slice(0, 4).map(item => {
-      const label = item?.role || item?.name || (item?.number && '#' + item.number);
+      const label = item?.label || item?.role || item?.name || (item?.number && '#' + item.number);
       const text = readableText(label, '', key);
       return /^[\p{L}\p{N} .#'’\-]{1,32}$/u.test(text) ? text : '';
     }).filter(Boolean);
@@ -56,12 +80,16 @@ export function traceStep(event, key) {
     step.ambiguous = groups.some(group => group?.status === 'ambiguous');
     step.issue ||= groups.some(group => group?.error || group?.status === 'missing');
   } else if (name === 'preview_edit' || name === 'preview_actions') {
-    step.count = array(name === 'preview_edit' ? args?.operations : args?.actions).length;
+    step.count = Number.isInteger(event.previewCount) && event.previewCount > 0 && event.previewCount <= 20
+      ? event.previewCount : array(name === 'preview_edit' ? args?.operations : args?.actions).length;
   }
   return step;
 }
 
 export function describeStep(entry, lang) {
+  if (entry.recovered) return entry.step === 'validation' ? lang.rechecked : lang.revisedTrial;
+  if (entry.step === 'validation' && own(lang.checkSubjects,entry.reason))
+    return [lang.checkSubjects[entry.reason],entry.retrying ? lang.recheck : lang.checkNeeded].join(' · ');
   const { steps, outcomes } = lang;
   const title = entry.step === 'result' && own(outcomes, entry.kind) ? outcomes[entry.kind]
     : own(steps, entry.step) ? steps[entry.step] : steps.other;
@@ -219,4 +247,44 @@ export function appendAnswer(parent, text, className = 'ba-answer') {
   }
   parent.append(article);
   return article;
+}
+
+// A CJK character takes roughly twice the space of a Latin letter. Keep short
+// answers open, including short lists split over several lines.
+const readingWidth = text => text.length + (text.match(/[^\x00-\xff]/gu)?.length || 0);
+export function longAnswer(text) {
+  const width = readingWidth(text);
+  return width > 600 || width > 180 && text.split('\n').filter(line => line.trim()).length > 10;
+}
+
+function shortenBlock(block, budget) {
+  if (readingWidth(block.textContent) <= budget * 1.2) return;
+  let prefix = '', width = 0;
+  for (const char of block.textContent) {
+    prefix += char;
+    width += readingWidth(char);
+    if (width >= budget) break;
+  }
+  const sentence = prefix.match(/^.*[。！？]|^.*[.!?](?=\s)/u)?.[0];
+  block.textContent = sentence?.length >= prefix.length / 2 ? sentence : prefix.replace(/\s+\S{0,18}$/u, '') + '…';
+}
+
+// Use the rendered blocks, so the lead never exposes Markdown delimiters or
+// provider data. Keep list numbering and table headers with the first rows.
+export function answerLead(article) {
+  const lead = article.cloneNode(false);
+  for (const block of article.children) {
+    if (block.localName === 'hr') continue;
+    const copy = block.cloneNode(true);
+    if (copy.matches('ul,ol,table,dl')) {
+      const rows = copy.localName === 'table' ? copy.querySelector('tbody') : copy;
+      const limit = copy.localName === 'dl' ? 8 : 2;
+      while (rows.childElementCount > limit) rows.lastElementChild.remove();
+      for (const nested of copy.querySelectorAll('ul,ol')) nested.remove();
+      for (const cell of copy.querySelectorAll('th,td,dt,dd,li')) shortenBlock(cell, cell.localName === 'li' ? 96 : 40);
+    } else shortenBlock(copy, 200);
+    lead.append(copy);
+    if (copy.matches('ul,ol,dl,table') || readingWidth(lead.textContent) >= 120 || lead.childElementCount >= 3) break;
+  }
+  return lead;
 }

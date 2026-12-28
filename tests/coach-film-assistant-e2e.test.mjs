@@ -47,13 +47,17 @@ function scriptedModel() {
     const input=f.node('[data-ba-prompt]');
     input.value=prompt;f.emit(input,'input');f.click('[data-ba="send"]');
     const deadline=Date.now()+6500;
-    while(Date.now()<deadline&&!active.failure && (f.node('[data-ba-prompt]').readOnly || (expectedFailure ? f.q('.ba-run-state')?.dataset.state!=='failed' : !active.result))) {
+    const confirmation=expectedFailure==='confirmation';
+    while(Date.now()<deadline&&!active.failure && (f.node('[data-ba-prompt]').readOnly || (confirmation ? !f.q('[data-ba="continue"]') : expectedFailure ? f.q('.ba-run-state')?.dataset.state!=='failed' : !active.result))) {
       await new Promise(resolve=>setTimeout(resolve,8));
     }
     if(active.failure)throw active.failure;
     const status=f.node('.ba-status').textContent,output=f.node('.ba-output').textContent;
     const shared=f.q('.ba-panel[data-ba-shared-lesson]');
-    if(expectedFailure) {
+    if(confirmation) {
+      assert.ok(f.q('[data-ba="continue"]'),'the user can confirm the specific lesson operation');
+      assert.equal(active.ids.length,steps.length,'no further model call after a decision is needed');
+    } else if(expectedFailure) {
       assert.equal(f.node('.ba-run-state').dataset.state,'failed');
       assert.equal(active.ids.length,steps.length+(active.result?.kind==='editor'?1:0),'the host rejected the failing command');
       if (!shared) {assert.match(status,expectedFailure);assert.match(output,expectedFailure);}
@@ -325,6 +329,20 @@ test('a deferred film dialog checks its board again when the coach clicks Contin
   assert.ok(f.node('#coach-film-room').textContent.includes('Changed after the dialog was prepared'));
 });
 
+test('a lesson can be saved with one local confirmation without another provider request',async t=>{
+  const seed=starterWorkspace(),model=scriptedModel(),f=await editor(t,{seed,pilot:'lesson',fetchImpl:model.fetch});
+  configure(f);await f.openFilm();roomPrompt(f);
+  await model.send(f,'记录问题。',[control('lesson',{action:'add',question:'出手时谁更深？',answer:'H'}),control('lesson',{action:'close'})]);
+  const key='playbook:coach-lesson:'+JSON.stringify(['local',seed.plays[0].id]);
+  await model.send(f,'把本机课件留给下次使用。',[control('lesson',{action:'save'})],undefined,'confirmation');
+  assert.equal(f.win.localStorage.getItem(key),null);
+  assert.match(f.node('[data-ba="continue"]').textContent,/保存本机课件/);
+  f.click('[data-ba="continue"]');
+  const deadline=Date.now()+2000;
+  while(!f.win.localStorage.getItem(key)&&Date.now()<deadline) await new Promise(resolve=>setTimeout(resolve,8));
+  assert.equal(JSON.parse(f.win.localStorage.getItem(key)).stops[0].question,'出手时谁更深？');
+});
+
 test('a real competing lesson save ends the assistant turn with the storage receipt and keeps both drafts intact',async t=>{
   const seed=starterWorkspace(),model=scriptedModel(),f=await editor(t,{seed,pilot:'lesson',fetchImpl:model.fetch});
   configure(f);await f.openFilm();roomPrompt(f);
@@ -372,7 +390,7 @@ test('the ordinary editor assistant can execute every advertised film command an
     lesson('select',{index:1}),lesson('previous'),lesson('next'),lesson('revisit',{index:1}),lesson('reveal'),lesson('hide'),
   ]);
   f.click('[data-lesson-action="edit"]');
-  const finished=await run('取消编辑后保存，再载入并退出。',[
+  const finished=await run('取消编辑，移除第一个停点后保存，再载入并退出。',[
     lesson('cancel'),lesson('remove',{index:0}),lesson('save'),lesson('close'),lesson('load'),control('close'),
   ]);
   assert.equal(finished.at(-2).lesson.stops[0].time,2.35);assert.equal(finished.at(-1).open,false);

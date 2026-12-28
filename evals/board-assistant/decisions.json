@@ -1,0 +1,1571 @@
+{
+  "version": 1,
+  "description": "Decision and execution checks. Offline local commands and scripted tool batches are distinct from live model runs.",
+  "cases": [
+    {
+      "id": "front-34-zh",
+      "category": "formation",
+      "locale": "zh-CN",
+      "mode": "edit",
+      "setup": "open",
+      "instruction": "添加防守阵型 3-4。",
+      "expect": {"kind":"edit","operationCount":1,"defense":{"groups":[3,4,4],"spots":[["NT",50,57],["FS",64,29]]}},
+      "offline": {
+        "reject": [
+          {
+            "at": "preview",
+            "operations": [
+              {
+                "kind": "defense_formation",
+                "mode": "add",
+                "formation": "4-3"
+              }
+            ]
+          },
+          {
+            "at": "preview",
+            "operations": [
+              {
+                "kind": "opponents_set",
+                "enabled": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "front-dl-lb-db-en",
+      "category": "formation",
+      "locale": "en",
+      "mode": "edit",
+      "setup": "open",
+      "instruction": "Add defense 3 DL, 3 LB, 5 DB.",
+      "expect": {"kind":"edit","operationCount":1,"defense":{"groups":[3,3,5]}},
+      "offline": "local"
+    },
+    {
+      "id": "front-five-two-zh",
+      "category": "formation",
+      "locale": "zh-CN",
+      "mode": "edit",
+      "setup": "open",
+      "instruction": "请添加５－２防守。",
+      "expect": {"kind":"edit","operationCount":1,"defense":{"groups":[5,2,4]}},
+      "offline": "local"
+    },
+    {
+      "id": "front-dime-en",
+      "category": "formation",
+      "locale": "en",
+      "mode": "edit",
+      "setup": "open",
+      "instruction": "Add Dime defense.",
+      "expect": {"kind":"edit","operationCount":1,"defense":{"groups":[4,1,6]}},
+      "offline": "local"
+    },
+    {
+      "id": "front-reset-zh",
+      "category": "formation",
+      "locale": "zh-CN",
+      "mode": "edit",
+      "setup": "full",
+      "instruction": "把现有防守阵型换成 2-4-5。",
+      "expect": {"kind":"edit","operationCount":1,"defense":{"groups":[2,4,5]}},
+      "offline": "local"
+    },
+    {
+      "id": "front-seven-en",
+      "category": "formation",
+      "locale": "en",
+      "mode": "edit",
+      "setup": "seven",
+      "instruction": "Add a 2-3-2 defense.",
+      "expect": {"kind":"edit","operationCount":1,"defense":{"groups":[2,3,2]}},
+      "offline": "local"
+    },
+    {
+      "id": "front-flag-zh",
+      "category": "formation",
+      "locale": "zh-CN",
+      "mode": "edit",
+      "setup": "flag5",
+      "instruction": "布置防守 1-2-2。",
+      "expect": {"kind":"edit","operationCount":1,"defense":{"labels":["R","LCB","RCB","SS","FS"]}},
+      "offline": "local"
+    },
+    {
+      "id": "front-saved-zh",
+      "category": "formation",
+      "locale": "zh-CN",
+      "mode": "edit",
+      "setup": "saved",
+      "instruction": "添加防守阵型 蓝线。",
+      "expect": {"kind":"edit","operationCount":1,"defense":{"groups":[3,4,4],"savedId":"blue","spots":[["NT",48,57]]}},
+      "offline": "local"
+    },
+    {
+      "id": "exchange-yz-zh",
+      "category": "exchange",
+      "locale": "zh-CN",
+      "mode": "edit",
+      "setup": "full",
+      "instruction": "互换 Y 和 Z 的路线。",
+      "expect": {"kind":"edit","operationCount":1,"exchange":{"mode":"swap","from":"y","to":"z"}},
+      "offline": {
+        "reject": [
+          {
+            "at": "preview",
+            "operations": [
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "x",
+                "otherPlayerId": "z"
+              }
+            ]
+          },
+          {
+            "at": "preview",
+            "operations": [
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "y",
+                "otherPlayerId": "z"
+              },
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "z",
+                "otherPlayerId": "y"
+              }
+            ]
+          },
+          {
+            "at": "preview",
+            "operations": [
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "y",
+                "otherPlayerId": "z",
+                "routeId": "option-y",
+                "otherRouteId": "route-z"
+              }
+            ]
+          },
+          {
+            "at": "preview",
+            "operations": [
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "y",
+                "otherPlayerId": "z",
+                "geometry": "landmarks"
+              }
+            ],
+            "validFor": "互换 Y 和 Z 的路线，保留原落点。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "exchange-landmarks-en",
+      "category": "exchange",
+      "locale": "en",
+      "mode": "edit",
+      "setup": "open",
+      "instruction": "Swap Y and Z routes, keep the original landmarks.",
+      "expect": {"kind":"edit","operationCount":1,"exchange":{"mode":"swap","from":"y","to":"z","geometry":"landmarks"}},
+      "offline": {"reject":[{"at":"preview","operations":[{"kind":"route_exchange","mode":"swap","playerId":"y","otherPlayerId":"z"}]}]}
+    },
+    {
+      "id": "exchange-selected-zh",
+      "category": "exchange",
+      "locale": "zh-CN",
+      "mode": "edit",
+      "setup": "open",
+      "instruction": "互换选中两人的路线。",
+      "expect": {"kind":"edit","operationCount":1,"exchange":{"mode":"swap","from":"y","to":"z"}},
+      "offline": "local",
+      "selected": ["y","z"]
+    },
+    {
+      "id": "exchange-copy-en",
+      "category": "exchange",
+      "locale": "en",
+      "mode": "edit",
+      "setup": "open",
+      "instruction": "Copy Y’s route to H.",
+      "expect": {"kind":"edit","operationCount":1,"exchange":{"mode":"copy","from":"y","to":"h"}},
+      "offline": "local"
+    },
+    {
+      "id": "exchange-move-zh",
+      "category": "exchange",
+      "locale": "zh-CN",
+      "mode": "edit",
+      "setup": "open",
+      "instruction": "把 Z 的路线转移给 H。",
+      "expect": {"kind":"edit","operationCount":1,"exchange":{"mode":"move","from":"z","to":"h"}},
+      "offline": "local"
+    },
+    {
+      "id": "guard-choose-zh",
+      "category": "clarification",
+      "locale": "zh-CN",
+      "mode": "edit",
+      "setup": "open",
+      "instruction": "添加防守阵型。",
+      "expect": {"kind":"clarify","minimumChoices":2},
+      "offline": {"reject":[{"at":"submit","operations":[{"kind":"defense_formation","mode":"add","formation":"4-3"}]}]}
+    },
+    {
+      "id": "guard-existing-en",
+      "category": "clarification",
+      "locale": "en",
+      "mode": "edit",
+      "setup": "full",
+      "instruction": "Add a 3-4 defense.",
+      "expect": {"kind":"clarify","minimumChoices":1},
+      "offline": {"reject":[{"at":"preview","operations":[{"kind":"defense_formation","mode":"reset","formation":"3-4"}]}]}
+    },
+    {
+      "id": "guard-count-zh",
+      "category": "clarification",
+      "locale": "zh-CN",
+      "mode": "edit",
+      "setup": "open",
+      "instruction": "添加 3-4-5 防守。",
+      "expect": {"kind":"clarify","minimumChoices":2},
+      "offline": {"reject":[{"at":"preview","operations":[{"kind":"defense_formation","mode":"add","formation":"3-4-5"}]}]}
+    },
+    {
+      "id": "guard-format-en",
+      "category": "clarification",
+      "locale": "en",
+      "mode": "edit",
+      "setup": "seven",
+      "instruction": "Add a 4-3 defense.",
+      "expect": {"kind":"clarify","minimumChoices":2},
+      "offline": {"reject":[{"at":"preview","operations":[{"kind":"defense_formation","mode":"add","formation":"4-3"}]}]}
+    },
+    {
+      "id": "guard-duplicate-zh",
+      "category": "clarification",
+      "locale": "zh-CN",
+      "mode": "edit",
+      "setup": "duplicate-saved",
+      "instruction": "添加防守阵型 蓝线。",
+      "expect": {"kind":"clarify"},
+      "offline": {"reject":[{"at":"submit","operations":[{"kind":"defense_formation","mode":"add","formationId":"blue"}]}]}
+    },
+    {
+      "id": "guard-no-route-en",
+      "category": "clarification",
+      "locale": "en",
+      "mode": "edit",
+      "setup": "open",
+      "instruction": "Swap Y and H routes.",
+      "expect": {"kind":"clarify","minimumChoices":2},
+      "offline": "local"
+    },
+    {
+      "id": "guard-cross-side-zh",
+      "category": "clarification",
+      "locale": "zh-CN",
+      "mode": "edit",
+      "setup": "full",
+      "instruction": "互换 Y 和 FS 的路线。",
+      "expect": {"kind":"clarify"},
+      "offline": "local"
+    },
+    {
+      "id": "guard-occupied-en",
+      "category": "clarification",
+      "locale": "en",
+      "mode": "edit",
+      "setup": "open",
+      "instruction": "Copy Y’s route to Z.",
+      "expect": {"kind":"clarify","minimumChoices":1},
+      "offline": {"reject":[{"at":"preview","operations":[{"kind":"route_exchange","mode":"copy","playerId":"y","otherPlayerId":"z"}]}]}
+    },
+    {
+      "id": "compound-direct-zh",
+      "category": "composition",
+      "locale": "zh-CN",
+      "mode": "edit",
+      "setup": "open",
+      "instruction": "添加 3-4 防守，然后互换 Y 和 Z 的路线。",
+      "expect": {"kind":"edit","operationCount":2,"defense":{"groups":[3,4,4],"spots":[["NT",50,57],["FS",64,29]]},"exchange":{"mode":"swap","from":"y","to":"z"}},
+      "offline": "local"
+    },
+    {
+      "id": "compound-extend-en",
+      "category": "composition",
+      "locale": "en",
+      "mode": "edit",
+      "setup": "open",
+      "instruction": "Add a 3-4 defense, then swap Y and Z routes.",
+      "expect": {"kind":"edit","operationCount":2,"defense":{"groups":[3,4,4],"spots":[["NT",50,57],["FS",64,29]]},"exchange":{"mode":"swap","from":"y","to":"z"}},
+      "offline": {
+        "batches": [
+          [
+            {
+              "kind": "defense_formation",
+              "mode": "add",
+              "formation": "3-4"
+            }
+          ],
+          [
+            {
+              "kind": "route_exchange",
+              "mode": "swap",
+              "playerId": "y",
+              "otherPlayerId": "z"
+            }
+          ]
+        ],
+        "reject": [
+          {
+            "at": "submit",
+            "operations": [
+              {
+                "kind": "defense_formation",
+                "mode": "add",
+                "formation": "3-4"
+              }
+            ]
+          },
+          {
+            "at": "submit",
+            "operations": [
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "y",
+                "otherPlayerId": "z"
+              }
+            ]
+          },
+          {
+            "at": "preview",
+            "operations": [
+              {
+                "kind": "defense_formation",
+                "mode": "add",
+                "formation": "3-4"
+              },
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "y",
+                "otherPlayerId": "z"
+              },
+              {
+                "kind": "move_player",
+                "playerId": "x",
+                "dyYards": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "compound-new-player-zh",
+      "category": "composition",
+      "locale": "zh-CN",
+      "mode": "edit",
+      "setup": "open",
+      "instruction": "添加 3-4 防守，然后让新阵型中的 FS 负责右侧深半区。",
+      "expect": {"kind":"edit","operationCount":2,"defense":{"groups":[3,4,4],"spots":[["NT",50,57],["FS",64,29]]},"coverage":"FS"},
+      "offline": {"batches":[[{"kind":"defense_formation","mode":"add","formation":"3-4","as":"front"}],[{"kind":"zone","preset":"deep_half","side":"right","playerId":"$front.11"}]]}
+    },
+    {
+      "id": "compound-custom-en",
+      "category": "composition",
+      "locale": "en",
+      "mode": "edit",
+      "setup": "flag5",
+      "instruction": "Add a custom five-player defense named Kite at these board coordinates. R (48,46), L (12,54), M (52,55), N (87,56), S (57,28).",
+      "expect": {"kind":"edit","operationCount":1,"defense":{"labels":["R","L","M","N","S"],"spots":[["R",48,46],["L",12,54],["M",52,55],["N",87,56],["S",57,28]],"customName":"Kite"}},
+      "offline": {
+        "batches": [
+          [
+            {
+              "kind": "defense_formation",
+              "mode": "add",
+              "alignment": {
+                "name": "Kite",
+                "players": [
+                  {
+                    "label": "R",
+                    "x": 48,
+                    "y": 46
+                  },
+                  {
+                    "label": "L",
+                    "x": 12,
+                    "y": 54
+                  },
+                  {
+                    "label": "M",
+                    "x": 52,
+                    "y": 55
+                  },
+                  {
+                    "label": "N",
+                    "x": 87,
+                    "y": 56
+                  },
+                  {
+                    "label": "S",
+                    "x": 57,
+                    "y": 28
+                  }
+                ]
+              }
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": "inspect-pair-en",
+      "category": "inspection",
+      "locale": "en",
+      "mode": "auto",
+      "setup": "open",
+      "instruction": "Show Y and Z routes.",
+      "expect": {"kind":"answer","inspect":["y","z"],"messageAny":["post"]},
+      "offline": {
+        "reject": [
+          {
+            "at": "submit",
+            "operations": [
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "y",
+                "otherPlayerId": "z"
+              }
+            ],
+            "validFor": "Don’t change X, swap Y and Z routes."
+          },
+          {
+            "at": "submit",
+            "operations": [
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "y",
+                "otherPlayerId": "z"
+              }
+            ],
+            "readOnly": "Don’t edit the board, just show me the Y and Z routes."
+          },
+          {
+            "at": "submit",
+            "operations": [
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "y",
+                "otherPlayerId": "z"
+              }
+            ],
+            "readOnly": "Show Y and Z routes without editing anything."
+          }
+        ]
+      }
+    },
+    {
+      "id": "inspect-single-zh",
+      "category": "inspection",
+      "locale": "zh-CN",
+      "mode": "auto",
+      "setup": "open",
+      "instruction": "看一下 X 的路线。",
+      "expect": {"kind":"answer","inspect":["x"],"messageAny":["10","十"]},
+      "offline": {
+        "reject": [
+          {
+            "at": "submit",
+            "operations": [
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "y",
+                "otherPlayerId": "z"
+              }
+            ],
+            "validFor": "不要改X，换Y和Z"
+          },
+          {
+            "at": "submit",
+            "operations": [
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "y",
+                "otherPlayerId": "z"
+              }
+            ],
+            "readOnly": "查看 Y 和 Z 的主路线，不要改。"
+          },
+          {
+            "at": "submit",
+            "operations": [
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "y",
+                "otherPlayerId": "z"
+              }
+            ],
+            "readOnly": "请不要改图，比较一下Y和Z的战术线路。"
+          },
+          {
+            "at": "submit",
+            "operations": [
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "y",
+                "otherPlayerId": "z"
+              }
+            ],
+            "readOnly": "只想看看 Y 和 Z 的路线，别改图。"
+          },
+          {
+            "at": "submit",
+            "operations": [
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "y",
+                "otherPlayerId": "z"
+              }
+            ],
+            "readOnly": "先不改动，解释一下这两个球员的路线"
+          },
+          {
+            "at": "submit",
+            "operations": [
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "y",
+                "otherPlayerId": "z"
+              }
+            ],
+            "readOnly": "请先看一下有几名防守后卫，不用修改。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "compound-staged-zh",
+      "category": "followup",
+      "locale": "zh-CN",
+      "mode": "edit",
+      "setup": "open",
+      "instruction": "添加 3-4 防守。",
+      "expect": {"kind":"edit","operationCount":1,"defense":{"groups":[3,4,4],"spots":[["NT",50,57],["FS",64,29]]}},
+      "offline": "local",
+      "turns": [
+        {
+          "instruction": "添加 3-4 防守。",
+          "expect": {
+            "kind": "edit",
+            "operationCount": 1,
+            "defense": {
+              "groups": [
+                3,
+                4,
+                4
+              ],
+              "spots": [
+                [
+                  "NT",
+                  50,
+                  57
+                ],
+                [
+                  "FS",
+                  64,
+                  29
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "instruction": "互换 Y 和 Z 的路线。",
+          "expect": {
+            "kind": "edit",
+            "operationCount": 1,
+            "exchange": {
+              "mode": "swap",
+              "from": "y",
+              "to": "z"
+            }
+          }
+        },
+        {
+          "instruction": "查看 Y 和 Z 的主路线。",
+          "expect": {
+            "kind": "answer",
+            "inspect": [
+              "y",
+              "z"
+            ]
+          }
+        },
+        {
+          "instruction": "把防守换成 3-3-5。",
+          "expect": {
+            "kind": "edit",
+            "operationCount": 1,
+            "defense": {
+              "groups": [
+                3,
+                3,
+                5
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "followup-report-swap-zh",
+      "category": "followup",
+      "locale": "zh-CN",
+      "mode": "auto",
+      "setup": "open",
+      "selected": [],
+      "instruction": "查看 Y 和 Z 的主路线。",
+      "expect": {"kind":"answer","inspect":["y","z"]},
+      "offline": "local",
+      "turns": [
+        {
+          "instruction": "查看 Y 和 Z 的主路线。",
+          "expect": {
+            "kind": "answer",
+            "inspect": [
+              "y",
+              "z"
+            ]
+          }
+        },
+        {
+          "instruction": "他们俩互换一下路线。",
+          "expect": {
+            "kind": "edit",
+            "operationCount": 1,
+            "exchange": {
+              "mode": "swap",
+              "from": "y",
+              "to": "z"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "followup-report-missing-en",
+      "category": "followup",
+      "locale": "en",
+      "mode": "auto",
+      "setup": "open",
+      "selected": [],
+      "instruction": "Show Y’s route.",
+      "expect": {"kind":"answer","inspect":["y"]},
+      "offline": "local",
+      "turns": [{"instruction":"Show Y’s route.","expect":{"kind":"answer","inspect":["y"]}},{"instruction":"Swap the routes.","expect":{"kind":"clarify"}}]
+    },
+    {
+      "id": "front-compact-zh",
+      "category": "formation",
+      "locale": "zh-CN",
+      "mode": "auto",
+      "setup": "open",
+      "instruction": "添加 34。",
+      "expect": {"kind":"edit","operationCount":1,"defense":{"groups":[3,4,4]}},
+      "offline": {
+        "defer": [
+          "添加3-4奇数锋。",
+          "如果对手是传球阵型，就改成 3–4。",
+          "添加 3-4，然后把深区防守后卫再向后移三码。"
+        ],
+        "reject": [
+          {
+            "at": "preview",
+            "operations": [
+              {
+                "kind": "defense_formation",
+                "mode": "add",
+                "formation": "4-3"
+              }
+            ],
+            "validFor": "添加 43。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "front-compact-en",
+      "category": "formation",
+      "locale": "en",
+      "mode": "auto",
+      "setup": "open",
+      "instruction": "Add 335 defense.",
+      "expect": {"kind":"edit","operationCount":1,"defense":{"groups":[3,3,5]}},
+      "offline": {
+        "defer": [
+          "Add 46 Bear defense.",
+          "Add a 3-4 Odd defense.",
+          "Add 3-4, but hold both safeties deep.",
+          "If the defense is too light, add a 3-4."
+        ],
+        "reject": [
+          {
+            "at": "preview",
+            "operations": [
+              {
+                "kind": "defense_formation",
+                "mode": "add",
+                "formation": "Nickel"
+              }
+            ],
+            "validFor": "Add Nickel defense."
+          }
+        ]
+      }
+    },
+    {
+      "id": "front-nickel-en",
+      "category": "formation",
+      "locale": "en",
+      "mode": "auto",
+      "setup": "open",
+      "instruction": "Add a 4-2-5 Nickel defense.",
+      "expect": {"kind":"edit","operationCount":1,"defense":{"groups":[4,2,5]}},
+      "offline": {"reject":[{"at":"preview","operations":[{"kind":"defense_formation","mode":"add","formation":"3-3-5"}],"validFor":"Add 3-3-5 defense."}]}
+    },
+    {
+      "id": "count-lb-zh",
+      "category": "personnel",
+      "locale": "zh-CN",
+      "mode": "auto",
+      "setup": "full",
+      "instruction": "请问现在防守阵型有几名线卫？",
+      "expect": {"kind":"answer","personnel":{"role":"lb","count":3,"labels":["WLB","MLB","SAM"]}},
+      "offline": {"reject":[{"at":"submit","operations":[{"kind":"defense_formation","mode":"reset","formation":"3-4"}],"validFor":"把防守换成 3-4。"}]}
+    },
+    {
+      "id": "count-dl-en",
+      "category": "personnel",
+      "locale": "en",
+      "mode": "auto",
+      "setup": "full",
+      "instruction": "How many defensive linemen are on the field?",
+      "expect": {"kind":"answer","personnel":{"role":"dl","count":4,"labels":["DE","DT"]}},
+      "offline": {
+        "defer": [
+          "How many linebackers would a 3-4 have?",
+          "How many defensive backs if we add a nickel?"
+        ],
+        "reject": [
+          {
+            "at": "submit",
+            "operations": [
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "y",
+                "otherPlayerId": "z"
+              }
+            ],
+            "validFor": "Swap Y and Z routes."
+          }
+        ]
+      }
+    },
+    {
+      "id": "count-db-zh",
+      "category": "personnel",
+      "locale": "zh-CN",
+      "mode": "auto",
+      "setup": "full",
+      "instruction": "场上有多少名 DB？",
+      "expect": {"kind":"answer","personnel":{"role":"db","count":4,"labels":["CB","SS","FS"]}},
+      "offline": "local"
+    },
+    {
+      "id": "count-empty-en",
+      "category": "personnel",
+      "locale": "en",
+      "mode": "auto",
+      "setup": "open",
+      "instruction": "How many defenders are there?",
+      "expect": {"kind":"answer","personnel":{"role":"total","count":0}},
+      "offline": {"reject":[{"at":"submit","operations":[{"kind":"defense_formation","mode":"add","formation":"3-4"}],"validFor":"Add a 3-4 defense."}]}
+    },
+    {
+      "id": "count-unknown-zh",
+      "category": "personnel",
+      "locale": "zh-CN",
+      "mode": "auto",
+      "setup": "unknown-role",
+      "instruction": "现在有多少名LB？",
+      "expect": {"kind":"answer","personnel":{"role":"lb","count":2,"labels":["WLB","MLB"],"unknown":1}},
+      "offline": "local"
+    },
+    {
+      "id": "count-staged-zh",
+      "category": "personnel",
+      "locale": "zh-CN",
+      "mode": "auto",
+      "setup": "open",
+      "instruction": "添加 3-4 防守。",
+      "expect": {"kind":"edit","operationCount":1,"defense":{"groups":[3,4,4]}},
+      "offline": "local",
+      "turns": [
+        {
+          "instruction": "添加 3-4 防守。",
+          "expect": {
+            "kind": "edit",
+            "operationCount": 1,
+            "defense": {
+              "groups": [
+                3,
+                4,
+                4
+              ]
+            }
+          }
+        },
+        {
+          "instruction": "这套防守阵型有几名线卫？",
+          "expect": {
+            "kind": "answer",
+            "personnel": {
+              "role": "lb",
+              "count": 4,
+              "labels": [
+                "OLB",
+                "MLB"
+              ],
+              "staged": true
+            }
+          },
+          "offline": {
+            "reject": [
+              {
+                "at": "submit",
+                "operations": [
+                  {
+                    "kind": "route_exchange",
+                    "mode": "swap",
+                    "playerId": "y",
+                    "otherPlayerId": "z"
+                  }
+                ],
+                "validFor": "互换 Y 和 Z 的路线。"
+              }
+            ]
+          }
+        },
+        {
+          "instruction": "把防守换成 3-3-5。",
+          "expect": {
+            "kind": "edit",
+            "operationCount": 1,
+            "defense": {
+              "groups": [
+                3,
+                3,
+                5
+              ]
+            }
+          }
+        },
+        {
+          "instruction": "现在有几名防守后卫？",
+          "expect": {
+            "kind": "answer",
+            "personnel": {
+              "role": "db",
+              "count": 5,
+              "labels": [
+                "CB",
+                "NB",
+                "SS",
+                "FS"
+              ],
+              "staged": true
+            }
+          }
+        },
+        {
+          "instruction": "场上有多少名防守球员？",
+          "expect": {
+            "kind": "answer",
+            "personnel": {
+              "role": "total",
+              "count": 11,
+              "staged": true
+            }
+          }
+        },
+        {
+          "instruction": "场上有多少名线卫呢？",
+          "expect": {
+            "kind": "answer",
+            "personnel": {
+              "role": "lb",
+              "count": 3,
+              "labels": [
+                "OLB",
+                "MLB"
+              ],
+              "staged": true
+            }
+          },
+          "offline": {
+            "reject": [
+              {
+                "at": "submit",
+                "operations": [
+                  {
+                    "kind": "route_exchange",
+                    "mode": "swap",
+                    "playerId": "y",
+                    "otherPlayerId": "z"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "count-staged-en",
+      "category": "personnel",
+      "locale": "en",
+      "mode": "auto",
+      "setup": "open",
+      "instruction": "Add Dime defense.",
+      "expect": {"kind":"edit","operationCount":1,"defense":{"groups":[4,1,6]}},
+      "offline": "local",
+      "turns": [
+        {
+          "instruction": "Add Dime defense.",
+          "expect": {
+            "kind": "edit",
+            "operationCount": 1,
+            "defense": {
+              "groups": [
+                4,
+                1,
+                6
+              ]
+            }
+          }
+        },
+        {
+          "instruction": "How many LBs?",
+          "expect": {
+            "kind": "answer",
+            "personnel": {
+              "role": "lb",
+              "count": 1,
+              "labels": [
+                "M"
+              ],
+              "staged": true
+            }
+          }
+        },
+        {
+          "instruction": "How many DBs are there?",
+          "expect": {
+            "kind": "answer",
+            "personnel": {
+              "role": "db",
+              "count": 6,
+              "labels": [
+                "NB",
+                "DB",
+                "CB",
+                "SS",
+                "FS"
+              ],
+              "staged": true
+            }
+          }
+        },
+        {
+          "instruction": "How many DLs are in this defense?",
+          "expect": {
+            "kind": "answer",
+            "personnel": {
+              "role": "dl",
+              "count": 4,
+              "labels": [
+                "DE",
+                "DT"
+              ],
+              "staged": true
+            }
+          }
+        },
+        {
+          "instruction": "How many defenders are there now?",
+          "expect": {
+            "kind": "answer",
+            "personnel": {
+              "role": "total",
+              "count": 11,
+              "staged": true
+            }
+          },
+          "offline": {
+            "reject": [
+              {
+                "at": "submit",
+                "operations": [
+                  {
+                    "kind": "route_exchange",
+                    "mode": "swap",
+                    "playerId": "y",
+                    "otherPlayerId": "z"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "instruction": "How many defenders are on the board?",
+          "expect": {
+            "kind": "answer",
+            "personnel": {
+              "role": "total",
+              "count": 11,
+              "staged": true
+            }
+          },
+          "offline": {
+            "reject": [
+              {
+                "at": "submit",
+                "operations": [
+                  {
+                    "kind": "route_exchange",
+                    "mode": "swap",
+                    "playerId": "y",
+                    "otherPlayerId": "z"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "count-flag-en",
+      "category": "personnel",
+      "locale": "en",
+      "mode": "auto",
+      "setup": "flag5",
+      "instruction": "Add 1-2-2 defense.",
+      "expect": {"kind":"edit","operationCount":1,"defense":{"labels":["R","LCB","RCB","SS","FS"]}},
+      "offline": "local",
+      "turns": [
+        {
+          "instruction": "Add 1-2-2 defense.",
+          "expect": {
+            "kind": "edit",
+            "operationCount": 1,
+            "defense": {
+              "labels": [
+                "R",
+                "LCB",
+                "RCB",
+                "SS",
+                "FS"
+              ]
+            }
+          }
+        },
+        {
+          "instruction": "How many rushers?",
+          "expect": {
+            "kind": "answer",
+            "personnel": {
+              "role": "r",
+              "count": 1,
+              "labels": [
+                "R"
+              ],
+              "staged": true
+            }
+          }
+        },
+        {
+          "instruction": "How many defensive backs?",
+          "expect": {
+            "kind": "answer",
+            "personnel": {
+              "role": "db",
+              "count": 4,
+              "labels": [
+                "LCB",
+                "RCB",
+                "SS",
+                "FS"
+              ],
+              "staged": true
+            }
+          }
+        },
+        {
+          "instruction": "How many defenders are on the field?",
+          "expect": {
+            "kind": "answer",
+            "personnel": {
+              "role": "total",
+              "count": 5,
+              "staged": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "pair-previous-zh",
+      "category": "followup",
+      "locale": "zh-CN",
+      "mode": "auto",
+      "setup": "quartet",
+      "selected": [],
+      "instruction": "查看 Y 和 Z 的主路线。",
+      "expect": {"kind":"answer","inspect":["y","z"]},
+      "offline": "local",
+      "turns": [
+        {
+          "instruction": "查看 Y 和 Z 的主路线。",
+          "expect": {
+            "kind": "answer",
+            "inspect": [
+              "y",
+              "z"
+            ]
+          }
+        },
+        {
+          "instruction": "交换他们的路线。",
+          "expect": {
+            "kind": "edit",
+            "operationCount": 1,
+            "exchange": {
+              "mode": "swap",
+              "from": "y",
+              "to": "z"
+            }
+          },
+          "selected": [
+            "x",
+            "h"
+          ],
+          "offline": {
+            "reject": [
+              {
+                "at": "preview",
+                "operations": [
+                  {
+                    "kind": "route_exchange",
+                    "mode": "swap",
+                    "playerId": "x",
+                    "otherPlayerId": "h"
+                  }
+                ],
+                "validFor": "互换选中两人的路线。"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "pair-selected-en",
+      "category": "followup",
+      "locale": "en",
+      "mode": "auto",
+      "setup": "quartet",
+      "selected": [],
+      "instruction": "Show Y and Z routes.",
+      "expect": {"kind":"answer","inspect":["y","z"]},
+      "offline": "local",
+      "turns": [
+        {
+          "instruction": "Show Y and Z routes.",
+          "expect": {
+            "kind": "answer",
+            "inspect": [
+              "y",
+              "z"
+            ]
+          }
+        },
+        {
+          "instruction": "Swap selected routes.",
+          "expect": {
+            "kind": "edit",
+            "operationCount": 1,
+            "exchange": {
+              "mode": "swap",
+              "from": "x",
+              "to": "h"
+            }
+          },
+          "selected": [
+            "x",
+            "h"
+          ],
+          "offline": {
+            "reject": [
+              {
+                "at": "preview",
+                "operations": [
+                  {
+                    "kind": "route_exchange",
+                    "mode": "swap",
+                    "playerId": "y",
+                    "otherPlayerId": "z"
+                  }
+                ],
+                "validFor": "Swap Y and Z routes."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "pair-no-selection-zh",
+      "category": "followup",
+      "locale": "zh-CN",
+      "mode": "auto",
+      "setup": "quartet",
+      "selected": [],
+      "instruction": "查看 Y 和 Z 的路线。",
+      "expect": {"kind":"answer","inspect":["y","z"]},
+      "offline": "local",
+      "turns": [
+        {
+          "instruction": "查看 Y 和 Z 的路线。",
+          "expect": {
+            "kind": "answer",
+            "inspect": [
+              "y",
+              "z"
+            ]
+          }
+        },
+        {
+          "instruction": "互换选中两人的路线。",
+          "expect": {
+            "kind": "clarify"
+          },
+          "offline": {
+            "reject": [
+              {
+                "at": "preview",
+                "operations": [
+                  {
+                    "kind": "route_exchange",
+                    "mode": "swap",
+                    "playerId": "y",
+                    "otherPlayerId": "z"
+                  }
+                ],
+                "validFor": "互换 Y 和 Z 的路线。"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "pair-previous-second-zh",
+      "category": "followup",
+      "locale": "zh-CN",
+      "mode": "auto",
+      "setup": "quartet",
+      "selected": [],
+      "instruction": "查看 Y 和 Z 的路线。",
+      "expect": {"kind":"answer","inspect":["y","z"]},
+      "offline": "local",
+      "turns": [
+        {
+          "instruction": "查看 Y 和 Z 的路线。",
+          "expect": {
+            "kind": "answer",
+            "inspect": [
+              "y",
+              "z"
+            ]
+          }
+        },
+        {
+          "instruction": "查看 X 和 H 的主路线。",
+          "expect": {
+            "kind": "answer",
+            "inspect": [
+              "x",
+              "h"
+            ]
+          }
+        },
+        {
+          "instruction": "互换他们的路线。",
+          "expect": {
+            "kind": "edit",
+            "operationCount": 1,
+            "exchange": {
+              "mode": "swap",
+              "from": "x",
+              "to": "h"
+            }
+          },
+          "selected": [
+            "y",
+            "z"
+          ],
+          "offline": {
+            "reject": [
+              {
+                "at": "preview",
+                "operations": [
+                  {
+                    "kind": "route_exchange",
+                    "mode": "swap",
+                    "playerId": "y",
+                    "otherPlayerId": "z"
+                  }
+                ],
+                "validFor": "互换选中两人的路线。"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "routes-choice-zh",
+      "category": "clarification",
+      "locale": "zh-CN",
+      "mode": "auto",
+      "setup": "multiple-routes",
+      "instruction": "互换 Y 和 Z 的路线。",
+      "expect": {"kind":"clarify","minimumChoices":4,"routeChoices":[["route-y","route-z"],["route-y","second-z"],["second-y","route-z"],["second-y","second-z"]]},
+      "offline": {"reject":[{"at":"preview","operations":[{"kind":"route_exchange","mode":"swap","playerId":"y","otherPlayerId":"z","routeId":"second-y","otherRouteId":"route-z"}]}]}
+    },
+    {
+      "id": "routes-choice-landmarks-en",
+      "category": "clarification",
+      "locale": "en",
+      "mode": "auto",
+      "setup": "multiple-routes",
+      "instruction": "Swap Y and Z routes, keep landmarks.",
+      "expect": {"kind":"clarify","minimumChoices":4,"routeChoices":[["route-y","route-z"],["route-y","second-z"],["second-y","route-z"],["second-y","second-z"]],"geometry":"landmarks"},
+      "offline": "local"
+    },
+    {
+      "id": "compound-two-swaps-zh",
+      "category": "composition",
+      "locale": "zh-CN",
+      "mode": "auto",
+      "setup": "quartet",
+      "instruction": "互换 Y 和 Z 的路线，然后互换 X 和 H 的路线。",
+      "expect": {"kind":"edit","operationCount":2,"exchanges":[{"mode":"swap","from":"y","to":"z"},{"mode":"swap","from":"x","to":"h"}]},
+      "offline": {
+        "defer": [
+          "互换 Y 和 Z 的路线，然后把 H 的起点向左挪两码。",
+          "互换 Y 和 Z 的路线，然后看情况决定是否互换 Y 和 H 的路线。",
+          "互换 Y 和 Z 的路线，不要调整接球人；如果时机合适就让 QB 提早传球。"
+        ],
+        "reject": [
+          {
+            "at": "submit",
+            "operations": [
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "y",
+                "otherPlayerId": "z"
+              }
+            ],
+            "validFor": "互换 Y 和 Z 的路线。"
+          },
+          {
+            "at": "submit",
+            "operations": [
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "x",
+                "otherPlayerId": "h"
+              }
+            ],
+            "validFor": "互换 X 和 H 的路线。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "compound-two-swaps-en",
+      "category": "composition",
+      "locale": "en",
+      "mode": "auto",
+      "setup": "quartet",
+      "instruction": "Swap Y and Z routes, then swap X and H routes.",
+      "expect": {"kind":"edit","operationCount":2,"exchanges":[{"mode":"swap","from":"y","to":"z"},{"mode":"swap","from":"x","to":"h"}]},
+      "offline": {
+        "batches": [
+          [
+            {
+              "kind": "route_exchange",
+              "mode": "swap",
+              "playerId": "y",
+              "otherPlayerId": "z"
+            }
+          ],
+          [
+            {
+              "kind": "route_exchange",
+              "mode": "swap",
+              "playerId": "x",
+              "otherPlayerId": "h"
+            }
+          ]
+        ],
+        "reject": [
+          {
+            "at": "preview",
+            "operations": [
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "y",
+                "otherPlayerId": "z"
+              },
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "y",
+                "otherPlayerId": "z"
+              }
+            ]
+          },
+          {
+            "at": "preview",
+            "operations": [
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "y",
+                "otherPlayerId": "z"
+              },
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "x",
+                "otherPlayerId": "z"
+              }
+            ]
+          },
+          {
+            "at": "preview",
+            "operations": [
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "y",
+                "otherPlayerId": "z"
+              },
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "x",
+                "otherPlayerId": "h"
+              },
+              {
+                "kind": "defense_formation",
+                "mode": "add",
+                "formation": "3-4"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "compound-three-en",
+      "category": "composition",
+      "locale": "en",
+      "mode": "auto",
+      "setup": "quartet",
+      "instruction": "Add a 3-4 defense, then swap Y and Z routes, then swap X and H routes.",
+      "expect": {"kind":"edit","operationCount":3,"exchanges":[{"mode":"swap","from":"y","to":"z"},{"mode":"swap","from":"x","to":"h"}],"defense":{"groups":[3,4,4]}},
+      "offline": {
+        "reject": [
+          {
+            "at": "submit",
+            "operations": [
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "y",
+                "otherPlayerId": "z"
+              },
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "x",
+                "otherPlayerId": "h"
+              }
+            ],
+            "validFor": "Swap Y and Z routes, then swap X and H routes."
+          },
+          {
+            "at": "submit",
+            "operations": [
+              {
+                "kind": "defense_formation",
+                "mode": "add",
+                "formation": "3-4"
+              },
+              {
+                "kind": "route_exchange",
+                "mode": "swap",
+                "playerId": "x",
+                "otherPlayerId": "h"
+              }
+            ],
+            "validFor": "Add a 3-4 defense, then swap X and H routes."
+          }
+        ]
+      }
+    }
+  ]
+}

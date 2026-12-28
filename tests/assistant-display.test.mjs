@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
-import { appendAnswer, changeText, describeStep, readableText, traceStep } from '../web/assistant-display.js';
+import { appendAnswer, changeText, coachAnswer, describeStep, readableText, traceStep } from '../web/assistant-display.js';
 import en from '../web/locales/board-assistant.en.js';
 import zh from '../web/locales/board-assistant.zh-CN.js';
 
@@ -39,6 +39,30 @@ test('the activity log describes only public steps in both languages', () => {
   }
   assert.deepEqual(Object.keys(en.steps).sort(),Object.keys(zh.steps).sort());
   assert.equal(raw.args.operations[0].playerId,'raw');
+});
+
+test('coaching answers drop abbreviated identifiers and translate command names without changing the evidence',()=>{
+  const raw='Z（f032108c…0aca，右侧） · 25 码。命令就是 defense_formation（mode: add）。capabilities.assignsCoverage:false。';
+  const output=coachAnswer(readableText(raw),'zh-CN');
+  assert.match(output,/Z（右侧） · 25 码。添加防守阵型。仅布阵，不指定覆盖/);
+  assert.doesNotMatch(output,/108c|mode|capabilities|_formation|false/);
+  assert.equal(coachAnswer('X · 12 yd · Post, inside break.','en'),'X · 12 yd · Post, inside break.');
+  assert.equal(coachAnswer('Y（ID：） · 右侧','zh-CN'),'Y · 右侧');
+});
+
+test('incremental previews count the whole verified plan, with bounded and localized retry steps',()=>{
+  const trial=traceStep({type:'tool',name:'preview_edit',args:{operations:[{}]},previewCount:3});
+  const players=traceStep({type:'tool',name:'resolve_players',args:{selectors:[{label:'Y'},{label:'Z'}]}});
+  const check=traceStep({type:'validation_error',reason:'formation',retrying:true,error:'internal model text'});
+  assert.equal(trial.count,3);
+  assert.equal(players.subject,'Y · Z');
+  assert.equal(traceStep({type:'tool',name:'preview_edit',args:{operations:[{}]},previewCount:900}).count,1);
+  for (const lang of [zh,en]) {
+    assert.equal(describeStep(check,lang),lang.checkSubjects.formation+' · '+lang.recheck);
+    assert.equal(describeStep({...check,recovered:true},lang),lang.rechecked);
+    assert.doesNotMatch(JSON.stringify(check),/internal/);
+    assert.equal(describeStep({...check,reason:'constructor'},lang),lang.steps.validation);
+  }
 });
 
 test('answers use real headings, lists and inline emphasis, never provider HTML', t => {

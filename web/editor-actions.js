@@ -1,7 +1,10 @@
+import { canonical } from './assistant-json.js';
 import { z } from './vendor/assistant-zod.js';
-import { clone, decodeWorkspace, defaultBallHolder, encodeWorkspace, FORMATIONS, makePlay } from './model.js';
+import { clone, decodeWorkspace, encodeWorkspace, FORMATIONS } from './model.js';
+import { makeAlignedPlay } from './formation-operations.js';
+import { formationVariants } from './formation-commands.js';
 import { hasEditableTrace, makeMaddenPlay } from './madden-model.js';
-import { LEAGUE_SIZES, defaultCategoryFor, defaultPersonnelFor, getPlayLeague, isFlag5Play } from './game-formats.js';
+import { LEAGUE_SIZES, getPlayLeague, isFlag5Play } from './game-formats.js';
 
 const id = z.string().trim().min(1).max(100);
 const book = z.enum(['offense', 'defense', 'special']);
@@ -9,7 +12,8 @@ const count = z.union(LEAGUE_SIZES.map(value => z.literal(value)));
 const action = (kind, fields = {}) => z.strictObject({kind:z.literal(kind), ...fields});
 const changing = (kind, fields) => action(kind, fields).refine(value => Object.keys(value).length > 1, {message:'Specify at least one setting.'});
 const definitions = [
-  ['play_create', 'workspace', 'Create a play using an existing built-in or saved formation.', false, true, ['new', 'create-play'], action('play_create', {title:z.string().trim().min(1).max(120), book, formation:z.string().trim().min(1).max(107), count, category:z.string().trim().min(1).max(60).optional()})],
+  ['play_create', 'workspace', 'Create a play with a preset, defensive grouping, saved formationId or custom alignment for that unit and size.', false, true, ['new', 'create-play'],
+    z.union(formationVariants('play_create', {title:z.string().trim().min(1).max(120), book, count, category:z.string().trim().min(1).max(60).optional()}, {bindings:false}))],
   ['play_duplicate', 'workspace', 'Duplicate a real play, optionally giving the copy a title.', false, true, ['duplicate'], action('play_duplicate', {playId:id, title:z.string().trim().min(1).max(120).optional()})],
   ['play_delete', 'workspace', 'Delete a real play while retaining at least one play in the book.', true, true, ['delete-play', 'confirm-delete'], action('play_delete', {playId:id})],
   ['formation_save', 'workspace', 'Save the current editable starting positions as a custom formation.', false, true, ['save-formation', 'confirm-formation'], action('formation_save', {name:z.string().trim().min(1).max(100)})],
@@ -20,8 +24,8 @@ const definitions = [
     action('selection_set', {objectType:z.literal('none')}),
   ])],
   ['tool_set', 'local', 'Select the editor drawing tool.', false, false, ['tool'], action('tool_set', {tool:z.enum(['select', 'route', 'block', 'motion', 'pass', 'zone', 'text'])})],
-  ['draft_action', 'local', 'Finish, cancel, undo or redo a waypoint, or set main/optional mode of the current draft.', false, false, ['finish-route', 'cancel-draft', 'undo-point', 'redo-point', 'draft-mode'], z.union([action('draft_action', {action:z.enum(['finish', 'cancel', 'undo_point', 'redo_point'])}), action('draft_action', {action:z.literal('set_mode'),mode:z.enum(['main','optional'])})])],
-  ['history_action', 'local', 'Undo or redo one existing editor transaction.', false, false, ['undo', 'redo'], action('history_action', {action:z.enum(['undo', 'redo'])})],
+  ['draft_action', 'local', 'Finish, cancel, undo or redo a waypoint, or set main/optional mode of the current draft after user confirmation.', false, false, ['finish-route', 'cancel-draft', 'undo-point', 'redo-point', 'draft-mode'], z.union([action('draft_action', {action:z.enum(['finish', 'cancel', 'undo_point', 'redo_point'])}), action('draft_action', {action:z.literal('set_mode'),mode:z.enum(['main','optional'])})])],
+  ['history_action', 'local', 'Undo or redo one existing editor transaction after user confirmation. Request it on its own.', false, false, ['undo', 'redo'], action('history_action', {action:z.enum(['undo', 'redo'])})],
   ['playback_set', 'local', 'Set rehearsal state, playback, loop, speed or timeline; this does not edit the play.', false, false, ['edit-mode', 'rehearse-mode', 'play', 'reset', 'loop', 'speed', 'timeline'], changing('playback_set', {playing:z.boolean().optional(), reset:z.boolean().optional(), loop:z.boolean().optional(), speed:z.union([.5, 1, 1.5, 2].map(value => z.literal(value))).optional(), time:z.number().min(0).optional(), mode:z.enum(['edit', 'rehearse']).optional()})],
   ['view_set', 'local', 'Set device-only field theme, yard lines, names or traditional/digital presentation.', false, false, ['theme', 'grid', 'show-names', 'effects-mode'], changing('view_set', {theme:z.enum(['dark', 'light']).optional(), grid:z.boolean().optional(), names:z.boolean().optional(), visualMode:z.enum(['traditional', 'digital']).optional()})],
   ['layout_set', 'local', 'Set or reset device-only zoom, fit, expanded state, height, inspector width and viewport pan.', false, false, ['board:zoom-in', 'board:zoom-out', 'board:fit', 'board:expand', 'board:reset', 'board-height', 'board:width', 'board:pan'], changing('layout_set', {zoom:z.number().min(1).max(3).optional(), fit:z.boolean().optional(), reset:z.boolean().optional(), expanded:z.boolean().optional(), height:z.number().min(280).max(1400).optional(), inspectorWidth:z.number().min(220).max(480).optional(),panX:z.number().min(0).max(100000).optional(),panY:z.number().min(0).max(100000).optional()})],
@@ -50,6 +54,24 @@ export function usesLivePlayback(action) {
   return action.kind === 'playback_set' || (action.kind === 'dialog_open' && action.dialog === 'coach_film');
 }
 
+// A host control can affect the document even if it does not return a new
+// play. The tool preview, browser executor and discovery share this policy.
+export function requiresLocalConfirmation(action) {
+  return action.kind === 'history_action' || action.kind === 'draft_action';
+}
+export function interruptsPendingEdit(action) {
+  return requiresLocalConfirmation(action) || usesLivePlayback(action) ||
+    EDITOR_ACTIONS[action.kind]?.lane === 'workspace' ||
+    action.kind === 'play_select' || action.kind === 'tool_set' ||
+    (action.kind === 'filter_set' && action.book != null) ||
+    (action.kind === 'dialog_open' && ['convert_reference', 'new_play', 'madden', 'recovery'].includes(action.dialog)) ||
+    action.kind === 'import_request';
+}
+export function pendingEditMessage(locale) {
+  return words(locale, 'Your preview is still here. Apply or discard it before leaving this play or changing the original.',
+    '待应用的修改已保留。切换战术或修改原图前，请先应用或放弃这份预览。');
+}
+
 const english = locale => locale === 'en';
 const words = (locale, en, zh) => english(locale) ? en : zh;
 const findPlay = (data, id) => data?.plays?.find(play => play.id === id);
@@ -72,9 +94,6 @@ function duplicateTitle(plays, title, locale) {
     number++;
   }
 }
-const normalizeFormation = name => ({'4-3':'4–3', '3-4':'3–4'}[name] || name);
-const canonical = value => JSON.stringify(value, (_key, item) => item && typeof item === 'object' && !Array.isArray(item)
-  ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item);
 
 function proposalIds(data, selectedId, actions) {
   const seed = canonical({data, selectedId, actions});
@@ -114,8 +133,42 @@ function identifyPlay(play, idFactory) {
 }
 
 function localDescription(action, locale) {
-  const detail = Object.entries(action).filter(([key]) => key !== 'kind').map(([key, value]) => `${key}=${String(value)}`).join(', ');
-  return `${words(locale, 'Request', '准备执行')} ${action.kind}${detail ? ` · ${detail}` : ''}`;
+  const label = (en, zh) => words(locale, en, zh);
+  // These descriptions are also the labels on the host's confirmation
+  // buttons. They come only from parsed enums, never from a model summary.
+  if (action.kind === 'export_request') return {
+    png:label('Export this play as PNG','导出当前战术 PNG'),
+    svg:label('Export this play as SVG','导出当前战术 SVG'),
+    play_json:label('Export this play as JSON','导出当前战术 JSON'),
+    workspace_json:label('Export the full playbook as JSON','导出完整战术本 JSON'),
+  }[action.format];
+  if (action.kind === 'print_request') {
+    const scope = {current:label('Current play','当前战术'),filtered:label('Filtered plays','筛选结果'),all:label('All plays','全部战术')};
+    const layout = {playbook:label('Playbook','战术本'),wristband:label('Wristband','腕带卡'),callsheet:label('Call sheet','战术清单')};
+    return [label('Print preview','打印预览'),scope[action.scope],layout[action.layout]].join(' · ');
+  }
+  if (action.kind === 'import_request') return label('Choose a playbook file to import','选择要导入的战术本文件');
+  if (action.kind === 'dialog_open') return {
+    help:label('Open help','打开使用帮助'),new_play:label('Open the new play form','打开新建战术面板'),
+    export:label('Open export options','打开导出选项'),personnel:label('Open personnel groups','打开人员组'),
+    madden:label('Open the Madden library','打开 Madden 战术库'),source:label('View the source diagram','查看来源原图'),
+    recovery:label('Open local recovery','打开本机恢复面板'),coach_film:label('Open coach film','打开教练讲解'),
+    convert_reference:label('Create an editable copy','创建可编辑副本'),
+  }[action.dialog];
+  const draft = {
+    finish:label('Finish drawing', '完成画线'), cancel:label('Discard this drawing', '放弃当前画线'),
+    undo_point:label('Undo last point', '撤销上一个路线点'), redo_point:label('Restore a point', '重做路线点'),
+    set_mode:action.mode === 'optional' ? label('Make this an alternate route', '设为备用路线') : label('Make this the primary route', '设为主路线'),
+  };
+  const description = {
+    history_action:action.action === 'undo' ? label('Undo last edit', '撤销上一次修改') : label('Redo last edit', '重做上一次修改'),
+    draft_action:draft[action.action],
+    selection_set:label('Update selection','调整选择'), tool_set:label('Switch drawing tools','切换画图工具'),
+    playback_set:label('Adjust playback','调整战术演练'), view_set:label('Update field view','调整球场显示'),
+    layout_set:label('Adjust layout','调整画板布局'), filter_set:label('Filter plays','筛选战术'),
+    panel_set:label('Switch panels','切换面板'), play_select:label('Open play','切换战术'),
+  };
+  return label('Request', '准备执行') + ' · ' + description[action.kind];
 }
 
 export function prepareEditorActions({data, selectedId, catalogRows} = {}, value, {idFactory, locale = 'zh-CN', now = ''} = {}) {
@@ -125,6 +178,10 @@ export function prepareEditorActions({data, selectedId, catalogRows} = {}, value
   if (lanes.size !== 1) throw new Error('Do not mix playbook edits, local controls and interactive workflows in one batch.');
   const lane = [...lanes][0], changes = [];
   if (lane !== 'workspace') {
+    if (actions.slice(0,-1).some(action=>action.dialog==='convert_reference'))
+      throw Error(words(locale,'Creating an editable copy switches plays. Request it as the final step.','创建可编辑副本会切换战术，请把它放在最后一步。'));
+    if (actions.some(action=>action.kind==='history_action') && actions.length !== 1)
+      throw Error(words(locale,'Request undo or redo separately so you can review the exact edit.','请单独请求撤销或重做，以便核对具体修改。'));
     let previewSelectedId = selectedId;
     for (const action of actions) {
       if (action.kind === 'play_select') {
@@ -153,25 +210,18 @@ export function prepareEditorActions({data, selectedId, catalogRows} = {}, value
   requirePlay(next, nextId);
   for (const action of actions) {
     if (action.kind === 'play_create') {
-      const name = normalizeFormation(action.formation);
-      const customId = name.startsWith('custom:') ? name.slice(7) : name;
-      const custom = next.formations.find(formation => formation.id === customId);
-      if (!custom && !FORMATIONS.includes(name)) throw new Error('Choose a built-in formation or an existing saved formation ID.');
+      const name = action.formation || '';
+      const customId = action.formationId || (name.startsWith('custom:') ? name.slice(7) : '');
+      const custom = customId && next.formations.find(formation => formation.id === customId);
       if (custom && custom.book !== action.book) throw new Error('The saved formation belongs to a different playbook unit.');
       if (custom && custom.players.filter(player => player.side === (action.book === 'defense' ? 'defense' : 'offense')).length !== action.count)
         throw new Error('The saved formation player count does not match the requested league size.');
-      let play = makePlay({...action, formation:custom?.name || name});
-      if (custom) {
-        play.formation = custom.name;
-        play.players = clone(custom.players);
-        play.ball.holderId = defaultBallHolder(play.players);
-      }
-      play = identifyPlay(play, makeId);
+      const spec = custom ? {formationId:custom.id} : action.alignment ? {alignment:action.alignment} : {formation:name};
+      if (action.formationId && !custom) throw Error('Saved formation not found.');
+      const play = identifyPlay(makeAlignedPlay({
+        book:action.book, count:action.count, title:action.title, category:action.category, ...spec,
+      }, {locale, formations:next.formations}), makeId);
       play.createdAt = now;
-      if (!action.category) {
-        play.category = defaultCategoryFor(action.book, play.formation, locale);
-      }
-      play.personnel = defaultPersonnelFor(action.book, play.formation, action.count, english(locale) ? 'en' : 'zh-CN');
       next.plays.push(play); nextId = play.id; next.settings.league = action.count;
       changes.push(words(locale, `Create play · ${play.title}`, `新建战术 · ${play.title}`));
     } else if (action.kind === 'play_duplicate') {

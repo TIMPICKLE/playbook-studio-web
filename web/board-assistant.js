@@ -6,7 +6,9 @@ import zh from './locales/board-assistant.zh-CN.js';
 import { MODEL_PROVIDER_PRESETS, PROTOCOL_OPTIONS, providerSupportsVision } from './model-protocol.js';
 import { getModelConnection, setModelConnection, subscribeModelConnection } from './model-connection.js';
 import { createConversation, conversationRecords, TURN_STATUS } from './assistant-session.js';
-import { appendAnswer, appendChange, describeStep, readableText, traceStep } from './assistant-display.js';
+import { answerLead, appendAnswer, appendChange, coachAnswer, describeStep, longAnswer, readableText, traceStep } from './assistant-display.js';
+import { boardExamples } from './assistant-decision.js';
+import { acceptsPlayerChoice } from './assistant-language.js';
 
 const symbols = {
   spark: '<path d="m11 2 2.1 6.6L20 11l-6.9 2.3L11 20l-2.2-6.7L2 11l6.8-2.4zM19 2v4m-2-2h4"/>',
@@ -20,7 +22,7 @@ const glyph = name => '<svg viewBox="0 0 24 24" width="18" height="18" fill="non
 const copy = () => getLocale() === 'en' ? en : zh;
 const fmt = (template, vars = {}) => String(template || '').replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''));
 
-export function createBoardAssistant({host, getContext, onRequest, onVisionImport, onOpenImport, onAdd, onHighlight, onHandoff, onPanelChange, onSelectTarget}) {
+export function createBoardAssistant({host, getContext, onRequest, recognizeLocal, onVisionImport, onOpenImport, onAdd, onHighlight, onHandoff, onPanelChange, onSelectTarget}) {
   const doc = host.ownerDocument, win = doc.defaultView;
   const root = doc.createElement('div');
   root.className = 'board-ai';
@@ -70,7 +72,7 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
   const content = q('.ba-content'), actions = q('.ba-actions');
   const isBoardView = () => panel.classList.contains('ba-collapsed');
   const ordinaryPrompt = q('[data-ba-prompt]'), coveredPrompt = q('.ba-covered-prompt');
-  let prompt = ordinaryPrompt, sharedLesson = false, coveredDraft = '';
+  let prompt = ordinaryPrompt, composing = false, sharedLesson = false, coveredDraft = '';
   const status = q('.ba-status'), key = q('[data-ba-key]'), model = q('[data-ba-model]'), provider = q('[data-ba-provider]');
   const protocol = q('[data-ba-protocol]'), baseUrl = q('[data-ba-base-url]');
   provider.value = 'openai';
@@ -101,7 +103,26 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
   // handle of this conversation; it outlives later answers, errors and turns
   // until the coach applies or discards it. `stagedTurns` are its thread records.
   let thread = createConversation();
-  const sessions = new Map();
+  // Observations belong to the diagram and preview used to answer. Keep
+  // their text in history, never their controls or focus, once either changes.
+  const observed = new WeakMap();
+  function rememberObservation(result, record) {
+    observed.set(thread,{handle:staged,base:JSON.stringify(getContext().play),result});
+    thread.observe(record);
+  }
+  function expireObservations() {
+    const basis = observed.get(thread);
+    if (!basis || (basis.handle === staged && basis.base === JSON.stringify(getContext().play))) return false;
+    observed.delete(thread);
+    thread.archiveObservations();
+    if (basis.result !== reply) return false;
+    reply = staged;
+    clarification = ''; targetCandidates = [];
+    onHighlight?.([]);
+    if (!pending && !applying) runState = staged ? 'preview' : 'idle';
+    return true;
+  }
+  const sessions = new Map(), suspended = new Map();
   let targetCandidates = [];
   let runState = 'idle', activeInstruction = '', lastError = null, lastAppliedTurns = [], floatingRequested = false;
   let staged = null, stagedTurns = [], selectedGroups = new Set(), groupError = '';
@@ -109,19 +130,23 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
   let attachments = [], attachingFiles = false, selectedImportPlays = new Set(), activeImportIndex = 0;
   loadConnection(getModelConnection());
   const serverReady = () => !!getContext().serverConfigured;
+  function canEditLocally(ctx = getContext()) {
+    return !!recognizeLocal && !presentation && !sharedLesson && !!ctx.play && !ctx.play.reference && !ctx.readOnly;
+  }
   function updateReadyBanner() {
     const banner = q('[data-ba-ready]'), text = q('[data-ba-ready-text]'), action = q('[data-ba-ready-btn]');
     if (!banner || !text || !action) return;
     const lang = copy(), hasKey = !!key.value.trim(), modelId = model.value.trim(), server = serverReady();
     const ready = server || (hasKey && !!modelId);
-    banner.dataset.state = ready ? 'ready' : 'setup';
+    const local = canEditLocally();
+    banner.dataset.state = ready ? 'ready' : local ? 'local' : 'setup';
     if (hasKey && modelId) {
       const providerLabel = provider.value === 'custom' ? lang.customProvider : (MODEL_PROVIDER_PRESETS[provider.value]?.label || provider.value);
       text.textContent = `${lang.readyConfigured} · ${providerLabel} · ${modelId}`;
     } else if (server) {
       text.textContent = lang.readyServer;
     } else {
-      text.textContent = lang.readyUnconfigured;
+      text.textContent = local ? lang.readyLocal : lang.readyUnconfigured;
     }
     action.textContent = ready ? lang.editConfigAction : lang.configureAction;
   }
@@ -166,10 +191,11 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
   function displayReply(result) {
     const clean = row => {
       const next = {...row};
-      for (const field of ['message','summary']) if (field in next) next[field] = readable(row[field]);
+      for (const field of ['message','summary','measurements']) if (field in next) next[field] = readable(row[field]);
       return next;
     };
     const next = clean(result);
+    if (['answer','clarify'].includes(next.kind) && next.message) next.message = coachAnswer(next.message,getLocale());
     if (Array.isArray(result.turns)) next.turns = result.turns.map(clean);
     if (Array.isArray(result.changes)) next.changes = result.changes.map(text => readable(text, copy().previewTitle));
     if (Array.isArray(result.items)) next.items = result.items.map(item => ({...item, reason:readable(item.reason)}));
@@ -177,8 +203,52 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     return next;
   }
   function cleanCandidates(candidates) {
-    return candidates.filter(candidate => typeof candidate?.id === 'string' && typeof candidate.label === 'string')
-      .map(({id,label,name,number,side,x}) => ({id,label:readable(label),name:readable(name),number:readable(String(number ?? '')),side,x}));
+    // A touch sheet can cover the players. Use the visible working diagram,
+    // keeping the provider's order so references to a numbered choice still fit.
+    const ctx = getContext(), play = ctx.previewPlay || ctx.play, lang = copy();
+    const markers = new Map(play?.players?.map(p=>[p.id,p]));
+    const seen = new Set(), rows = [];
+    for (const candidate of candidates) {
+      if (typeof candidate?.id !== 'string' || !candidate.id || seen.has(candidate.id) || typeof candidate.label !== 'string') continue;
+      const {id,name,number} = candidate;
+      const player = markers.get(id);
+      if (markers.size && !player) continue;
+      seen.add(id);
+      const {x,y,side,label} = player || candidate;
+      const area = !Number.isFinite(x) ? '' : x < 44 ? lang.fieldLeft : x > 56 ? lang.fieldRight : lang.fieldMiddle;
+      const routes = player && play.routes?.filter(r=>r.playerId===id && !r.optional && ['route','block'].includes(r.kind));
+      rows.push({id,label:readable(label),name:readable(name || player?.name),number:readable(String(number ?? '')),side,x,y,area,routes});
+    }
+    function assignment(routes) {
+      if (!routes) return '';
+      if (!routes.length) return lang.candidate.none;
+      if (routes.length > 1) return fmt(lang.candidate.multiple,{count:routes.length});
+      const [{kind,points}] = routes;
+      if (kind === 'block') return lang.candidate.block;
+      if (points?.length > 1) {
+        const last = points.at(-1).x - points.at(-2).x;
+        if (Math.abs(last) > .01) return last < 0 ? lang.candidate.left : lang.candidate.right;
+        if (points.every(point=>Math.abs(point.x-points[0].x)<.01)) return lang.candidate.straight;
+      }
+      return lang.candidate.route;
+    }
+    return rows.map(({id,label,name,number,side,x,y,area,routes}) => {
+      const peers = rows.filter(row=>row.area===area && row.side===side);
+      const hints = [area];
+      if (area && peers.length > 1) {
+        const columns = [...new Set(peers.map(row=>row.x))].sort((a,b)=>a-b);
+        const column = peers.filter(row=>row.x===x);
+        if (columns.length === 2 && area !== lang.fieldMiddle) {
+          const outer = area === lang.fieldLeft ? columns[0] : columns[1];
+          hints.push(x === outer ? lang.candidate.outside : lang.candidate.inside);
+        } else if (columns.length > 1) hints.push(fmt(lang.candidate.fromLeft,{index:columns.indexOf(x)+1}));
+        if (column.length > 1 && column.every(row=>Number.isFinite(row.y))) {
+          const heights = [...new Set(column.map(row=>row.y))].sort((a,b)=>a-b);
+          if (heights.length > 1) hints.push(fmt(lang.candidate.fromTop,{index:heights.indexOf(y)+1}));
+        }
+      }
+      return {id,label,name,number,side,position:hints.filter(Boolean).join(' · '),assignment:assignment(routes)};
+    });
   }
   function traceView() {
     const details = q('.ba-trace'), list = q('.ba-trace-list'), lang = copy();
@@ -197,7 +267,7 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
       }
       const step = doc.createElement('span');
       step.textContent = describeStep(entry, lang);
-      if (entry.issue) step.className = 'ba-trace-error';
+      if (entry.issue && !entry.recovered) step.className = 'ba-trace-error';
       item.append(step);
       list.append(item);
     }
@@ -317,7 +387,7 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     mode.setAttribute('aria-label', lang.clearMode);
     label(button('send'), running ? lang.cancel : lang.send);
     button('send').innerHTML = glyph(running ? 'stop' : 'send');
-    button('send').disabled = !!continuing || !!applying || attachingFiles || (!running && ((!prompt.value.trim() && !attachments.length) || !!recognition));
+    button('send').disabled = !!continuing || !!applying || attachingFiles || (!running && (composing || (!prompt.value.trim() && !attachments.length) || !!recognition));
     const attachBtn = button('attach');
     if (attachBtn) {
       attachBtn.hidden = sharedLesson || !(onOpenImport || onVisionImport);
@@ -504,7 +574,7 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     if (!visible || getContext().readOnly) {
       const notice = doc.createElement('p');
       notice.className = 'ba-notice';
-      notice.textContent = getContext().readOnly ? lang.readonly : lang.checkPreview;
+      notice.textContent = getContext().readOnly ? lang.readonly : staged.resumeTicket ? lang.resumeGroup : lang.checkPreview;
       output.append(notice);
     }
     if (Array.isArray(staged.importPlays) && staged.importPlays.length) {
@@ -652,28 +722,106 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
       output.append(compareBtn);
     }
   }
+  // Reading is presentation state only. It must survive a repaint without
+  // changing the turn sent to the model or the preview awaiting approval.
+  const expandedReplies = new WeakSet(), expandedTurns = new WeakMap();
+  const expandedMeasurements = new WeakSet();
+  function measuredTrial(result,lang) {
+    const details = doc.createElement('details'), summary = doc.createElement('summary');
+    details.className = 'ba-trial';
+    summary.dataset.ba = 'trial-measurements';
+    summary.textContent = lang.trialMeasurements;
+    details.append(summary);
+    appendAnswer(details, readable(result.measurements));
+    details.open = expandedMeasurements.has(result);
+    details.addEventListener('toggle',()=>{
+      if (details.open) expandedMeasurements.add(result);
+      else expandedMeasurements.delete(result);
+    });
+    output.append(details);
+  }
+  function answerToggle(body, expanded, paint, index) {
+    const lang = copy(), toggle = pill(index == null ? 'toggle-answer' : 'toggle-history-answer', '');
+    toggle.className = 'ba-read-answer';
+    if (index != null) toggle.dataset.index = String(index);
+    toggle.setAttribute('aria-controls', body.id);
+    const show = open => {
+      toggle.setAttribute('aria-expanded', String(open));
+      toggle.textContent = open ? lang.collapseAnswer : lang.expandAnswer;
+      if (index != null) toggle.setAttribute('aria-label', fmt(lang.historyAnswer, {action:toggle.textContent, turn:index + 1}));
+      paint(open);
+    };
+    show(expanded);
+    toggle.addEventListener('click', () => {
+      const open = toggle.getAttribute('aria-expanded') !== 'true';
+      show(open);
+      // On short screens the disclosure can be the last visible line. Bring
+      // the first lines into view without scrolling the field or losing focus.
+      if (open && body.getBoundingClientRect().top + 48 > content.getBoundingClientRect().bottom) {
+        content.scrollTop += Math.max(0, toggle.getBoundingClientRect().top - content.getBoundingClientRect().top - 6);
+      }
+    });
+    return toggle;
+  }
+  function answerView(result, message, lang) {
+    if (result.kind !== 'answer' || result.action || !longAnswer(message)) {
+      appendAnswer(output, message);
+      return;
+    }
+    const heading = doc.createElement('div'), body = doc.createElement('div');
+    heading.className = 'ba-turn-heading ba-reply-heading';
+    heading.textContent = lang.responseTitle;
+    body.id = 'ba-current-answer';
+    const article = appendAnswer(body, message), lead = answerLead(article);
+    heading.append(answerToggle(body, expandedReplies.has(result), open => {
+      if (open) expandedReplies.add(result); else expandedReplies.delete(result);
+      body.replaceChildren(open ? article : lead);
+    }));
+    output.append(heading, body);
+  }
   function historyView() {
     const lang = copy(), records = thread.records(), history = q('.ba-history'), list = q('.ba-history-list');
+    const previous = expandedTurns.get(thread), openTurns = new Map();
+    if (!sharedLesson) expandedTurns.set(thread, openTurns);
     history.hidden = sharedLesson || !records.length || !config.hidden;
-    const stale = records.some(record => record.status === TURN_STATUS.stale);
+    const stale = records.some(record => record.status === TURN_STATUS.stale && record.kind === 'edit');
     q('[data-ba-history-title]').textContent = sharedLesson ? '' : lang.conversation + ' · ' + records.length + (stale ? ' · ' + lang.staleHistory : '');
     list.replaceChildren();
     if (!sharedLesson) records.forEach((record, index) => {
       const item = doc.createElement('li'); item.className = 'ba-turn';
       const heading = doc.createElement('div'); heading.className = 'ba-turn-heading';
       const state = doc.createElement('span'); state.className = 'ba-turn-status'; state.dataset.status = record.status || 'answered';
-      state.textContent = lang.turnStates[record.status || (record.kind === 'clarify' ? 'clarify' : 'answered')] || lang.turnStates.answered;
+      state.textContent = record.status === TURN_STATUS.stale && record.kind !== 'edit' ? lang.previousBoard :
+        lang.turnStates[record.status || (record.kind === 'clarify' ? 'clarify' : 'answered')] || lang.turnStates.answered;
       heading.append(state); item.append(heading);
       if (record.instruction) { const user = doc.createElement('p'); user.className = 'ba-turn-user'; user.textContent = record.instruction; item.append(user); }
       const message = record.summary || record.message;
-      if (message) appendAnswer(item, readable(message, lang.replyUnavailable), 'ba-turn-answer');
-      if (record.status === TURN_STATUS.stale && record.instruction) { const action = pill('repreview-turn', lang.resumePreview, !!pending || !!staged || !!applying); action.dataset.turnIndex = String(index); item.append(action); }
+      const full = record.kind === 'answer' && readable(record.message);
+      if (full && longAnswer(full)) {
+        if (message !== record.message) appendAnswer(item, readable(message, lang.replyUnavailable), 'ba-turn-answer');
+        if (index === records.length - 1 && reply?.kind === 'answer' && reply.message === record.message && !record.status) {
+          const jump = pill('jump-answer', lang.jumpAnswer);
+          jump.className = 'ba-read-answer';
+          jump.addEventListener('click', () => reveal(output, true));
+          heading.append(jump);
+        } else {
+          const body = doc.createElement('div');
+          body.id = 'ba-past-answer-' + index;
+          item.append(answerToggle(body, previous?.get(index) === full, open => {
+            if (open) openTurns.set(index, full); else openTurns.delete(index);
+            if (open && !body.firstChild) appendAnswer(body, full, 'ba-turn-answer');
+            body.hidden = !open;
+          }, index), body);
+        }
+      } else if (message) appendAnswer(item, readable(message, lang.replyUnavailable), 'ba-turn-answer');
+      if (record.status === TURN_STATUS.stale && record.kind === 'edit' && record.instruction) { const action = pill('repreview-turn', lang.resumePreview, !!pending || !!staged || !!applying); action.dataset.turnIndex = String(index); item.append(action); }
       list.append(item);
     });
     const running = q('.ba-run-state');
     running.dataset.state = runState;
     running.hidden = !config.hidden || ['idle','complete','applied','undone','running','preview','applying','previewing'].includes(runState);
-    running.textContent = running.hidden ? '' : lang.runStates[runState] || lang.loading;
+    running.textContent = running.hidden ? '' : runState === 'clarify' && !staged
+      ? lang.turnStates.clarify : lang.runStates[runState] || lang.loading;
   }
   function reveal(node, focus = false) {
     if (!node || node.hidden || panel.hidden) return;
@@ -681,6 +829,22 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     content.scrollTop = Math.max(0, content.scrollTop + offset - 12);
     if (focus) node.focus({preventScroll:true});
     button('jump-reply').hidden = true;
+  }
+  // A local choice replaces its own button when the answer renders. Move to
+  // the next decision, without pulling a reader back or opening a touch keyboard.
+  function focusReply(source, fromChoice) {
+    if (panel.hidden || !config.hidden || readingDuringRequest || composing ||
+        (doc.activeElement !== doc.body && doc.activeElement !== source)) return;
+    if (reply?.kind === 'clarify') {
+      const first = button('local-suggestion') || button('choose-target');
+      if (!first) { prompt.focus({preventScroll:true}); return; }
+      const clipped = first.getBoundingClientRect().bottom - content.getBoundingClientRect().bottom;
+      if (clipped > 0) content.scrollTop += clipped + 6;
+      first.focus({preventScroll:true});
+    } else if (fromChoice) {
+      const target = lastError ? q('.ba-recovery') : reply?.kind === 'preview' ? q('.ba-staged-title') : output;
+      target?.focus({preventScroll:true});
+    }
   }
   function focusAfterPaint(previous) {
     if (!previous || previous.isConnected || panel.hidden) return;
@@ -692,6 +856,8 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     if (next && !next.disabled && !next.closest('[hidden]')) next.focus({preventScroll:true});
   }
   function outputView({showReply = false} = {}) {
+    restoreSuspended();
+    expireObservations();
     const scrollTop = content.scrollTop, previous = root.contains(doc.activeElement) ? doc.activeElement : null;
     const lang = copy(), traceBox = q('.ba-trace');
     const traceOffset = () => traceBox.getBoundingClientRect().top - content.getBoundingClientRect().top;
@@ -716,13 +882,18 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     if (reply?.kind === 'search') {
       const items = reply.items || [];
       output.innerHTML = '<p class="ba-results-title">' + (items.length ? lang.matches + ' · ' + items.length : lang.empty) + '</p>';
+      if (items.length && staged) {
+        const notice = doc.createElement('p'); notice.className = 'ba-notice';
+        notice.textContent = lang.resolveBeforeAdd;
+        output.append(notice);
+      }
       for (const [i, item] of items.entries()) {
         const card = doc.createElement('article');
         card.className = 'ba-card';
         const image = /^\.?\/?data\/huddle-art\/[\w.-]+$/.test(item.image || '') ? '<img loading="lazy" draggable="false" src="' + e(item.image) + '" alt="">' : '';
         const details = [item.team, item.formation, item.editable ? lang.editable : lang.reference].filter(Boolean).join(' · ');
         const added = catalogItemAdded(item);
-        card.innerHTML = `<div class="ba-card-top">${image}<div><small>${e(details)}</small><strong>${e(item.title)}</strong></div><button class="ba-pill" type="button" data-ba="add" data-index="${i}" ${added || item.adding || getContext().readOnly ? 'disabled' : ''}>${added ? lang.added : lang.add}</button></div>
+        card.innerHTML = `<div class="ba-card-top">${image}<div><small>${e(details)}</small><strong>${e(item.title)}</strong></div><button class="ba-pill" type="button" data-ba="add" data-index="${i}" ${staged || applying || continuing || pending || added || item.adding || getContext().readOnly ? 'disabled' : ''}>${added ? lang.added : lang.add}</button></div>
         <p><small class="ba-why">${e(lang.reason)}</small> ${e(readable(item.reason))}</p>`;
         output.append(card);
       }
@@ -736,15 +907,42 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
           list.append(item);
         }
         output.append(list);
-      } else appendAnswer(output, readable(reply.message, reply.kind === 'edit' ? lang.applied : lang.replyUnavailable));
+      } else answerView(reply, readable(reply.message, reply.kind === 'edit' ? lang.applied : lang.replyUnavailable), lang);
+      if (reply.kind==='answer' && reply.measurements && !reply.action) measuredTrial(reply,lang);
       if (reply.action?.run) output.append(pill('continue', reply.action.label, !!continuing || !!applying));
       if (reply.kind === 'handoff' && onHandoff) output.append(pill('handoff', lang.handoff));
+      if (reply.kind === 'clarify' && reply.choices?.length && canEditLocally()) {
+        const choices = doc.createElement('div');
+        choices.className = 'ba-examples';
+        choices.setAttribute('role','group');
+        choices.setAttribute('aria-label',readable(reply.message,lang.turnStates.clarify));
+        reply.choices.forEach(({label},index) => {
+          const text = readable(label);
+          if (!text) return;
+          const pick = pill('local-suggestion',text,!!pending || !!applying);
+          pick.dataset.index = String(index);
+          choices.append(pick);
+        });
+        if (choices.childElementCount) output.append(choices);
+      }
       if (reply.kind === 'clarify' && targetCandidates.length) {
         const candidates = doc.createElement('div'); candidates.className = 'ba-candidates';
+        candidates.setAttribute('role','group');
+        candidates.setAttribute('aria-label',readable(reply.message,lang.turnStates.clarify));
         targetCandidates.forEach((candidate, index) => {
-          const fieldPosition = Number.isFinite(candidate.x) ? candidate.x < 44 ? lang.fieldLeft : candidate.x > 56 ? lang.fieldRight : lang.fieldMiddle : '';
-          const label = [String(index+1) + '. ' + candidate.label,candidate.name,candidate.number ? '#' + candidate.number : '',fieldPosition,candidate.side === 'defense' ? lang.defense : candidate.side === 'offense' ? lang.offense : ''].filter(Boolean).join(' · ');
-          const choose = pill('choose-target', readable(label, String(index + 1))); choose.dataset.targetIndex = String(index); choose.addEventListener('pointerenter',()=>onHighlight?.([candidate.id])); choose.addEventListener('focus',()=>onHighlight?.([candidate.id])); candidates.append(choose);
+          const team = candidate.side === 'defense' ? lang.defense : candidate.side === 'offense' ? lang.offense : '';
+          const title = [String(index+1) + '. ' + candidate.label,candidate.number ? '#' + candidate.number : '',candidate.name,team,candidate.assignment].filter(Boolean).join(' · ');
+          const choose = pill('choose-target',readable(title,String(index+1)),!!pending || !!applying || !!continuing);
+          choose.dataset.targetIndex = String(index);
+          if (candidate.position) {
+            const hint = doc.createElement('span');
+            hint.textContent = candidate.position;
+            choose.setAttribute('aria-label',choose.textContent + ' · ' + hint.textContent);
+            choose.append(hint);
+          }
+          choose.addEventListener('pointerenter',()=>onHighlight?.([candidate.id]));
+          choose.addEventListener('focus',()=>onHighlight?.([candidate.id]));
+          candidates.append(choose);
         });
         output.append(candidates);
       }
@@ -799,7 +997,7 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
   }
   function reset() {
     reviewOpen = false; reviewDraft = null;
-    cancel({record:false}); continuing = null; discardStaged(false); clearAttachments(); clarification = ''; selectedMode = 'auto'; reply = null; thread.clear(); sessions.clear(); trace = []; runNumber = 0; runState = 'idle'; lastError = null; lastAppliedTurns = []; targetCandidates = [];
+    cancel({record:false}); continuing = null; discardStaged(false); clearAttachments(); clarification = ''; selectedMode = 'auto'; reply = null; thread.clear(); sessions.clear(); suspended.clear(); trace = []; runNumber = 0; runState = 'idle'; lastError = null; lastAppliedTurns = []; targetCandidates = [];
     q('.ba-trace').open = false;
     q('.ba-history').open = false;
     prompt.value = ''; updatePromptHint();
@@ -815,6 +1013,7 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     return sharedLesson && coveredDraft.replace(/[\r\n]/g, '') === prompt.value ? coveredDraft : prompt.value;
   }
   function setPrompt(value) {
+    composing = false;
     coveredDraft = sharedLesson ? value : '';
     prompt.value = value;
   }
@@ -830,7 +1029,7 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     prompt.hidden = false; prompt.setAttribute('data-ba-prompt','');
     setPrompt(draft);
     updatePromptHint();
-    attachmentsView(); announce(); updateButtons(); outputView();
+    attachmentsView(); announce(); updateReadyBanner(); updateButtons(); outputView();
     if (hadFocus) prompt.focus({preventScroll:true});
   }
   // An open panel is a window of the whole page, not of the pitch: it lives in a
@@ -962,6 +1161,10 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     label(prompt,hint);
     prompt.placeholder = !sharedLesson && clarification ? lang.clarified : hint;
   }
+  function examples(ctx = getContext()) {
+    if (!canEditLocally(ctx)) return {};
+    return boardExamples({...ctx,play:ctx.previewPlay || ctx.play},getLocale(),{localOnly:!key.value.trim() || !model.value.trim()});
+  }
   function updateGuide(ctx = getContext(), lang = copy()) {
     q('[data-ba-guide]').textContent = presentation?.guide ?? (ctx.play?.reference ? lang.referenceGuide : ctx.readOnly ? lang.guideSearch : lang.guide);
   }
@@ -980,6 +1183,9 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     updateGuide(ctx, lang);
     const viewOnly = !!ctx.readOnly || !!ctx.play?.reference;
     q('.ba-safety-strip').hidden = viewOnly;
+    const example = examples(ctx);
+    button('edit').textContent = example.editLabel || lang.edit;
+    button('route-edit').textContent = example.routeLabel || lang.routeEdit;
     button('edit').hidden = viewOnly;
     button('route-edit').hidden = viewOnly;
     updatePromptHint(ctx,lang);
@@ -1028,7 +1234,7 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     ordinaryExamples.hidden = true;
     ordinaryExamples.after(localExamples);
     presentation = state;
-    tasksView();
+    updateReadyBanner(); outputView();
     panel.setAttribute('role', 'region');
     panel.removeAttribute('aria-modal');
     updateGuide();
@@ -1037,7 +1243,7 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
       if (presentation !== state || destroyed) return;
       setSharedLesson(false);
       presentation = null;
-      tasksView();
+      updateReadyBanner(); outputView();
       localExamples.remove();
       ordinaryExamples.hidden = false;
       panel.setAttribute('role', 'dialog');
@@ -1050,6 +1256,10 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     };
   }
   async function send(retry) {
+    if (composing) return;
+    if (expireObservations()) { outputView(); if (retry?.routeChoice || retry?.resolvedIds) return; }
+    const requestFocus = doc.activeElement;
+    const fromChoice = !!retry?.instruction && reply?.choices?.some(row => row.instruction === retry.instruction);
     if (pending) { cancel(); prompt.focus(); return; }
     const lang = copy(), draft = promptText(), text = (retry?.instruction ?? draft).trim();
     const mode = retry?.mode || selectedMode;
@@ -1061,31 +1271,46 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     }
     if (hasVision && getContext().readOnly) { announce(lang.readonly, true); return; }
     const ctx = getContext();
-    const localMirror = !hasVision && !presentation && !sharedLesson && mode !== 'search' && !!ctx.play && isMirrorCommand(text);
-    if (localMirror && (ctx.readOnly || ctx.play.reference)) { announce(lang.readonly,true); return; }
+    const direct = !hasVision && !presentation && !sharedLesson && !reviewing && mode !== 'search' && !!ctx.play;
+    const localMirror = direct && isMirrorCommand(text);
+    // Only complete an immediately preceding local alignment question.
+    // A free-form reply is sent to the model verbatim, without a guessed verb.
+    const previous = conversationRecords(thread.records());
+    let decision = direct && !localMirror && recognizeLocal?.(text,previous);
+    let instruction = text || lang.visionDefaultPrompt;
+    if (direct && !localMirror && !decision && !retry?.instruction && reply?.frontPrompt) {
+      const followup = reply.frontPrompt + text;
+      const alignment = recognizeLocal?.(followup);
+      if (alignment?.kind === 'align') { decision = alignment; instruction = followup; }
+    }
+    const local = localMirror || !!decision;
+    if (local && decision?.kind !== 'playback' && (ctx.play.reference || ctx.readOnly && decision?.kind !== 'inspect')) { announce(lang.readonly,true); return; }
+    if (staged?.resumeTicket) { announce(lang.resumeGroup,true); return; }
     if (localMirror && staged) { announce(lang.resolveFirst,true); return; }
-    if (!localMirror && (!key.value.trim() || !model.value.trim())) { showConfig(true); announce(lang.configure); return; }
-    if (!localMirror && provider.value === 'custom' && !baseUrl.value.trim()) { showConfig(true); announce(lang.customUrlRequired,true); baseUrl.focus(); return; }
+    if (!local && (!key.value.trim() || !model.value.trim())) { showConfig(true); announce(lang.configure); return; }
+    if (!local && provider.value === 'custom' && !baseUrl.value.trim()) { showConfig(true); announce(lang.customUrlRequired,true); baseUrl.focus(); return; }
     if (hasVision && !providerSupportsVision(provider.value)) { showConfig(true); announce(lang.visionUnsupported, true); provider.focus(); return; }
     // A playbook transaction cannot be built upon; it is confirmed or dropped first.
     if (staged && (!staged.stackable || hasVision)) { announce(lang.resolveFirst, true); return; }
     if (staged?.selectTurns && selectedGroups.size !== turnsOf(staged).length) { announce(lang.updateGroupsFirst,true); return; }
-    if (!localMirror) setModelConnection(readConnection());
+    if (!local) setModelConnection(readConnection());
     releaseMoment();
     const requestScope = getContext().scope;
     const control = new AbortController();
     pending = control;
     const visionPages = hasVision ? attachments.slice() : null;
     if (hasVision) { attachments = []; attachmentsView(); }
-    const instruction = text || lang.visionDefaultPrompt;
     activeInstruction = instruction; lastError = null; targetCandidates = []; runState = 'running';
     runNumber++;
     readingDuringRequest = false;
     config.hidden = true; reply = null; outputView(); updateButtons();
     announce(hasVision ? lang.visionScouting : lang.loading);
     try {
-      const response = localMirror
-        ? await onRequest({prompt:instruction,mode:'edit',localMirror:true,signal:control.signal,locale:getLocale()})
+      const response = local
+        ? await onRequest({prompt:instruction,mode:'edit',signal:control.signal,locale:getLocale(),
+            ...(localMirror ? {localMirror:true} : {localCommand:true,previous,
+              ...(retry?.routeChoice && {routeChoice:retry.routeChoice}),
+              ...(retry?.resolvedIds && {reviewPlayerIds:retry.resolvedIds})})})
         : hasVision
         ? await onVisionImport({
             pages: visionPages,
@@ -1125,7 +1350,7 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
             },
           })
         : await onRequest({prompt:instruction, mode, provider:provider.value, protocol:protocol.value, baseUrl:provider.value === 'custom' ? baseUrl.value.trim() : '', model:model.value.trim(),
-            apiKey:key.value.trim(), signal:control.signal, locale:getLocale(), previous:conversationRecords(thread.records()),
+            apiKey:key.value.trim(), signal:control.signal, locale:getLocale(), previous,
             ...(reviewing ? {reviewPlayerIds:reviewDraft.playerIds} : {}),
             onEvent(event) { if (pending === control && !control.signal.aborted && requestScope === getContext().scope) recordEvent(event); },
             onTool(name, args) {
@@ -1138,7 +1363,23 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
         if (visionPages) for (const page of visionPages) { if (page?.canvas) { page.canvas.width = 0; page.canvas.height = 0; page.canvas = null; } }
         return;
       }
+      if (local) recordEvent({type:'tool',name:'local_command'});
       const result = displayReply(response);
+      // Choices are produced by the local resolver only. Model text cannot
+      // introduce command controls or pre-authorize a later write.
+      if (!local) { delete result.choices; delete result.frontPrompt; }
+      delete result.repeatQuery;
+      if (local && acceptsPlayerChoice(decision) && result.kind === 'clarify' && result.candidates?.length)
+        result.repeatQuery = {instruction,ids:result.resolvedIds || []};
+      if (['preview','answer'].includes(result.kind) && !visionPages) {
+        let verified = false;
+        for (let i=trace.length-1; i>=0 && trace[i].run === runNumber; i--) {
+          const entry = trace[i];
+          const trial = entry.step === 'preview_edit' || entry.step === 'preview_actions';
+          if (trial && !entry.issue) verified = true;
+          if (verified && entry.issue && (trial || entry.step === 'validation')) entry.recovered = true;
+        }
+      }
       lastError = null;
       clarification = result.kind === 'clarify' ? result.message : '';
       if (result.kind === 'clarify' && Array.isArray(result.candidates)) targetCandidates = result.candidates.slice(0,40);
@@ -1148,8 +1389,11 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
       } else {
         if (visionPages) for (const page of visionPages) { if (page?.canvas) { page.canvas.width = 0; page.canvas.height = 0; page.canvas = null; } }
         const record = thread.add({instruction, kind:result.kind, summary:result.summary || result.message || '', message:result.message, operations:result.operations,
+          ...(local && result.kind === 'answer' && result.playerIds ? {playerIds:result.playerIds,routeIds:result.routeIds} : {}),
           ...(result.transactionId ? {transactionId:result.transactionId} : {}), ...(result.kind === 'edit' ? {status:TURN_STATUS.applied} : {})});
         if (result.kind === 'edit') lastAppliedTurns = [record];
+        if (result.kind === 'clarify' || result.kind === 'answer' && !result.action && (staged || result.highlights))
+          rememberObservation(result,record);
       }
       reply = result; runState = result.kind === 'preview' ? 'preview' : result.kind === 'clarify' ? 'clarify' : 'complete';
       if (result.kind === 'answer' && result.highlights) onHighlight?.(result.highlights);
@@ -1157,7 +1401,12 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
         // A successful navigation can display another play before this request
         // settles. Equal text in that play still belongs to a different draft.
         if (requestScope === scope) {
-          if (promptText() === draft) { reviewDraft = null; setPrompt(''); }
+          if (promptText() === draft) {
+            // The search example applies to this request. A follow-up about
+            // the field must see the pending diagram again.
+            if (mode === 'search' && result.kind === 'search') selectedMode = 'auto';
+            reviewDraft = null; setPrompt('');
+          }
         } else {
           const source = sessions.get(requestScope);
           if (source?.prompt === draft) { source.prompt = ''; source.reviewDraft = null; }
@@ -1165,7 +1414,6 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
       }
       updatePromptHint();
       announce(result.kind === 'search' ? lang.matches + ' · ' + result.items.length : result.kind === 'preview' ? lang.previewReady : lang.resultReady, false, true);
-      if (clarification && !readingDuringRequest) prompt.focus({preventScroll:true});
     } catch (error) {
       if (visionPages && !destroyed && requestScope === getContext().scope) {
         attachments = [...visionPages, ...attachments];
@@ -1186,6 +1434,7 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     } finally {
       if (pending === control) {
         pending = null; activeInstruction = ''; updateButtons(); outputView({showReply:true});
+        focusReply(requestFocus,fromChoice);
         readingDuringRequest = false;
       }
     }
@@ -1211,7 +1460,8 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
   }
   async function add(index, element) {
     const item = reply?.items?.[index];
-    if (!item || item.adding || catalogItemAdded(item) || getContext().readOnly) return;
+    if (staged) { announce(copy().resolveBeforeAdd,true); return; }
+    if (pending || applying || continuing || !item || item.adding || catalogItemAdded(item) || getContext().readOnly) return;
     const previous = reply;
     element.disabled = true;
     // Preserve an in-flight import across unrelated editor repaints.
@@ -1235,8 +1485,18 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     const b = event.target.closest('button[data-ba]');
     if (!b || b.disabled) return;
     const action = b.dataset.ba;
+    if (['local-suggestion','choose-target'].includes(action) && expireObservations()) {
+      outputView(); announce(copy().choiceChanged,true); return;
+    }
     if ((pending || applying || continuing) && ['apply','discard','rehearse','compare','revert','update-groups','retry','continue','undo','import-prev','import-next','import-focus'].includes(action)) return;
     if (action === 'open') open();
+    else if (action === 'local-suggestion') {
+      if (pending || applying || continuing || attachments.length || presentation || sharedLesson || getContext().readOnly) return;
+      const {instruction,expected,routeChoice,resolvedIds} = reply?.choices?.[Number(b.dataset.index)] || {};
+      const intent = instruction && recognizeLocal?.(instruction);
+      if (expected && JSON.stringify(expected) !== JSON.stringify(intent)) { announce(copy().choiceChanged,true); return; }
+      if (['align','exchange'].includes(intent?.kind)) void send({instruction,mode:'edit',edited:true,routeChoice,resolvedIds});
+    }
     else if (action === 'view-board' && staged && !pending && !applying) {
       panel.classList.add('ba-collapsed');
       actionView(copy()); button('jump-preview')?.focus({preventScroll:true});
@@ -1290,6 +1550,13 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     else if (action === 'choose-target') {
       const candidate = targetCandidates[Number(b.dataset.targetIndex)];
       if (candidate) {
+        if (pending || applying || continuing || attachments.length) return;
+        const query = reply?.repeatQuery;
+        if (query && acceptsPlayerChoice(recognizeLocal?.(query.instruction))) {
+          const resolvedIds = [...new Set([...query.ids,candidate.id])];
+          void send({instruction:query.instruction,mode:'edit',edited:true,resolvedIds});
+          return;
+        }
         onSelectTarget?.(candidate.id); onHighlight?.([candidate.id]);
         thread.add({instruction:copy().selectedTarget + ' ' + candidate.label,kind:'answer',playerIds:[candidate.id],summary:copy().targetReady});
         if (!promptText().trim()) setPrompt(copy().continueSelected);
@@ -1388,6 +1655,7 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     }
     else if (action === 'apply' && staged && !selectionChanged() && !getContext().readOnly && !sharedLesson) {
       const preview = staged;
+      const catalog = reply?.kind === 'search' ? reply : null;
       const chosenImports = Array.isArray(preview.importPlays) ? [...selectedImportPlays].sort((a, b) => a - b) : undefined;
       if (chosenImports && !chosenImports.length) { announce(copy().visionSelectAtLeastOne, true); return; }
       panel.classList.remove('ba-collapsed');
@@ -1399,12 +1667,19 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
         lastError = null;
         panel.classList.remove('ba-collapsed');
         // A rebased proposal comes back as a fresh preview and waits for another confirmation.
-        if (result.kind === 'preview') { stage(result); reply = result; runState = 'preview'; }
+        if (result.kind === 'preview') {
+          stage(result);
+          if (preview.resumeSelection) selectedGroups = new Set(preview.resumeSelection);
+          reply = catalog || result; runState = 'preview';
+        }
         else {
           lastAppliedTurns = stagedTurns.slice();
           settleStaged(TURN_STATUS.applied, result);
           staged = null; selectedImportPlays = new Set(); activeImportIndex = 0;
-          reply = result; runState = 'applied';
+          // Keep independently authorized search cards usable after the
+          // pending edit settles. Only the receipt owns the undo checkpoint.
+          reply = catalog ? {...result,kind:'search',items:catalog.items} : result;
+          runState = 'applied';
           q('.ba-trace').open = false;
         }
         announce(result.kind === 'preview' ? copy().groupsUpdated : appliedLabel(copy()), false, result.kind !== 'preview');
@@ -1429,8 +1704,26 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
       updateButtons(); outputView(); announce(applied === false ? copy().undoExpired : copy().undone);
       if (applied !== false) prompt.focus({preventScroll:true});
     } else if (['edit','search','route-edit'].includes(action)) {
-      const lang = copy(), example = action === 'route-edit' ? lang.routeEditExample : lang[action + 'Example'];
-      const replace = [lang.editExample,lang.searchExample,lang.routeEditExample].includes(promptText());
+      const lang = copy(), options = examples();
+      const samples = {edit:options.edit || lang.editExample, search:lang.searchExample, 'route-edit':options.route || lang.routeEditExample};
+      if (action === 'edit' && options.chooser && !attachments.length && !presentation &&
+          !pending && !applying && !continuing && recognizeLocal?.(options.chooser)?.kind === 'chooseDefense') {
+        const draft = promptText().trim();
+        const explicit = recognizeLocal(draft)?.kind === 'align';
+        const completed = options.chooser+' '+draft;
+        const plain = !explicit && draft && recognizeLocal(completed)?.kind === 'align';
+        const example = selectedMode !== 'auto' && Object.values(samples).includes(draft);
+        selectedMode = 'auto';
+        if (example && !explicit) setPrompt('');
+        if (explicit || plain) {
+          // The coach has already named a front. Use it unchanged instead of
+          // appending a conflicting sample. Preserve the text on any failure.
+          if (plain) setPrompt(completed);
+          void send();
+        } else void send({instruction:options.chooser,mode:'edit',edited:true});
+        return;
+      }
+      const example = samples[action], replace = Object.values(samples).includes(promptText());
       if (compose(example,{append:!replace})) {
         selectedMode = action === 'route-edit' ? 'edit' : action;
         clarification = ''; updateButtons();
@@ -1514,13 +1807,18 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     if (lastError) lastError.edited = true;
     coveredDraft = ''; updateButtons();
   }
-  ordinaryPrompt.addEventListener('input', editDraft);
-  coveredPrompt.addEventListener('input', editDraft);
+  for (const input of [ordinaryPrompt, coveredPrompt]) {
+    input.addEventListener('input', editDraft);
+    input.addEventListener('compositionstart', () => { composing = true; updateButtons(); });
+    const finish = () => { if (composing) { composing = false; updateButtons(); } };
+    input.addEventListener('compositionend', finish);
+    input.addEventListener('blur', finish);
+  }
   provider.addEventListener('change', () => { key.value = ''; baseUrl.value = ''; model.value = MODEL_PROVIDER_PRESETS[provider.value].defaultModel; syncModelOptions(true); updateReadyBanner(); key.focus(); });
   for (const field of [model, key]) field.addEventListener('input', updateReadyBanner);
   root.addEventListener('keydown', event => {
     if (!presentation || event.key !== 'Tab') event.stopPropagation();
-    if (event.isComposing || event.keyCode === 229) return;
+    if (event.isComposing || event.keyCode === 229 || (composing && event.target === prompt)) return;
     if (event.key === 'Escape') { event.preventDefault(); close(); }
     if (event.target === prompt && event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); if (!pending) void send(); }
   });
@@ -1559,6 +1857,32 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
   function destroy() { destroyed = true; clearAttachments(); unsubscribeConnection(); resize?.disconnect(); win.removeEventListener('resize', syncPanelLayout); close({clear:true}); root.remove(); }
   mount(host);
   function refreshPreview() { if (staged) outputView(); }
+  // Keep a group together across play changes, including later turns that
+  // refer to new objects in earlier ones. No old apply callback is retained.
+  function suspendPreview() {
+    const handle = staged;
+    if (!handle.suspend) { discardStaged(true,TURN_STATUS.stale); return; }
+    const ticket = handle.suspend();
+    const selection = handle.resumeSelection || [...selectedGroups];
+    suspended.set(scope,{ticket,turns:handle.turns,changes:handle.changes,records:stagedTurns,selection});
+    staged = null; stagedTurns = [];
+    if (reply === handle) reply = null;
+    handle.discard?.();
+    expireObservations();
+  }
+  function restoreSuspended() {
+    if (staged || applying || !suspended.has(scope) || scope!==getContext().scope) return;
+    const {ticket,turns,changes,records,selection} = suspended.get(scope);
+    suspended.delete(scope);
+    const controller = new AbortController();
+    stagedTurns = records;
+    selectedGroups = new Set(turns.map((_,i)=>i)); groupError = '';
+    staged = {kind:'preview',turns,changes,resumeTicket:ticket,resumeSelection:selection,
+      isVisible:()=>false, suspend:()=>ticket, discard:()=>controller.abort(),
+      apply:()=>onRequest({resumeTicket:ticket,locale:getLocale(),signal:controller.signal})};
+    if (!reply || reply.kind !== 'search') reply = staged;
+    runState = 'preview';
+  }
   function saveSession() {
     if (scope == null) return;
     sessions.set(scope,{thread,reply:reply?.kind === 'preview' ? null : reply,trace,runNumber,clarification,selectedMode,prompt:promptText(),reviewDraft,lastError,lastAppliedTurns,targetCandidates});
@@ -1569,7 +1893,7 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     // Trusted host navigation may be the result of this very request. Keep its
     // signal alive so the acknowledged navigation result can settle in the new scope.
     if (!adopting) { continuing = null; cancel(); clearAttachments(); }
-    if (staged && !movingTransaction) discardStaged(true,TURN_STATUS.stale);
+    if (staged && !movingTransaction) suspendPreview();
     saveSession();
     const saved = sessions.get(next);
     reviewOpen = false; reviewDraft = saved?.reviewDraft;
@@ -1601,5 +1925,17 @@ export function createBoardAssistant({host, getContext, onRequest, onVisionImpor
     if (submit) void send();
     return true;
   }
-  return {mount, presentIn, setSharedLesson, refresh, refreshLayout:syncPanelLayout, refreshPreview, open, openReview, openSettings, close, destroy, adoptScope, notifyTransaction, compose, isServerConfigured: () => serverReady()};
+  // Expose only flags. A closed panel and drafts on other plays still belong
+  // to this page, and the active session's cached prompt may be out of date.
+  function getReloadState() {
+    const otherDraft = [...sessions].some(([id,session]) => id !== scope && session.prompt?.trim());
+    return {
+      applying: !!(applying || continuing),
+      pending: !!(pending || recognition || attachingFiles),
+      preview: !!staged || !!suspended.size, activePreview: !!staged,
+      draft: !!(attachments.length || promptText().trim() || otherDraft),
+      credential: !!key.value.trim(),
+    };
+  }
+  return {mount, presentIn, setSharedLesson, refresh, refreshLayout:syncPanelLayout, refreshPreview, open, openReview, openSettings, close, destroy, adoptScope, notifyTransaction, compose, getReloadState, isServerConfigured: () => serverReady()};
 }

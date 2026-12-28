@@ -1,0 +1,134 @@
+import { canonical } from './assistant-json.js';
+import { routeDepthYards } from './field-metrics.js';
+
+// A choice carries a private snapshot of its routes, never an operation from
+// model prose. Recompute all candidates before accepting a click on a draft.
+export function chooseAssignment(operation, source, destination, {player,other,en,instruction,choice}) {
+  const targets = destination.length ? destination : [null];
+  const clarify = (english,chinese) => ({kind:'clarify',message:en?english:chinese});
+  if (source.length * targets.length > 8) return clarify(
+    'There are many paths. Specify one by its player, direction and depth.',
+    '可选路线较多，请用球员、方向和深度说明要调整的路线。');
+  const label = (owner,r,i) => {
+    const type = r.kind === 'block' ? (en?'Block':'阻挡') : (en?'Route':'路线');
+    const depth = Number(routeDepthYards(r.points.at(-1).y).toFixed(1));
+    return owner.label + ' ' + type + ' ' + (i+1) + ' · ' + depth + (en?' yd':' 码');
+  };
+  const choices = [];
+  for (const [i,from] of source.entries()) for (const [j,to] of targets.entries()) {
+    const routeChoice = canonical([operation,from,to]);
+    if (choice === routeChoice)
+      return {kind:'edit',operations:[{...operation,routeId:from.id,...(to && {otherRouteId:to.id})}]};
+    const parts = [];
+    if (source.length>1) parts.push(label(player,from,i));
+    if (destination.length>1) parts.push(label(other,to,j));
+    choices.push({label:parts.join(' ↔ '),instruction,routeChoice,resolvedIds:[player.id,other.id]});
+  }
+  if (choice) return clarify('The paths changed. Please select again.','路线已发生变化，请重新选择。');
+  return {...clarify('Which assignment should change? Depth is measured from the line. During overlapping routes, rehearsal follows the first active one.',
+    '要调整哪条路线？码数为终点相对争球线的深度。若多条路线同时启动，演练会跟随第一条。'),choices};
+}
+
+// The assignment moves; the destination player's marker, identity, roster,
+// motion, ball and pre-existing alternatives stay where they were.
+function reject(code, message) {
+  throw Object.assign(Error(message), {code:'assignment.' + code});
+}
+
+function slot(play, playerId, routeId, {required = true} = {}) {
+  const owner = play.players.find(p => p.id === playerId);
+  if (!owner) reject('owner', 'Both players must exist on this diagram.');
+  const owned = play.routes.filter(route=>route.playerId === owner.id);
+  const options = owned.filter(route => ['route','block'].includes(route.kind) &&
+    (routeId ? route.id === routeId : !route.optional));
+  if (options.length > 1) reject('ambiguous', 'Multiple assignments. Specify which route or block ID belongs to each player.');
+  if (!options.length && (required || routeId)) reject('missing', owner.label + ' has no matching route or block. To give a route to an unassigned player use copy or move.');
+  const motions = owned.filter(route=>route.kind === 'motion' && !route.optional);
+  if (motions.length > 1) reject('motion', 'Select a single active pre-snap motion before exchanging assignments.');
+  return {owner, route:options[0], motion:motions[0]};
+}
+
+const close = (a,b) => Math.hypot(a.x - b.x, a.y - b.y) <= .01;
+const motionEnd = slot => slot.motion ? slot.motion.delay + slot.motion.duration : 0;
+const outside = n => n < -1e-6 || n > 100.000001;
+const bounded = n => Math.min(100,Math.max(0,n));
+
+function reanchor(from, to, {makeId, op, renderConcept, center}) {
+  const {route} = from;
+  const start = to.motion?.points.at(-1) || to.owner;
+  const origin = route.points[0];
+  const anchor = {x:start.x, y:start.y};
+  const follows = from.motion && close(origin, from.motion.points.at(-1)) && route.delay >= motionEnd(from);
+  const delay = route.delay - (follows ? motionEnd(from) : 0) + motionEnd(to);
+  if (delay > 10) reject('delay', 'The destination motion would push the assignment past the 10-second start limit.');
+  const result = {...route, id:to.route?.id ?? (op.mode === 'move' ? route.id : makeId()),
+    playerId:to.owner.id, optional:to.route?.optional ?? route.optional, delay,
+    color:route.color === from.owner.color ? to.owner.color : route.color};
+  // Explicit concepts carry their measured break relative to the LOS, including
+  // inside/outside on opposite sides. Hand-drawn runs carry their displacement.
+  let points, adapted = false;
+  if (op.geometry === 'landmarks') {
+    points = [anchor, ...route.points.slice(1)];
+    delete result.intent;
+  } else if (route.intent && op.geometry !== 'relative' && Math.abs(anchor.x-center) >= .01) {
+    points = renderConcept(route.intent,anchor);
+  } else {
+    const flip = !op.geometry && route.kind === 'route' && Math.abs(anchor.x-center) >= .01 && (anchor.x-center)*(origin.x-center) < 0;
+    const offsets = route.points.slice(1).map(point => ({
+      x:(point.x-origin.x)*(flip ? -1 : 1), y:point.y-origin.y,
+    }));
+    // Keep the direction of hand-drawn cuts. If the receiving player is
+    // closer to the boundary, scale each axis once rather than flattening
+    // individual corners against the sideline.
+    const fit = axis => offsets.reduce((factor,delta,index) => {
+      if (op.geometry || route.blockTargets?.[index] || !delta[axis]) return factor;
+      const room = delta[axis] > 0 ? 100 - anchor[axis] : anchor[axis];
+      return Math.min(factor, room / Math.abs(delta[axis]));
+    }, 1);
+    const scaleX = fit('x'), scaleY = fit('y');
+    adapted = scaleX < .999999 || scaleY < .999999;
+    points = [anchor, ...offsets.map((delta,i) => {
+      const target = route.blockTargets?.[i];
+      if (target) return route.points[i+1];
+      return {x:anchor.x + delta.x * scaleX, y:anchor.y + delta.y * scaleY};
+    })];
+    delete result.intent;
+  }
+  if (route.blockTargets?.includes(to.owner.id)) reject('target', 'A player cannot block their own marker.');
+  const clipped = points.some(p => outside(p.x) || outside(p.y));
+  if (clipped && op.geometry === 'relative')
+    reject('boundary','A translated waypoint would be outside the field. Use landmarks or adjust the route.');
+  result.points = points.map(({x,y}) => ({x:bounded(x),y:bounded(y)}));
+  // A vertical stem can survive even when a lateral cut disappears at the
+  // sideline. Do not present that different route as a successful exchange.
+  if (!op.geometry && route.kind === 'route' && ['x','y'].some(axis =>
+    route.points.some(p => Math.abs(p[axis]-origin[axis]) > .01) &&
+    result.points.every(p => Math.abs(p[axis]-anchor[axis]) <= .01)))
+    reject('boundary', 'The new alignment would erase a route break. Use landmarks or adjust the marker.');
+  if (!result.points.some(point => !close(point,anchor)))
+    reject('boundary', 'This exchange would collapse a route. Retain its field landmarks or adjust the route.');
+  return {route:result, clipped, adapted};
+}
+
+export function exchangeRoutes(play, op, makeId, renderConcept, center = 50) {
+  const swapping = op.mode === 'swap';
+  const from = slot(play, op.playerId, op.routeId);
+  const to = slot(play, op.otherPlayerId, op.otherRouteId, {required:swapping});
+  if (from.owner.id === to.owner.id || from.owner.side !== to.owner.side)
+    reject('different', 'Choose two different players on the same side.');
+  if (!swapping && to.route && !op.otherRouteId)
+    reject('occupied', 'The destination already has an assignment. Specify otherRouteId to replace it or swap both routes.');
+  if (op.mode === 'copy' && !to.route && play.routes.length >= 100) reject('limit', 'Route limit reached.');
+  const settings = {makeId, op, renderConcept, center};
+  // Plan both transformations before writing either one, even on a private draft.
+  const incoming = reanchor(from, to, settings);
+  const outgoing = swapping ? reanchor(to, from, settings) : null;
+  if (to.route) play.routes[play.routes.indexOf(to.route)] = incoming.route;
+  else play.routes.push(incoming.route);
+  if (outgoing) play.routes[play.routes.indexOf(from.route)] = outgoing.route;
+  if (op.mode === 'move') play.routes.splice(play.routes.indexOf(from.route), 1);
+  return {routeId:incoming.route.id, clippedAtBoundary:!!(incoming.clipped || outgoing?.clipped),
+    adapted:!!(incoming.adapted || outgoing?.adapted),
+    limitedPlayerIds:[incoming,outgoing].filter(path=>path?.adapted || path?.clipped).map(path=>path.route.playerId),
+    replaced:!!to.route && !swapping};
+}
