@@ -1,5 +1,6 @@
+import { syncCoverage } from './defense-impact.js';
 import { z } from './vendor/assistant-zod.js';
-import { COLORS, clone, mirrorPlay, motionFollowerPoints, movePlayer, setBallHolder, snapToMotionEnd, uid } from './model.js';
+import { COLORS, blockRouteAtPositions, clone, mirrorPlay, motionFollowerPoints, movePlayer, setBallHolder, snapToMotionEnd, uid } from './model.js';
 import { spaceMaddenLine } from './madden-model.js';
 import { linkRosterPlayer, personnelAssignments } from './board-personnel.js';
 import { LEAGUE_SIZES, getPlayLeague } from './game-formats.js';
@@ -18,7 +19,8 @@ const shape = z.enum(['circle', 'square', 'triangle']);
 const routeKind = z.enum(['route', 'block', 'motion', 'pass']);
 const count = z.union(LEAGUE_SIZES.map(value => z.literal(value)));
 const playerFields = { label: z.string().max(10), name: z.string().max(80), x: coordinate, y: coordinate, side, color, shape, rosterId: z.string().max(100) };
-const routeFields = { kind: routeKind, color, smooth: z.boolean(), endCap: z.enum(['arrow', 'bar', 'dot']), optional: z.boolean(), delay: z.number().min(0).max(10), duration: z.number().min(.2).max(10), points };
+const routeFields = { kind: routeKind, color, smooth: z.boolean(), endCap: z.enum(['arrow', 'bar', 'dot']), optional: z.boolean(), delay: z.number().min(0).max(10), duration: z.number().min(.2).max(10), points,
+  blockTargets:z.array(id.nullable()).min(1).max(199).describe('For an existing block, one opponent ID or null per leg. Keep null for free movement. Set separately from geometry or kind changes.') };
 const zoneFields = { x: coordinate, y: coordinate, rx: z.number().min(1).max(50), ry: z.number().min(1).max(50), color, label: z.string().max(80) };
 const annotationFields = { x: coordinate, y: coordinate, text: z.string().max(200) };
 const patch = fields => z.strictObject(fields).partial().refine(value => Object.keys(value).length > 0, 'An update must include at least one field.');
@@ -103,6 +105,7 @@ export function prepareWaypointMove(play, routeId, index) {
     move(at) {
       route.points[index] = at;
       for (const { follower, points } of origins) follower.points = motionFollowerPoints(follower.kind, points, at);
+      syncCoverage(play);
     }
   };
 }
@@ -169,6 +172,19 @@ function syncMotionLinks(play, route, before, retiming = false) {
 
 function updateRoute(play, route, fields) {
   const before = clone(route);
+  if (has(fields,'blockTargets')) {
+    if (route.kind !== 'block' || has(fields,'points') || has(fields,'kind') ||
+        fields.blockTargets.length !== route.points.length-1)
+      fail('Choose one target or free waypoint for each leg of an existing block without changing the path.');
+    const owner = find(play.players,route.playerId,'Player');
+    const opponents = new Map(play.players.filter(p => p.side !== owner.side).map(p => [p.id,p]));
+    const targets = fields.blockTargets.filter(Boolean);
+    if (targets.some(id => !opponents.has(id)) || new Set(targets).size !== targets.length)
+      fail('Choose distinct opposing players for the block targets.');
+    // Keep free steps (e.g. the pass set) and refresh fallback contacts so
+    // removing a defender later cannot restore a previous opponent's location.
+    route.points = blockRouteAtPositions({...route,blockTargets:fields.blockTargets}, id => opponents.get(id)).points;
+  }
   Object.assign(route, clone(fields));
   if (has(fields, 'points') || before.kind !== route.kind) {
     delete route.intent; delete route.blockTargets; delete route.stagedBlock;
@@ -222,7 +238,12 @@ export function runEditorPlayCommand(play, input, { idFactory = uid, roster = []
     if (play.zones.length >= 60) fail('Zone limit reached.');
     const zone = { id: idFactory(), x: op.x, y: op.y, rx: op.rx, ry: op.ry, color: op.color ?? COLORS.zone, label: op.label ?? '' };
     play.zones.push(zone); result.createdId = zone.id;
-  } else if (op.kind === 'zone_update') Object.assign(find(play.zones, op.zoneId, 'Zone'), op.patch);
+  } else if (op.kind === 'zone_update') {
+    const zone = find(play.zones, op.zoneId, 'Zone');
+    // The coach has customized this area. Treat it as independent artwork.
+    if (Object.keys(op.patch).some(key => op.patch[key] !== zone[key])) delete zone.coverageRouteId;
+    Object.assign(zone, op.patch);
+  }
   else if (op.kind === 'annotation_add') {
     if (play.annotations.length >= 100) fail('Annotation limit reached.');
     const annotation = { id: idFactory(), x: op.x, y: op.y, text: op.text };
@@ -263,6 +284,7 @@ export function runEditorPlayCommand(play, input, { idFactory = uid, roster = []
     if (!matches.length) fail('No uniquely matching starter assignments are available for this play.');
     for (const { marker, player } of matches) linkRosterPlayer(marker, player);
   }
+  syncCoverage(play);
   return result;
 }
 
@@ -277,7 +299,7 @@ const labels = {
 const fieldLabels = {
   label:['位置名称','Role'],name:['姓名','Name'],side:['攻防方','Side'],color:['颜色','Color'],shape:['图形','Shape'],x:['横向位置','Horizontal position'],y:['纵向位置','Vertical position'],
   kind:['路线类型','Line type'],smooth:['平滑曲线','Smooth curve'],endCap:['终点形状','End cap'],optional:['备选路线','Optional route'],delay:['启动延迟','Delay'],duration:['持续时间','Duration'],
-  points:['路线节点','Waypoints'],rx:['横向半径','Horizontal radius'],ry:['纵向半径','Vertical radius'],text:['文字','Text'],title:['战术名称','Title'],category:['分类','Category'],
+  blockTargets:['阻挡分段','Block legs'],points:['路线节点','Waypoints'],rx:['横向半径','Horizontal radius'],ry:['纵向半径','Vertical radius'],text:['文字','Text'],title:['战术名称','Title'],category:['分类','Category'],
   personnel:['人员组','Personnel'],notes:['教练说明','Coach notes'],favorite:['收藏','Favorite'],passAt:['出手时间','Throw time'],arriveAt:['接球时间','Arrival time'],
 };
 export function describeEditorPlayCommand(op, locale = 'zh') {

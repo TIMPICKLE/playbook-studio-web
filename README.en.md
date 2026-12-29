@@ -235,12 +235,15 @@ Home design, the board assistant, matchup analysis and visual import share a bro
 
 On desktop, open the **AI assistant** tab on the right or float the panel over the field. On phones, tap **AI** in the bottom bar. Preview and rehearse proposed edits before you apply them.
 
+- **Check the catch before teaching the play.** On the original Mesh sample, send `Change Y to an 8 yard dig, start later by 4 seconds`. Choose **Inspect**. The ball arrives at 3 seconds, 1.2 seconds before Y starts. Keep the quick throw or draft new timing. [Try the play check](docs/AI_GUIDE.en.md#play-check)
 - **Try it without a key.** Open the original Flood sample and send `Add defense 3-4`, `Swap Y and Z routes` and `Show Y and Z routes` separately. Check the front and routes in the same [pending preview](docs/AI_GUIDE.en.md#try-it-without-an-api-key).
-- **Keep refining the play.** Add another request before applying. If you change which turns to keep, choose **Update preview**. Switch plays and come back on the same page, then choose **Preview again** to check the whole group. Select **Apply** when ready. One undo reverses the group. [How to resume or undo changes](docs/AI_GUIDE.en.md#continuous-conversation-and-drafts)
+- **Keep refining the play.** Add another request before applying. If you change which turns to keep, choose **Update preview** or **Update and rehearse**. Switch plays and come back on the same page, then choose **Preview again** to check the whole group. Select **Apply** when ready. One undo reverses the group. [How to resume or undo changes](docs/AI_GUIDE.en.md#continuous-conversation-and-drafts)
 - **Connect a model** to describe a team-specific alignment, or try “Have the OL zone block left” or “Duplicate this play.” Check players, paths and timing in the preview before applying.
 - **Rehearse and teach.** Adjust speed, zoom the field, search the Madden library or use Coach Film Room to find key frames, compare depth and prepare lessons on your device.
 
-![Docked Board AI assistant panel showing the readiness banner, three-item safety strip, and quick-start prompt pills](docs/assets/readme/ai-board-assistant.webp)
+![Mesh paused at 3 seconds with QB and Y highlighted. The play check flags the 1.2-second gap before Y starts.](docs/assets/readme/coach-check-en.jpg)
+
+Send `Check this play` to inspect the current diagram or pending preview. A new front flags blocking assignments that need new targets. On a phone, use **See field** and **Back to answer** to check highlighted routes. The header tracks saved play data and pending AI edits separately. Resolve drafts before reloading.
 
 ### 2. AI matchup analysis (zero-key brief + conditional scenarios)
 

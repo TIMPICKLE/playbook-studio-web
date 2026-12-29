@@ -929,8 +929,8 @@
     ],
     "success": "能在本地复盘里定位间距和传球，拖动分隔线比较镜像，并在应用后恢复原阵型。",
     "successEn": "You can inspect spacing and timing, compare the mirror with the original, then apply and undo the edit.",
-    "tip": "预览阶段用「放弃」，应用之后用「撤销改图」。需要模型回答时，再到「模型设置」填写自己的连接信息。",
-    "tipEn": "Discard cancels a pending preview. Undo play edit reverts an applied change. Configure a provider in Model settings only for model responses.",
+    "tip": "看完视频，在原始 Mesh 上试一遍。发送「Y 改成 8 码 dig，晚启动 4 秒」。点「查看问题」定格在 3 秒，确认球比 Y 起跑早到 1.2 秒。试过「调整方案」后可放弃整组预览。",
+    "tipEn": "After the video, open the original Mesh and send “Change Y to an 8 yard dig, start later by 4 seconds”. Inspect the 3 s frame. The ball arrives 1.2 s early. Try Draft adjustment, then discard the preview.",
     "title": "预览并撤销整套镜像",
     "en": "Preview and undo a mirror edit",
     "duration": 57.2

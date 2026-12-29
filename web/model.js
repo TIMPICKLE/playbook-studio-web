@@ -1,3 +1,4 @@
+import { coverageRoutes } from './defense-impact.js';
 import { array, choice, fail, id, text, uid, unique } from './model-values.js';
 import { appendDepthGroups, defaultDepthChart, validateDepthChart } from './depth-model.js';
 import { BUILT_IN_FORMATIONS, DEFENSE_FORMATIONS, LEAGUE_SIZES, defaultCategoryFor, defaultPersonnelFor, resolveFormation } from './game-formats.js';
@@ -116,7 +117,7 @@ function starterDefenses() {
   cover3.favorite = true;
   for (const [label, x, y] of [['CB', 14, 27], ['FS', 50, 20], ['SS', 80, 27], ['W', 25, 49], ['M', 48, 46], ['S', 72, 49]]) {
     const p = cover3.players.find(p => p.label === label && !cover3.routes.some(r => r.playerId === p.id));
-    if (p) { cover3.routes.push({ id: uid(), playerId: p.id, points: [{ x: p.x, y: p.y }, { x, y }], kind: 'route', color: '#88bfff', smooth: false, endCap: 'arrow', delay: 0, duration: 3, optional: false }); cover3.zones.push({ id: uid(), x, y, rx: label === 'CB' || label === 'FS' || label === 'SS' ? 16 : 12, ry: 12, color: '#88bfff', label: label === 'CB' || label === 'FS' || label === 'SS' ? 'DEEP ⅓' : 'UNDER' }); }
+    if (p) { cover3.routes.push({ id: uid(), playerId: p.id, points: [{ x: p.x, y: p.y }, { x, y }], kind: 'route', color: '#88bfff', smooth: false, endCap: 'arrow', delay: 0, duration: 3, optional: false }); cover3.zones.push({ id: uid(), coverageRouteId:cover3.routes.at(-1).id, x, y, rx: label === 'CB' || label === 'FS' || label === 'SS' ? 16 : 12, ry: 12, color: '#88bfff', label: label === 'CB' || label === 'FS' || label === 'SS' ? 'DEEP ⅓' : 'UNDER' }); }
   }
   cover3.notes = '三名防守者负责纵深，各守三分之一；下层覆盖者保护短传区域。示例区域仅作教学示意。';
   const blitz = makePlay({ title: 'Nickel Blitz · 槽位冲传', formation: 'Nickel', book: 'defense' }); blitz.category = '冲传';
@@ -225,7 +226,9 @@ export function preparePlayerTranslation(play, ids) {
   const selected = new Set(ids);
   const players = play.players.filter(player => selected.has(player.id));
   const routes = play.routes.filter(route => selected.has(route.playerId));
-  const origins = [...players, ...routes.flatMap(route => route.points)].map(point => ({ point, x: point.x, y: point.y }));
+  const paths = new Set(routes.map(r => r.id));
+  const zones = (play.zones || []).filter(z => paths.has(z.coverageRouteId));
+  const origins = [...players, ...zones, ...routes.flatMap(route => route.points)].map(point => ({ point, x: point.x, y: point.y }));
   const left = -Math.min(...origins.map(p => p.x)), right = 100 - Math.max(...origins.map(p => p.x));
   const top = -Math.min(...origins.map(p => p.y)), bottom = 100 - Math.max(...origins.map(p => p.y));
   const intents = routes.filter(route => route.intent).map(route => ({ route, intent: route.intent }));
@@ -518,7 +521,18 @@ export function validatePlay(p) {
     }
     return { id: id(r.id), playerId: r.playerId, points, kind: choice(r.kind, ['route', 'block', 'motion', 'pass'], '路线类型'), color: col(r.color), smooth: !!r.smooth, endCap: choice(r.endCap, ['arrow', 'bar', 'dot'], '路线终点'), delay, duration: num(r.duration, .2, 10, '路线时长'), optional: !!r.optional, ...(r.kind === 'block' && r.stagedBlock === true ? { stagedBlock: true } : {}), ...(blockTargets ? { blockTargets } : {}), ...(intent ? { intent } : {}) };
   }), '路线');
-  const zones = unique(array(p.zones, 60, '区域').map(z => ({ id: id(z.id), x: num(z.x, 0, 100, '区域横坐标'), y: num(z.y, 0, 100, '区域纵坐标'), rx: num(z.rx, 1, 50, '区域半径'), ry: num(z.ry, 1, 50, '区域半径'), color: col(z.color), label: text(z.label, 80, '区域名称') })), '区域');
+  const coverage = coverageRoutes({players,routes});
+  const zones = unique(array(p.zones, 60, '区域').map(z => {
+    const zone = { id: id(z.id), x: num(z.x, 0, 100, '区域横坐标'), y: num(z.y, 0, 100, '区域纵坐标'), rx: num(z.rx, 1, 50, '区域半径'), ry: num(z.ry, 1, 50, '区域半径'), color: col(z.color), label: text(z.label, 80, '区域名称') };
+    // Invalid or duplicate references must never make unrelated artwork
+    // removable. Only trust a unique link at the actual coverage landmark.
+    const end = coverage.get(z.coverageRouteId)?.points.at(-1);
+    if (end && end.x === zone.x && end.y === zone.y) {
+      zone.coverageRouteId = z.coverageRouteId;
+      coverage.delete(z.coverageRouteId);
+    }
+    return zone;
+  }), '区域');
   const annotations = unique(array(p.annotations, 100, '标注').map(a => ({ id: id(a.id), x: num(a.x, 0, 100, '标注横坐标'), y: num(a.y, 0, 100, '标注纵坐标'), text: text(a.text, 200, '标注内容') })), '标注');
   if (!p.ball || (p.ball.holderId !== '' && !playerIds.has(p.ball.holderId))
       || (p.ball.receiverId && (!p.ball.holderId || !playerIds.has(p.ball.receiverId)))

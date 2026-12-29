@@ -28,6 +28,16 @@ Open the **Flood** sample to try two fronts against the same offensive routes.
 
 **Want to adjust as you go?** On the original Flood, open **AI assistant** and send `Add defense 3-4`, `Swap Y and Z routes` and `How many linebackers are there?` separately. The first two edits share one preview. The question checks the count without adding an edit. This example works without a key. If you switch plays and return on the same page, select **Preview again** to review your work, then keep adjusting or select **Apply**. [Try it step by step](AI_GUIDE.en.md#try-it-without-an-api-key) · [Resume or undo edits](AI_GUIDE.en.md#continuous-conversation-and-drafts)
 
+## Check a play before teaching it
+
+Open **AI assistant** on the board. Send `Check this play` to inspect the current diagram or preview. Start on the original Mesh sample without an API key.
+
+1. Send `Change Y to an 8 yard dig, start later by 4 seconds`. Choose **Inspect** to pause at 3 seconds. Should Y receive the ball before moving?
+2. Use **Keep as drawn** for an intentional quick throw or **Draft adjustment** to prepare a revised pass. Review the text before sending. If changing a front clears a block target, choose the new opponent and select **Preview matchup**.
+3. When choosing a subset of turns, select **Update and rehearse**. Choose **Apply** when ready. The header flags pending AI work separately. Resolve it before reloading.
+
+[Practice pressure, coverage, boundaries and pass simulations](AI_GUIDE.en.md#play-check)
+
 ## 5v5 flag football
 
 ![Five-player flag offense and defense alongside existing eleven-player plays](assets/readme/flag5-board.jpg)

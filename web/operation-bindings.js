@@ -75,7 +75,7 @@ export function bindOperation(value, aliases, key) {
     if (!id) throw Error('Unknown local object reference. Create it earlier in this operation group and use a returned binding.');
     return id;
   }
-  if (Array.isArray(value)) return value.map(item => bindOperation(item, aliases, ['targetIds','playerIds'].includes(key) ? 'playerId' : key));
+  if (Array.isArray(value)) return value.map(item => bindOperation(item, aliases, ['targetIds','playerIds','blockTargets'].includes(key) ? 'playerId' : key));
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([field,item]) => [field,bindOperation(item, aliases, field)]));
   return value;
 }

@@ -17,7 +17,7 @@ const end = route => route.delay + route.duration;
 const point = p => Number.isFinite(p.x) && Number.isFinite(p.y);
 const number = n => Number(n.toFixed(1)).toFixed(1);
 
-function closestApproach(sampler, runners, single, calibrated) {
+export function closestApproach(sampler, runners, single, calibrated) {
   const pairs = [];
   for (let i=0; i<runners.length; i++) {
     const a = runners[i];

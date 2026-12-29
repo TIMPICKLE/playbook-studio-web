@@ -1,3 +1,4 @@
+import { passEvidence } from './play-validator.js';
 import { routeDepthYards, UNITS_PER_YARD_X } from './field-metrics.js';
 
 // Measure the last lateral leg, including a wheel's turn before its vertical
@@ -14,9 +15,14 @@ export function routeTurn(points) {
   return {side,fromX:from.x,...(straight && {then:dy < 0 ? 'upfield' : 'back'})};
 }
 
-export function describeTurn(turn, en) {
+export function describeTurn(turn, en, defending = false) {
   const side = turn.side === 'left' ? (en ? 'left' : '向左') : (en ? 'right' : '向右');
   if (!turn.then) return side;
+  if (defending) {
+    const drop = turn.then === 'upfield';
+    if (en) return side + (drop ? ', then drop deeper' : ', then advance toward the offensive backfield');
+    return '先' + side + (drop ? '，再向本方深区回撤' : '，再向进攻后场推进');
+  }
   if (en) return side + (turn.then === 'upfield' ? ', then straight upfield' : ', then straight back');
   return '先' + side + (turn.then === 'upfield' ? '，再向前直跑' : '，再向后直跑');
 }
@@ -45,10 +51,15 @@ export const routeFacts = (route,players) => {
     ...(turn && {turn:{side:turn.side,...(turn.then && {then:turn.then})}})};
 };
 
-function pathSummary(route, facts, en, flag, trial) {
+function pathSummary(route, facts, en, flag, trial, defending) {
   const depth = facts.depthYards.fromLOS;
   const unit = flag ? (en ? ' grid yd' : ' 图示码') : (en ? ' yd' : ' 码');
-  const at = n => n === 0 ? (en ? 'at the line' : '争球线处') : en
+  const movement = offset => defending
+    ? (offset > 0 ? (en ? 'toward the defensive secondary' : '向本方深区回撤') : (en ? 'toward the offensive backfield' : '向进攻后场推进'))
+    : (offset > 0 ? (en ? 'upfield' : '前进') : (en ? 'back' : '后退'));
+  const at = n => n === 0 ? (en ? 'at the line' : '争球线处') : defending
+    ? (en ? Math.abs(n)+unit+(n < 0 ? ' into the offensive backfield' : ' on the defensive side of the line')
+      : (n < 0 ? '进攻后场 ' : '争球线防守侧 ')+Math.abs(n)+unit) : en
     ? Math.abs(n) + unit + (n < 0 ? ' behind the line' : ' beyond the line')
     : '争球线' + (n < 0 ? '后 ' : '前 ') + Math.abs(n) + unit;
   const concept = route.intent?.concept;
@@ -63,15 +74,14 @@ function pathSummary(route, facts, en, flag, trial) {
   }
   if (depth.firstWaypoint != null && !facts.vertical) {
     const offset = facts.depthYards.fromStart.firstWaypoint;
-    const movement = offset > 0 ? (en ? 'upfield' : '前进') : (en ? 'back' : '后退');
     const fromStart = offset !== 0 && depth.start !== 0 && (en
-      ? Math.abs(offset)+unit+' '+movement+' from the start' : '从起点'+movement+' '+Math.abs(offset)+unit);
+      ? Math.abs(offset)+unit+' '+movement(offset)+' from the start' : '从起点'+movement(offset)+' '+Math.abs(offset)+unit);
     parts.push((en ? 'first waypoint ' : '首个节点在') + at(depth.firstWaypoint));
     if (fromStart) parts.push(fromStart);
   }
-  if (facts.turn) parts.push(describeTurn(facts.turn,en));
+  if (facts.turn) parts.push(describeTurn(facts.turn,en,defending));
   // Old diagrams can still carry a concept whose upfield leg was clipped.
-  if (['wheel','post','corner'].includes(concept) && route.points.length === 3 &&
+  if (!defending && ['wheel','post','corner'].includes(concept) && route.points.length === 3 &&
       route.points[1].y - route.points[2].y < .01)
     parts.push(en ? 'No upfield gain after the turn' : '折点后没有继续向前');
   if (trial) {
@@ -83,8 +93,8 @@ function pathSummary(route, facts, en, flag, trial) {
   } else parts.push((en ? 'finish ' : '终点在') + at(depth.end));
   if (facts.vertical && depth.start!==0) {
     const displacement = facts.depthYards.fromStart.end;
-    parts.push(en ? Math.abs(displacement)+unit+(displacement>0?' upfield':' back')+' from the start'
-      : '从起点'+(displacement>0?'前进 ':'后退 ')+Math.abs(displacement)+unit);
+    parts.push(en ? Math.abs(displacement)+unit+' '+movement(displacement)+' from the start'
+      : '从起点'+movement(displacement)+' '+Math.abs(displacement)+unit);
   }
   if (route.delay>0) parts.push(Number(route.delay.toFixed(3))+(en?' s start':' 秒启动'));
   return parts.join(' · ');
@@ -95,28 +105,34 @@ function pathSummary(route, facts, en, flag, trial) {
 function measuredAssignments(play, players, {locale,flag,trial}) {
   const en = locale === 'en';
   const owners = new Map(play.players.map(player=>[player.id,player]));
-  const lines = [], routeIds = [];
+  const lines = [], routeIds = [], summaries = [];
   for (const player of players) {
     const routes = play.routes.filter(r=>r.playerId === player.id && !r.optional && ['route','block'].includes(r.kind));
     const name = player.label.replace(/[\r\n|*]/g,' ').trim();
     if (!routes.length) {
+      summaries.push(name + (en ? ' unassigned' : ' 暂无主任务'));
       lines.push('- **' + name + '** · ' + (en ? 'No active route or block.' : '暂无主路线或阻挡任务。'));
       continue;
     }
     routes.forEach((route,index)=>{
       const label = name + (routes.length === 1 ? '' : ' (' + (index+1) + ')');
-      lines.push('- **' + label + '** · ' + pathSummary(route,routeFacts(route,owners),en,flag,trial));
+      const facts = routeFacts(route,owners), defending = player.side==='defense';
+      lines.push('- **' + label + '** · ' + pathSummary(route,facts,en,flag,trial,defending));
+      const action = route.kind === 'block' ? (en ? 'block' : '阻挡')
+        : facts.turn ? describeTurn(facts.turn,en,defending)
+        : facts.vertical ? (en ? 'straight' : '直线') : (en ? 'route' : '路线');
+      summaries.push(label+' '+action);
       routeIds.push(route.id);
     });
   }
-  return {lines,routeIds};
+  return {lines,routeIds,fieldSummary:summaries.join(' · ')};
 }
 
 export function routeReport(play, players, {locale,flag,staged}={}) {
-  const {lines,routeIds} = measuredAssignments(play,players,{locale,flag});
+  const {lines,routeIds,fieldSummary} = measuredAssignments(play,players,{locale,flag});
   const playerIds = players.map(p=>p.id), en = locale === 'en';
   const title = staged ? (en ? 'Pending preview' : '待应用预览') : (en ? 'Current diagram' : '当前战术');
-  return {kind:'answer',message:'### ' + title + '\n' + lines.join('\n'),playerIds,routeIds,highlights:[...playerIds,...routeIds]};
+  return {kind:'answer',message:'### ' + title + '\n' + lines.join('\n'),fieldSummary,playerIds,routeIds,highlights:[...playerIds,...routeIds]};
 }
 
 // A transfer can change the same assignment more than once. Measure the
@@ -124,13 +140,29 @@ export function routeReport(play, players, {locale,flag,staged}={}) {
 export function trialReport(proposal, {locale,flag,staged}) {
   const {effects,play} = proposal, en = locale === 'en';
   const lines = [], targets = new Set();
+  const lastZone = new Map(effects.filter(e => e.kind==='zone').map(e => [e.zoneIds[0],e]));
   for (const effect of effects) {
-    if (effect.formation || effect.kind==='zone') lines.push('- '+effect.text);
-    if (['route','timing','route_exchange'].includes(effect.kind))
+    if (effect.formation || (effect.kind==='zone' && lastZone.get(effect.zoneIds[0]) === effect &&
+        play.zones.some(zone => zone.id === effect.zoneIds[0]))) lines.push('- '+effect.text);
+    if (['route','timing','route_exchange','move_player','motion'].includes(effect.kind))
       for (const id of effect.playerIds) targets.add(id);
   }
   const players = play.players.filter(p=>targets.has(p.id));
+  for (const player of players) {
+    const motion = play.routes.find(r=>r.kind==='motion' && !r.optional && r.playerId===player.id);
+    if (!motion) continue;
+    const dx = motion.points.at(-1).x-motion.points[0].x;
+    const way = dx===0 ? (en?'in place':'无横移') : dx<0 ? (en?'left':'向左') : (en?'right':'向右');
+    const end = Number((motion.delay+motion.duration).toFixed(2));
+    lines.push('- '+player.label.replace(/[\r\n|*]/g,' ').trim()+(en?' · motion '+way+' until '+end+' s':' · '+way+'预动至 '+end+' 秒'));
+  }
   lines.push(...measuredAssignments(play,players,{locale,flag,trial:true}).lines);
+  const pass = passEvidence(play,locale);
+  if (pass && (pass.playerIds.some(id=>targets.has(id)) || effects.some(e=>e.kind==='pass' || e.kind==='ball_update'))) {
+    if (pass.releaseWarning) lines.unshift('- '+pass.releaseWarning);
+    if (pass.warning) lines.unshift('- '+pass.warning);
+    lines.unshift('- '+pass.text);
+  }
   if (!lines.length) return;
   const limited = effects.filter(effect=>effect.adapted || effect.clippedAtBoundary);
   if (limited.length) {

@@ -46,6 +46,9 @@ export const providerMessages = {
       'assignment.boundary': '平移后的路线会超出球场或缩成一个点。可以指定保留原来的落点再试。',
       'assignment.noBreak': '边线会把这条路线压成直线。请把球员向场内移一些，或改跑向内的路线。',
       'assignment.noDepth': '这个深度已经没有继续前进的空间。请把折点调浅一些。',
+      'assignment.slantDepth': '斜插路线的终点需要在起跑点前方。请增加终点深度或后移起跑点。',
+      'assignment.moveBoundary': '移到球场边界会使一段路线消失。请缩短移动距离或调整路线。',
+      'assignment.motionBoundary': '球场边界没有足够空间完成预动。请换个方向或把球员移向场内。',
       'assignment.occupied': '接收球员已有路线。请说明要替换原路线，还是互换两人的路线。',
       'assignment.target': '阻挡任务不能指向球员自己，请重新指定目标。',
       'assignment.limit': '已达到 100 条路线的上限，请先移除一条路线。',
@@ -104,6 +107,9 @@ export const providerMessages = {
     operationErrors: {
       'assignment.noBreak': 'The sideline would flatten this route into a straight line. Move the player infield or choose an inside break.',
       'assignment.noDepth': 'There is no room to continue upfield at this depth. Move the break closer to the line.',
+      'assignment.slantDepth': 'The slant must finish upfield of the release point. Increase the finish depth or move the player back.',
+      'assignment.moveBoundary': 'The field boundary would erase a leg of the assignment. Move the player less or adjust the path.',
+      'assignment.motionBoundary': 'There is no room for that motion. Change direction or move the player infield.',
     },
   },
 };

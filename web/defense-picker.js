@@ -1,3 +1,4 @@
+import { lostBlockTargets } from './defense-impact.js';
 import { t } from './i18n.js';
 import { clone, escapeHTML as e, validatePlay } from './model.js';
 import { getPlayLeague } from './game-formats.js';
@@ -9,15 +10,19 @@ import { morphPreviewField } from './motion.js';
 
 export const defenseTitle = play => t(play.players.some(p => p.side === 'defense') ? 'editor.defense_reset' : 'editor.defense_add');
 
-function replacementEffects(play, defenders) {
+function replacementEffects(play, defenders, next) {
   const notes = [];
   if (defenders.size) {
     notes.push(t('editor.defense_replace', {count:defenders.size}));
     const routes = play.routes.filter(r => defenders.has(r.playerId)).length;
-    const links = play.routes.reduce((total, route) => defenders.has(route.playerId) ? total :
-      total + (route.blockTargets || []).filter(id => defenders.has(id)).length, 0);
+    const loss = lostBlockTargets(play,next);
+    const links = loss.reduce((total,item) => total + item.count,0);
+    const labels = play.players.filter(player => loss.some(item => item.playerId === player.id)).map(p => p.label);
+    const zones = play.zones.length - next.zones.length;
     if (routes) notes.push(t('editor.defense_routes', {count:routes}));
-    if (links) notes.push(t('editor.defense_targets', {count:links}));
+    if (zones) notes.push(t('editor.defense_zones', {count:zones}));
+    if (next.zones.length) notes.push(t('editor.defense_areas', {count:next.zones.length}));
+    if (links) notes.push(t('editor.defense_targets', {count:links,players:labels.join(' / ')}));
     if ([play.ball.holderId, play.ball.unconfirmedHolderId, play.ball.receiverId].some(id => defenders.has(id)))
       notes.push(t('editor.defense_ball'));
   }
@@ -64,7 +69,7 @@ export function openDefensePicker({openModal, read, settings, commit}) {
     <label class="form-field" hidden><span>${t(count === 5 ? 'editor.defense_flag_group_label' : 'editor.defense_group_label', {count})}</span>
       <input id="defense-groups" maxlength="24" autocomplete="off" spellcheck="false" placeholder="${e(example)}" aria-describedby="defense-status"></label>
     <div id="defense-status" role="status" aria-atomic="true" tabindex="-1"></div>
-    <p id="defense-effects"${reset ? ' class="has-replacement"' : ''}>${e(replacementEffects(play, defenders))}</p>
+    <p id="defense-effects"${reset ? ' class="has-replacement"' : ''}></p>
     <div class="new-formation-preview" inert aria-hidden="true"></div>
   </div>`, `<button type="button" class="button subtle" data-action="close-modal">${t('modal.cancel')}</button>
     <button type="button" class="button primary" id="defense-apply" aria-describedby="defense-effects" disabled>${title}</button>`);
@@ -101,6 +106,7 @@ export function openDefensePicker({openModal, read, settings, commit}) {
     status.classList.remove('is-error');
     status.textContent = [layout.name, layout.source === 'saved' && t('editor.defense_saved'), summary].filter(Boolean).join(' · ');
     groups.removeAttribute('aria-invalid');
+    dialog.querySelector('#defense-effects').textContent = replacementEffects(play, defenders, next);
     previewAlignment(preview, next, settings);
     preview.hidden = false;
     ready = {spec, next, name:layout.name};

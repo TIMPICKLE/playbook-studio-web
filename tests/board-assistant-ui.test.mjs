@@ -404,6 +404,40 @@ test('answer highlights board IDs and handoff acts only after the coach clicks',
   f.assistant.destroy(); await f.win.happyDOM.abort();
 });
 
+test('touch field view follows route-only answers and expires with the diagram', async () => {
+  const play = makePlay({count:11});
+  play.routes = [{id:'route-1',playerId:play.players[0].id,kind:'route',points:[{x:42,y:42},{x:42,y:27}]}];
+  let highlights = ['route-1'], painted;
+  const f = fixture(()=>({kind:'answer',message:'**Straight** to the end zone',highlights}),undefined,undefined,
+    {onHighlight:ids=>{painted=ids;}});
+  f.context.play = play;
+  f.win.happyDOM.setWindowSize({width:390,height:844});
+  f.assistant.refresh();
+  const ask = async () => {f.type('[data-ba-prompt]','Read the route');f.click('send');await flush();};
+  await ask();
+  assert.equal(f.q('[data-ba=view-board]').hidden,false);
+  f.click('view-board');
+  assert.match(f.q('.ba-field-summary').textContent,/Straight to the end zone/);
+  assert.deepEqual(painted,highlights);
+  f.win.happyDOM.setWindowSize({width:1280,height:840});
+  f.win.dispatchEvent(new f.win.Event('resize'));
+  assert.equal(f.q('.ba-panel.ba-collapsed'),null);
+  f.win.happyDOM.setWindowSize({width:390,height:844});
+  f.win.dispatchEvent(new f.win.Event('resize'));
+  play.routes[0].points[1].x = 25;
+  f.click('view-board');
+  assert.equal(f.q('.ba-panel.ba-collapsed'),null);
+  assert.ok(f.q('[data-ba=view-board]').hidden);
+  assert.deepEqual(painted,[]);
+  highlights=['unknown'];
+  await ask();
+  assert.ok(f.q('[data-ba=view-board]').hidden);
+  highlights=[];
+  await ask();
+  assert.ok(f.q('[data-ba=view-board]').hidden);
+  f.assistant.destroy();await f.win.happyDOM.abort();
+});
+
 test('discarded proposals remain structured context for the next instruction', async () => {
   const requests = [], operations = [{kind:'route',playerId:'x',concept:'dig',depthYards:12}];
   const f = fixture(request => {

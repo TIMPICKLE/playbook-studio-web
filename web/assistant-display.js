@@ -106,7 +106,7 @@ export function changeText(text) {
       (_, name, depth, side, end) => ' · ' + concept(name) + ' 路线 · ' + depth + ' 码处' + (side === '向内' ? '内切' : '外切') + '，终点 ' + end + ' 码')
     .replace(/ · route · ([a-z_]+) · break depth (-?[\d.]+) yd · (inside|outside) · end depth (-?[\d.]+) yd/g,
       (_, name, depth, side, end) => ' · ' + concept(name) + ' · break ' + side + ' at ' + depth + ' yd, finish at ' + end + ' yd');
-  return text.replace(/ · (移动站位|move) · x (-?\d+(?:\.\d+)?) (?:码|yd) · y (-?\d+(?:\.\d+)?) (?:码|yd)$/, (_, move, dx, dy) => {
+  return text.replace(/ · (移动站位|move) · x (-?\d+(?:\.\d+)?) (?:码|yd) · y (-?\d+(?:\.\d+)?) (?:码|yd)(?= · |$)/, (_, move, dx, dy) => {
     const en = move === 'move', x = Number(dx), y = Number(dy);
     const parts = en
       ? [x && Math.abs(x) + ' yd ' + (x > 0 ? 'right' : 'left'), y && Math.abs(y) + ' yd ' + (y > 0 ? 'upfield' : 'back')]

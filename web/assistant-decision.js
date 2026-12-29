@@ -1,3 +1,7 @@
+import { routeBreak } from './assistant-schema.js';
+import { measuredRouteBreak, routeCenterX, routeDepthYards } from './assistant-operations.js';
+import { validateTactics } from './play-validator.js';
+import { crossingDefenders } from './defense-impact.js';
 import { compileFormation, formationCatalog } from './formation-layout.js';
 import { isAssignment, isEditIntent, isReadOnlyRequest, recognizeBoardRequest, requestedChanges } from './assistant-language.js';
 export { isReadOnlyRequest, recognizeBoardRequest };
@@ -59,6 +63,15 @@ export function planBoardRequest(decision, context) {
   const clarify = (english,chinese) => ({kind:'clarify',message:en ? english : chinese});
   const edit = operation => ({kind:'edit',operations:[operation]});
   if (decision.kind === 'inspect') {
+    if (decision.validation) {
+      const {issues,pass,unavailable} = context.checks || validateTactics(play,{locale});
+      if (unavailable) return clarify('Open an editable play to check it.', '请打开可编辑战术再校验。');
+      const title = staged ? (en?'Preview check':'预览战术校验') : (en?'Current play check':'当前战术校验');
+      const lines = ['### '+title,pass?.text,...issues.map(row=>'- '+row.text)];
+      if (!issues.length) lines.push(en?'No diagram warnings. Confirm assignments with the team.':'未发现图面异常，请结合本档战术意图确认。');
+      const highlights = [...new Set(issues.flatMap(row=>[...row.playerIds,...row.routeIds]))];
+      return {kind:'answer',message:lines.filter(Boolean).join('\n'),highlights};
+    }
     if (decision.trial) {
       try {
         const plan = compileSteps(decision.trial,context);
@@ -80,6 +93,21 @@ export function planBoardRequest(decision, context) {
       const names = en ? {dl:'DL',lb:'LB',db:'DB',r:'Rushers',total:'Defenders',unclassified:'Role unknown'} :
         {dl:'锋线',lb:'线卫',db:'防守后卫',r:'冲传手',total:'防守球员',unclassified:'位置待确认'};
       const title = staged ? (en ? 'Pending preview' : '待应用预览') : (en ? 'Current diagram' : '当前战术');
+      if (decision.role === 'r') {
+        const crossings = crossingDefenders(play);
+        const ids = [...new Set([...groups.r, ...crossings])];
+        const labels = list => list.map(id => play.players.find(p => p.id === id).label.replace(/[\r\n|*]/g,' ').trim()).join(en ? ', ' : '、');
+        const rows = ['### '+title];
+        if (counts.r) rows.push('**'+(en ? 'Marked rushers ' + counts.r : '标注冲传手 '+counts.r+' 人')+'** · '+labels(groups.r));
+        if (crossings.length) {
+          rows.push('**'+(en ? 'Possible rushers '+crossings.length : '疑似冲传 '+crossings.length+' 人')+'** · '+labels(crossings));
+          rows.push(en ? 'Their primary paths cross the line into the offensive backfield. Confirm the assignments.'
+            : '这些球员的主路线越过争球线进入进攻后场，请确认实际职责。');
+        }
+        if (!ids.length) rows.push(en ? 'No marked rushers or primary paths crossing into the offensive backfield. Rush assignments are unknown.'
+          : '没有冲传手标记或进入进攻后场的越线主路线，暂时无法确定冲传人数。');
+        return {kind:'answer',message:rows.join('\n'),playerIds:ids,highlights:ids};
+      }
       const order = [...new Set([decision.role,...Object.keys(names).filter(k=>counts[k])])];
       const rows = order.map(k=>names[k]+' '+counts[k]+(en ? '' : ' 人'));
       if (counts.unclassified && decision.role!=='total') rows[0] = (en ? 'Identified ' : '已识别') + rows[0];
@@ -91,6 +119,26 @@ export function planBoardRequest(decision, context) {
     return routeReport(play,[...new Set(subjects)],{locale,flag:isFlag5Play(play),staged});
   }
   if (decision.kind === 'sequence') return compileSteps(decision.items,context);
+  if (decision.kind === 'pass' || decision.kind === 'motion') {
+    const {actors,clarification} = resolveActors(decision,context);
+    if (clarification) return clarification;
+    const playerId = actors[0].id;
+    if (decision.kind === 'motion') {
+      const motions = play.routes.filter(r=>r.playerId===playerId && r.kind==='motion' && !r.optional);
+      if (decision.toward==='left' ? actors[0].x===0 : actors[0].x===100)
+        return clarify('Move the player in from the sideline or change direction.', '球员已在边线，请先向场内移动或更换预动方向。');
+      if (motions.length>1) return clarify('Which pre-snap motion should change?', '这名球员有多条预动，请先确认要调整哪一条。');
+      return edit({kind:'motion',playerId,type:decision.type,toward:decision.toward});
+    }
+    const holder = play.players.find(p=>p.id===play.ball.holderId);
+    if (!holder || holder.id===playerId || holder.side!==actors[0].side ||
+        (decision.passer && holder.label.toLowerCase()!==decision.passer.toLowerCase()))
+      return clarify('Check the ball carrier and choose a different teammate to receive the pass.', '请核对持球人，并指定另一名队友接球。');
+    const throwAt = decision.throwAt ?? play.ball.passAt, arriveAt = decision.arriveAt ?? play.ball.arriveAt;
+    if (throwAt>10 || arriveAt<.1 || arriveAt>15 || arriveAt<=throwAt)
+      return clarify('Use a release at 0–10 seconds and a later arrival at 0.1–15 seconds.', '请在 0 至 10 秒出手，到达时间应晚于出手且在 0.1 至 15 秒内。');
+    return edit({kind:'pass',receiverId:playerId,throwAt,arriveAt});
+  }
   if (decision.kind === 'zone') {
     const {actors,clarification} = resolveActors(decision,context);
     if (clarification) return clarification;
@@ -240,10 +288,20 @@ function compileSteps(items, context, steps = [], prefix) {
   for (const [index,item] of items.entries()) {
     const plan = planBoardRequest(item,{...context,play,previous});
     if (plan.kind !== 'edit') return plan;
-    const result = index+1 < items.length ? proposeEdit(play,plan.operations,context) : null;
+    // A motion may temporarily put the old path outside the field. When
+    // this same player immediately receives an explicit new concept, plan
+    // both together. Resolve timing in the following turn from the new anchor.
+    let intermediate = plan.operations;
+    const next = items[index+1];
+    if (item.kind==='motion' && next?.kind==='route' && next.labels && next.depthYards) {
+      const follow = planBoardRequest({...next,delay:undefined},{...context,play,previous});
+      if (follow.kind==='edit' && follow.operations[0].playerId===plan.operations[0].playerId)
+        intermediate = [...plan.operations,follow.operations[0]];
+    }
+    const result = next ? proposeEdit(play,intermediate,context) : null;
     for (const raw of plan.operations) {
       const operation = {...raw};
-      for (const field of ['playerId','otherPlayerId']) {
+      for (const field of ['playerId','otherPlayerId','receiverId']) {
         const slot = slots.get(operation[field]);
         if (!slot) continue;
         prefix ??= nextFormationPrefix(new Set(createOperationAliases(context.play).keys()),'defense');
@@ -326,6 +384,10 @@ function verifyAlignment(decision, wanted, context, proposal, partial) {
 function matchesAssignment(step, op, complete) {
   const {operation:wanted,play} = step;
   if (op.kind!==wanted.kind) return false;
+  if (op.kind==='motion') return op.playerId===wanted.playerId && op.type===wanted.type && op.toward===wanted.toward;
+  if (op.kind==='pass') return op.receiverId===wanted.receiverId &&
+    (step.item?.throwAt==null || op.throwAt===wanted.throwAt) &&
+    (step.item?.arriveAt==null || op.arriveAt===wanted.arriveAt);
   if (op.kind==='zone') return op.playerId===wanted.playerId && op.side===wanted.side && op.preset===wanted.preset;
   const primary = (playerId,routeId) => {
     if (!routeId) return true;
@@ -362,7 +424,7 @@ function bindOpenSteps(items,context,operations,proposal) {
       if (item.presets && !item.presets.includes(actual.preset)) continue;
       const intent = item.presets ? {...item,preset:actual.preset} : item;
       const plan = planBoardRequest(intent,{...context,play,previous});
-      if (plan.kind!=='edit' || !matchesAssignment({operation:plan.operations[0],play},actual,false)) continue;
+      if (plan.kind!=='edit' || !matchesAssignment({item,operation:plan.operations[0],play},actual,false)) continue;
       used.add(i);
       for (const [j,operation] of plan.operations.entries()) {
         const actors = [operation.playerId,operation.otherPlayerId].filter(Boolean);
@@ -376,12 +438,53 @@ function bindOpenSteps(items,context,operations,proposal) {
     if (!found) {
       // No candidate yet. A partial trial can grow, but cannot count as a
       // complete simulation or a submittable group. Expose no scratch IDs.
-      const {labels,mode,preset,presets,side,selector,concept,depthYards} = item;
-      steps.push({item,operation:{kind,labels,mode,preset,presets,side,selector,concept,depthYards},actors:[],at:-1});
+      const {labels,mode,preset,presets,side,selector,concept,depthYards,type,toward,throwAt,arriveAt} = item;
+      steps.push({item,operation:{kind,labels,mode,preset,presets,side,selector,concept,depthYards,type,toward,throwAt,arriveAt},actors:[],at:-1});
       previous = [];
     }
   }
   return {steps,operations:timeline.map(entry=>entry.operation)};
+}
+
+function checkFinalAssignment(item,proposal,index) {
+  const {play,effects} = proposal;
+  const [id] = effects[index].playerIds;
+  if (item.kind==='pass') {
+    const {holderId,receiverId,passAt,arriveAt} = play.ball;
+    const holder = play.players.find(p=>p.id===holderId);
+    if (receiverId!==id || !holder || holder.id===id ||
+        holder.side!==play.players.find(p=>p.id===id)?.side ||
+        (item.passer && holder.label.toLowerCase()!==item.passer.toLowerCase()) ||
+        (item.throwAt!=null && item.throwAt!==passAt) || (item.arriveAt!=null && item.arriveAt!==arriveAt))
+      throw Error('The final play changed the requested receiver or pass timing. Rebuild the preview.');
+    return;
+  }
+  const motions = play.routes.filter(r=>r.playerId===id && !r.optional && r.kind==='motion');
+  const motion = motions[0];
+  if (motions.length!==1 || (motion.points.at(-1).x-motion.points[0].x)*(item.toward==='left'?-1:1)<=0 ||
+      effects.slice(index+1).some(e=>e.kind==='motion' && e.playerIds.includes(id)))
+    throw Error('The requested motion was overwritten or cannot move in the specified direction.');
+}
+
+// For free-form plans an editor action may have changed a previously
+// accepted concept. Check the actual final landmark, side and snap timing.
+// An explicit later exchange or new assignment supersedes that request.
+function verifyFinalRoute(step,index,proposal) {
+  const {play,effects} = proposal, [actor] = effects[index].playerIds;
+  const expected = step.operation, id = effects[index].routes.find(r=>r.kind==='route' && r.playerId===actor)?.id;
+  const route = play.routes.find(r=>r.playerId===actor && r.id===id && !r.optional && r.kind==='route');
+  if (!route || route.intent?.concept!==expected.concept)
+    throw Error('The final play no longer has the requested primary route.');
+  const start = route.points[0], end = route.points.at(-1);
+  const landmark = expected.concept==='slant' ? end : route.points[1];
+  const side = measuredRouteBreak(start.x,end.x,routeCenterX(play.players));
+  const motion = play.routes.find(r=>r.playerId===actor && r.kind==='motion' && !r.optional);
+  const anchor = motion?.points.at(-1);
+  if (anchor && (Math.hypot(anchor.x-start.x,anchor.y-start.y)>.01 || route.delay+1e-9<motion.delay+motion.duration))
+    throw Error('Start the route at the end of the requested motion.');
+  if (expected.concept!=='screen' && (Math.abs(routeDepthYards(landmark.y)-effects[index].depthYards)>.0051 ||
+      (side!=='left' && side!=='right' && side!==routeBreak(expected))))
+    throw Error('The final break or depth changed. Check the route after motion and movement.');
 }
 
 function verifySteps(steps, operations, proposal, partial, closed, context) {
@@ -393,6 +496,10 @@ function verifySteps(steps, operations, proposal, partial, closed, context) {
     const index = step.item.kind === 'align'
       ? verifyAlignment(step.item,step.operation,context,proposal,partial)
       : step.at ?? operations.findIndex((op,i)=>!matched.has(i) && matchesAssignment(step,op,closed));
+    if (index<0 && !partial && step.item.kind==='pass')
+      throw Error('Check the requested receiver, throw and arrival time on the final play.');
+    if (index<0 && !partial && step.item.kind==='motion')
+      throw Error('Include the requested motion for the correct player, direction and type.');
     if (index<0 && !partial && step.item.kind==='zone')
       throw Error('Assign the requested zone and field side to the specified defender. Use the formation bindings for a new player.');
     if (index<0 && !partial) throw Error(step.item.kind==='exchange'
@@ -404,6 +511,23 @@ function verifySteps(steps, operations, proposal, partial, closed, context) {
       if (index>=0 && last.has(id) && (last.get(id)<0 || index<=last.get(id)))
         throw Error('Preview dependent route assignments in the order requested by the coach.');
       last.set(id,index);
+    }
+    if (index>=0 && proposal && ['route','timing'].includes(step.operation.kind)) {
+      const later = steps.slice(steps.indexOf(step)+1).filter(next=>next.actors.includes(step.operation.playerId));
+      if (!later.some(next=>['route','zone','route_exchange'].includes(next.operation.kind))) {
+        if (step.operation.kind==='route') verifyFinalRoute(step,index,proposal);
+        else if (!later.some(next=>next.operation.kind==='timing')) {
+          const [actor] = proposal.effects[index].playerIds;
+          const route = proposal.play.routes.find(r=>r.playerId===actor && !r.optional && r.kind==='route');
+          if (!route || Math.abs(route.delay-step.operation.delay)>1e-9 || Math.abs(route.duration-step.operation.duration)>1e-9)
+            throw Error('The final route timing changed. Restore the requested start and duration.');
+        }
+      }
+    }
+    if (index>=0 && proposal && ['pass','motion'].includes(step.item.kind)) {
+      // A later operation can overwrite the same player or ball. A valid
+      // intermediate match cannot establish that the final play is correct.
+      checkFinalAssignment(step.item,proposal,index);
     }
     if (index>=0) matched.add(index);
     else remaining.push(step.operation);

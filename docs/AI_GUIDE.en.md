@@ -114,6 +114,30 @@ The requests above run locally. For coaching advice, specific alignments or more
 
 After a model-assisted simulation, expand **Check simulated measurements** when available. The board measures route depth from the line of scrimmage and lateral position from the field centerline. A receiver who finishes closer to the middle can still be well to the right.
 
+### Play check
+
+Send `Check this play` in the board assistant. It checks the current diagram or, when edits are pending, the latest preview. Every diagram edit preview runs these checks locally, even without a model connection.
+
+**Rehearse a Mesh reception**
+
+1. Open the original **Mesh** sample. Send `Change Y to an 8 yard dig, start later by 4 seconds`. Y already waited 0.2 seconds, so the new start is 4.2. The release and arrival remain at 2 and 3 seconds.
+2. Select **Inspect · 3 s**. Find the rings around QB and Y. The ball arrives 1.2 seconds before Y starts, still 1.5 yards behind the line. Also check where RB and Y get closest.
+3. If the quick throw is intentional, choose **Keep as drawn**. You still decide when to apply. To arrange a catch on the move, choose **Draft adjustment**. The example fills in `Pass to Y, release at 4.2 s, arrive at 5.2 s`. It keeps one second of flight and targets the first second of the route. For a catch after the break, rehearse and choose a later time.
+4. Send the draft and check the new catch point. Select **Discard** to end practice without saving. Recheck generated suggestions if the preview changes. Some adjustments draft coaching questions that require a connected model.
+
+![Mesh at the target frame with timing and spacing checks in the right panel](assets/readme/coach-check-en.jpg)
+
+| Drill | Try this on the original sample | Check |
+| --- | --- | --- |
+| Identify possible pressure | On Nickel Blitz, ask `How many rushers?` | Separate role labels from paths. NB, DE, DT and M cross the line. Confirm the actual assignments |
+| Reassign a safety | On Flood add a 3–4, then send `Assign FS to the right deep half` and `Assign FS to the middle deep third` | Only the new linked area remains. Replacing the defense clears linked areas and preserves independent artwork |
+| Restore blocking targets | On a 3–4 with targeted blocks, send `Reset defense 4-3` | Choose a new opponent for each affected leg and select **Preview matchup**. Free legs remain intact. Apply and undo as one group |
+| Check a short slant | On Flood, send `Change X to a 2 yard slant` | The break is at 1.2 yards, the finish at 2. Watch the sideline when moving or swapping. Reposition if a break would disappear |
+| Cut after motion | On Flood, send `Y jet motion left, then change Y to an 8 yard dig` | Y starts at the motion endpoint and breaks inside 8 yards from the line |
+| Simulate only | On Flood, send `Only simulate swap Y and Z routes, then pass to Y, release at 2.5 s, arrive at 3.5 s` | Check QB → Y, both times and the catch point. The diagram stays unchanged |
+
+The check looks at personnel on each drawn side, overlapping alignments, multiple primary assignments, route shape, motion continuity, pass timing, blocking and coverage links. It samples runners on each side every 0.1 seconds and flags the closest pair below 0.5 yards on an eleven-player field or 1% of the diagram width on other formats. Grid yards are illustrative. A crossing, a partial unit or an early catch may be intentional. These checks cannot establish rules compliance, predict a completion or rule out contact.
+
 ### Instructions to try
 
 | Goal | Example instruction | What to inspect |
@@ -185,13 +209,15 @@ If you make other edits after applying a proposal, **Undo play edit** may expire
 
 **Keep editing the preview.** When adjusting players, formations or routes on the current play, send your next change before applying. Closing the assistant leaves the proposal intact. If a request fails, your earlier preview stays available. **Retry instruction** resends the original request and keeps any new text in the composer.
 
-**Keep only some changes.** Use **Undo last step** to remove the most recent edit. To choose several turns, check the ones to keep and select **Update preview**. If a later turn uses a player added earlier, keep both. **Discard** drops the whole pending proposal.
+**Keep only some changes.** Use **Undo last step** to remove the most recent edit. To choose several turns, check the ones to keep and select **Update preview** or **Update and rehearse**. Comparison, playback, checks and application wait for the updated selection. If a later turn uses a player added earlier, keep both. **Discard** drops the whole pending proposal.
 
 **Check another play and come back.** Handle separate requests such as creating or deleting a play before switching. The assistant keeps your diagram edits together. Return to the original play on the same page and select **Preview again**. This checks the entire group against the latest diagram without contacting the model or saving changes. If it succeeds, keep editing or select **Apply**. If there’s a conflict, check what you or a teammate changed, then discard the conflicting proposal and make a fresh request.
 
 **Check which diagram an answer describes.** Open **This play’s conversation** to see each turn’s status. After removing a step, discarding or editing, previous route measurements or player counts may show **Earlier diagram**. Ask again and check for **Current diagram** or **Pending preview**. For repeated labels, check the highlighted player.
 
-**Before you reload.** Conversations, unsent text and pending proposals live on this page. Changing languages reloads it. To keep an edit, cancel the language switch, return to the corresponding play and apply the changes first.
+**Read the field on a phone.** After a route or personnel query, select **See field**. A short summary stays visible. Choose **Back to answer** to continue, or **Return to check** for a frozen check.
+
+**Before you reload.** The header distinguishes saved play data, unapplied turns and unsent text. Browsers that support leave prompts let you cancel a reload.  Conversations, unsent text and pending proposals live on this page. Changing languages reloads it. To keep an edit, cancel the language switch, return to the corresponding play and apply the changes first.
 
 ### Progress checks and process details
 

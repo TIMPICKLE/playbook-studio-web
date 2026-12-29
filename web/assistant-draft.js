@@ -27,7 +27,7 @@ export function hasChangedRoster(steps, roster) {
 const REFERENCES = new Set([
   'playerId','otherPlayerId','nearId','relativeToId','playerIds','targetIds','blockTargets',
   'holderId','unconfirmedHolderId','receiverId','objectId','routeId','otherRouteId','routeIds',
-  'zoneId','annotationId',
+  'zoneId','annotationId','coverageRouteId',
 ]);
 function rewrite(value, ids, field) {
   if (!ids.size) return value;

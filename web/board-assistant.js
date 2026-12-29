@@ -22,7 +22,7 @@ const glyph = name => '<svg viewBox="0 0 24 24" width="18" height="18" fill="non
 const copy = () => getLocale() === 'en' ? en : zh;
 const fmt = (template, vars = {}) => String(template || '').replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''));
 
-export function createBoardAssistant({host, getContext, onRequest, recognizeLocal, onVisionImport, onOpenImport, onAdd, onHighlight, onHandoff, onPanelChange, onSelectTarget}) {
+export function createBoardAssistant({host, getContext, onRequest, recognizeLocal, onVisionImport, onOpenImport, onAdd, onHighlight, onHandoff, onPanelChange, onDraftChange, onSelectTarget}) {
   const doc = host.ownerDocument, win = doc.defaultView;
   const root = doc.createElement('div');
   root.className = 'board-ai';
@@ -126,7 +126,8 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
   let targetCandidates = [];
   let runState = 'idle', activeInstruction = '', lastError = null, lastAppliedTurns = [], floatingRequested = false;
   let staged = null, stagedTurns = [], selectedGroups = new Set(), groupError = '';
-  let reviewOpen = false, reviewRows = [], reviewIndex = 0, releaseReview, reviewDraft;
+  let fieldAnswer = null, draftLabel = '';
+  let reviewOpen = false, reviewRows = [], reviewIndex = 0, releaseReview, reviewDraft, checkDraft;
   let attachments = [], attachingFiles = false, selectedImportPlays = new Set(), activeImportIndex = 0;
   loadConnection(getModelConnection());
   const serverReady = () => !!getContext().serverConfigured;
@@ -191,7 +192,7 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
   function displayReply(result) {
     const clean = row => {
       const next = {...row};
-      for (const field of ['message','summary','measurements']) if (field in next) next[field] = readable(row[field]);
+      for (const field of ['message','summary','measurements','fieldSummary']) if (field in next) next[field] = readable(row[field]);
       return next;
     };
     const next = clean(result);
@@ -382,6 +383,7 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
   }
   function updateButtons() {
     const lang = copy(), running = !!pending;
+    notifyDraft(lang);
     const mode = button('clear-mode'); mode.hidden = selectedMode === 'auto' || !config.hidden || sharedLesson;
     mode.textContent = selectedMode === 'auto' ? '' : lang[selectedMode] + ' ×';
     mode.setAttribute('aria-label', lang.clearMode);
@@ -525,16 +527,45 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
   // The only commit controls live outside the scrolling conversation. Changing
   // the selection requires a fresh preview, never an implicit write.
   const selectionChanged = () => !!staged?.selectTurns && selectedGroups.size !== turnsOf(staged).length;
+  function highlightedPlayers() {
+    if (!onHighlight || reply?.kind !== 'answer' || !Array.isArray(reply.highlights) || !reply.highlights.length) return [];
+    const {play,previewPlay} = getContext(), board = staged ? previewPlay : play;
+    const ids = new Set(reply.highlights);
+    for (const route of board?.routes || []) if (ids.has(route.id)) ids.add(route.playerId);
+    return (board?.players || []).filter(player => ids.has(player.id));
+  }
+  function showField(fromAnswer = false) {
+    if (!root.classList.contains('ba-docked') || pending || applying || continuing || sharedLesson || presentation || !config.hidden || selectionChanged()) return;
+    if (expireObservations()) { outputView(); return; }
+    fieldAnswer = fromAnswer && highlightedPlayers().length ? reply : null;
+    if (!staged && !fieldAnswer) return;
+    if (fieldAnswer) onHighlight(fieldAnswer.highlights);
+    panel.classList.add('ba-collapsed');
+    actionView(copy());
+    button(fieldAnswer ? 'return-answer' : 'jump-preview')?.focus({preventScroll:true});
+  }
   function actionView(lang) {
-    if (!staged || sharedLesson || !config.hidden) panel.classList.remove('ba-collapsed');
-    button('view-board').hidden = !staged || sharedLesson || !config.hidden;
-    button('view-board').disabled = !!(pending || applying || continuing);
+    notifyDraft(lang);
+    const players = highlightedPlayers(), changed = selectionChanged();
+    staged?.setSelectionPending?.(changed);
+    const show = !sharedLesson && config.hidden && !presentation && (!!staged || players.length > 0);
+    if (!show || changed) panel.classList.remove('ba-collapsed');
+    if (!isBoardView() || !players.length || fieldAnswer !== reply) fieldAnswer = null;
+    button('view-board').hidden = !show;
+    button('view-board').disabled = !!(changed || pending || applying || continuing);
     actions.replaceChildren();
     actions.hidden = true;
     if (sharedLesson || !config.hidden) return;
     const busy = !!(pending || applying || continuing);
-    if (staged) {
-      const visible = staged.isVisible?.() !== false, changed = selectionChanged();
+    if (fieldAnswer) {
+      const summary = doc.createElement('span');
+      summary.className = 'ba-field-summary';
+      summary.textContent = readable(fieldAnswer.fieldSummary || output.querySelector('.ba-answer :is(p,li,dd)')?.textContent)
+        || [lang.highlighted,...players.map(player => readable(player.label))].join(' · ');
+      actions.append(summary, pill('return-answer',lang.returnAnswer));
+      actions.setAttribute('aria-label',lang.highlighted);
+    } else if (staged) {
+      const visible = staged.isVisible?.() !== false;
       const imports = staged.importPlays?.length || 0, total = imports || stagedTurns.length;
       const count = imports ? selectedImportPlays.size : selectedGroups.size;
       const selected = imports || changed ? fmt(lang.selectedCount, {count,total}) : fmt(lang.pendingCount, {count});
@@ -563,6 +594,99 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
   function appliedLabel(lang) {
     return reply?.turns?.length > 1 ? fmt(lang.appliedTurns, {count:reply.turns.length}) : lang.applied;
   }
+  const keptChecks = new WeakSet();
+  function checkView(preview,busy) {
+    const {pass,issues} = preview.checks, en = getLocale()==='en';
+    const details = doc.createElement('details'), summary = doc.createElement('summary');
+    details.className = 'ba-checks';
+    details.open = !!issues.length && !keptChecks.has(preview);
+    details.classList.toggle('ba-checks-warn',!!issues.length);
+    summary.textContent = (en?'Play check · ':'战术校验 · ')+(keptChecks.has(preview) ? (en?'Kept for review':'已保留原方案')
+      : issues.length ? (en?issues.length+' to review':issues.length+' 项待核对') : (en?'No diagram warnings':'未发现图面异常'));
+    details.append(summary);
+    const ready = () => {
+      if (pending || applying || continuing || attachingFiles || attachments.length || recognition || sharedLesson ||
+          presentation || !config.hidden || selectionChanged() || staged!==preview || !preview.reviewPlay?.()) {
+        announce(copy().reviewChanged,true); return false;
+      }
+      return true;
+    };
+    function control(action,text,fn) {
+      const b = pill(action,text,busy);
+      b.addEventListener('click',event=>{ event.stopPropagation(); if (ready()) fn(); });
+      return b;
+    }
+    function focus(row) {
+      releaseMoment();
+      const done = onHighlight?.([...row.playerIds,...row.routeIds],row.time);
+      if (done===false) { announce(copy().reviewBusy,true); return; }
+      if (typeof done==='function') releaseReview = done;
+      const compare = button('compare');
+      if (compare) { compare.setAttribute('aria-pressed','false'); compare.textContent = copy().compare; }
+      if (root.classList.contains('ba-floating')) {
+        panel.classList.add('ba-review-moment');
+        button('expand').textContent = row.time.toFixed(1)+(en?' s · Return to check':' 秒 · 返回校验');
+        button('expand').focus({preventScroll:true});
+      } else showField();
+      announce(readable(row.text),false,true);
+    }
+    function checkRow(row,isPass) {
+      const item = doc.createElement('div'), text = doc.createElement('p');
+      item.dataset.check = isPass?'pass':row.code;
+      text.textContent = readable(row.text);
+      item.append(text);
+      if (row.playerIds.length && onHighlight) item.append(control('check-focus',
+        (isPass ? (en?'Catch point':'查看接球点') : (en?'Inspect':'查看问题'))+' · '+Number(row.time.toFixed(2))+' s',()=>focus(row)));
+      if (!isPass && !getContext().readOnly) {
+        if (row.code==='block-target' && preview.retarget) {
+          const play = preview.reviewPlay(), actor = play.players.find(p=>p.id===row.playerIds[0]);
+          const route = play.routes.find(r=>r.id===row.routeIds[0]);
+          const targets = play.players.filter(p=>p.side!==actor.side && !route.blockTargets?.includes(p.id)).sort((a,b)=>a.x-b.x);
+          if (targets.length) {
+            const select = doc.createElement('select');
+            select.disabled = busy;
+            select.setAttribute('aria-label',readable(row.text));
+            const option = (value,text) => {
+              const o = doc.createElement('option'); o.value = value; o.textContent = text; select.append(o);
+            };
+            option('',en?'Choose opponent':'重选阻挡目标');
+            targets.forEach((p,i)=>option(p.id,readable(p.label)+(en?' · #'+(i+1)+' from left':' · 左起第 '+(i+1)+' 人')));
+            const apply = control('check-target',en?'Preview matchup':'预览对位',()=>{
+              try {
+                const next = preview.retarget(row,select.value);
+                stage(displayReply(next)); reply = staged; runState = 'preview'; lastError = null;
+                updateButtons(); outputView({showReply:true});
+              } catch (error) { announce(readable(error?.message,copy().reviewChanged),true); }
+            });
+            apply.disabled = true;
+            select.addEventListener('change',()=>{apply.disabled = !select.value || busy;});
+            item.append(select,apply);
+          }
+        } else item.append(control('check-adjust',en?'Draft adjustment':'调整方案',()=>{
+          releaseMoment(); selectedMode = 'auto';
+          const suggestion = readable(row.prompt);
+          if (checkDraft && promptText()===checkDraft.text) setPrompt(checkDraft.original);
+          const original = promptText();
+          if (compose(suggestion,{append:true})) {
+            checkDraft = {source:preview.checks,text:promptText(),original};
+            announce(copy().reviewDraft,false,true);
+          }
+        }));
+      }
+      details.append(item);
+    }
+    for (const row of issues) checkRow(row,false);
+    if (pass) checkRow(pass,true);
+    const note = doc.createElement('small');
+    note.textContent = en?'Based on the rehearsal. Confirm tactical intent before applying.':'依据演练图面检查，请结合战术意图确认。';
+    details.append(note);
+    if (issues.length) details.append(control('check-keep',en?'Keep as drawn':'保留原方案',()=>{
+      releaseMoment(); keptChecks.add(preview); outputView();
+      q('.ba-checks summary')?.focus({preventScroll:true});
+      announce(en?'Preview unchanged. Apply separately to save.':'预览已保留，仍需点击应用才会写入。');
+    }));
+    output.append(details);
+  }
   function stagedView(lang) {
     const visible = staged.isVisible?.() !== false, busy = !!(pending || applying || continuing);
     const heading = doc.createElement('h3');
@@ -571,6 +695,7 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
     const title = reply === staged ? lang.previewTitle : lang.pendingTitle;
     heading.textContent = stagedTurns.length > 1 ? title + ' · ' + fmt(lang.turnCount, {count:stagedTurns.length}) : title;
     output.append(heading);
+    if (visible && staged.checks && !selectionChanged() && staged.reviewPlay?.()) checkView(staged,busy);
     if (!visible || getContext().readOnly) {
       const notice = doc.createElement('p');
       notice.className = 'ba-notice';
@@ -701,7 +826,7 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
         appendChange(text, readable(turn.summary || turn.instruction, lang.previewTitle));
         label.append(check,text); item.append(label); list.append(item);
       });
-      const hint = doc.createElement('small'); hint.textContent = lang.groupHint;
+      const hint = doc.createElement('small'); hint.textContent = selectionChanged() ? lang.previewOutdated : lang.groupHint;
       const error = doc.createElement('p'); error.className = 'ba-group-error'; error.setAttribute('role','alert');
       error.textContent = !selectedGroups.size ? lang.groupRequired : groupError; error.hidden = !error.textContent;
       fieldset.append(list, hint, error); output.append(fieldset);
@@ -713,11 +838,14 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
       }
       output.append(list);
     }
-    if (staged.revert) output.append(pill('revert', lang.revert, busy || selectionChanged()));
-    if (visible && staged.rehearse) output.append(pill('rehearse', lang.rehearse, busy));
+    const changed = selectionChanged(), blocked = busy || changed;
+    if (staged.revert) output.append(pill('revert', lang.revert, blocked));
+    if (visible && staged.rehearse) output.append(changed
+      ? pill('update-rehearse',lang.updateRehearse,busy || !selectedGroups.size || !!getContext().readOnly)
+      : pill('rehearse',lang.rehearse,busy));
     if (visible && staged.compare) {
       const comparing = !!staged.isComparing?.();
-      const compareBtn = pill('compare', comparing ? lang.exitCompare : lang.compare, busy);
+      const compareBtn = pill('compare', comparing ? lang.exitCompare : lang.compare, blocked);
       compareBtn.setAttribute('aria-pressed', String(comparing));
       output.append(compareBtn);
     }
@@ -985,6 +1113,7 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
     if (instance) {
       instance.onresult = instance.onerror = instance.onend = null;
       instance.abort();
+      notifyDraft(copy());
     }
   }
   function cancel({record = true} = {}) {
@@ -996,7 +1125,7 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
     activeInstruction = ''; readingDuringRequest = false; stopSpeech(); updateButtons(); announce(); outputView();
   }
   function reset() {
-    reviewOpen = false; reviewDraft = null;
+    reviewOpen = false; reviewDraft = null; checkDraft = null;
     cancel({record:false}); continuing = null; discardStaged(false); clearAttachments(); clarification = ''; selectedMode = 'auto'; reply = null; thread.clear(); sessions.clear(); suspended.clear(); trace = []; runNumber = 0; runState = 'idle'; lastError = null; lastAppliedTurns = []; targetCandidates = [];
     q('.ba-trace').open = false;
     q('.ba-history').open = false;
@@ -1120,7 +1249,10 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
     button('float').hidden = !!presentation || !dockHost || docked || shortDock;
     button('float').textContent = floatingRequested ? copy().dock : copy().float;
     q('.ba-mode-switch').hidden = !!presentation || !dockHost || floating;
-    if ((!docked || !staged) && isBoardView()) { panel.classList.remove('ba-collapsed'); actionView(copy()); }
+    if ((!docked || (!staged && !fieldAnswer)) && isBoardView()) {
+      panel.classList.remove('ba-collapsed');
+      actionView(copy());
+    }
     if (root.parentElement !== parent) {
       const focus = root.contains(doc.activeElement) ? doc.activeElement : null;
       parent.append(root);
@@ -1265,6 +1397,12 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
     const mode = retry?.mode || selectedMode;
     const hasVision = attachments.length > 0 && typeof onVisionImport === 'function';
     if ((!text && !hasVision) || recognition || applying || continuing || attachingFiles) return;
+    if (checkDraft && text===checkDraft.text.trim() &&
+        (checkDraft.source!==staged?.checks || !staged?.reviewPlay?.() || selectionChanged())) {
+      announce(getLocale()==='en'?'This suggestion is from an older preview. Check the play again or edit the draft.'
+        :'这条建议来自旧预览，请重新校验或编辑草稿后再发送。',true);
+      prompt.focus(); return;
+    }
     const reviewing = reviewDraft && text.includes(reviewDraft.prompt);
     if (reviewing && !reviewData().rows.some(row=>JSON.stringify(row)===JSON.stringify(reviewDraft))) {
       reviewView(); announce(lang.reviewChanged,true); return;
@@ -1405,11 +1543,11 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
             // The search example applies to this request. A follow-up about
             // the field must see the pending diagram again.
             if (mode === 'search' && result.kind === 'search') selectedMode = 'auto';
-            reviewDraft = null; setPrompt('');
+            reviewDraft = null; checkDraft = null; setPrompt('');
           }
         } else {
           const source = sessions.get(requestScope);
-          if (source?.prompt === draft) { source.prompt = ''; source.reviewDraft = null; }
+          if (source?.prompt === draft) { source.prompt = ''; source.reviewDraft = null; source.checkDraft = null; }
         }
       }
       updatePromptHint();
@@ -1480,6 +1618,16 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
       if (top >= bounds.top && top < bounds.bottom) button('jump-reply').hidden = true;
     }
   });
+  function playPreview(action) {
+    if (!staged?.[action] || selectionChanged() || staged.isVisible?.() === false) return false;
+    staged[action]();
+    if (root.classList.contains('ba-docked') && (action === 'rehearse' || staged.isComparing?.())) {
+      panel.classList.add('ba-collapsed');
+    }
+    outputView();
+    if (isBoardView()) button('jump-preview')?.focus({preventScroll:true});
+    return true;
+  }
   root.addEventListener('click', event => {
     event.stopPropagation();
     const b = event.target.closest('button[data-ba]');
@@ -1488,7 +1636,7 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
     if (['local-suggestion','choose-target'].includes(action) && expireObservations()) {
       outputView(); announce(copy().choiceChanged,true); return;
     }
-    if ((pending || applying || continuing) && ['apply','discard','rehearse','compare','revert','update-groups','retry','continue','undo','import-prev','import-next','import-focus'].includes(action)) return;
+    if ((pending || applying || continuing) && ['apply','discard','rehearse','compare','revert','update-groups','update-rehearse','retry','continue','undo','import-prev','import-next','import-focus'].includes(action)) return;
     if (action === 'open') open();
     else if (action === 'local-suggestion') {
       if (pending || applying || continuing || attachments.length || presentation || sharedLesson || getContext().readOnly) return;
@@ -1497,9 +1645,10 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
       if (expected && JSON.stringify(expected) !== JSON.stringify(intent)) { announce(copy().choiceChanged,true); return; }
       if (['align','exchange'].includes(intent?.kind)) void send({instruction,mode:'edit',edited:true,routeChoice,resolvedIds});
     }
-    else if (action === 'view-board' && staged && !pending && !applying) {
-      panel.classList.add('ba-collapsed');
-      actionView(copy()); button('jump-preview')?.focus({preventScroll:true});
+    else if (action === 'view-board') showField(true);
+    else if (action === 'return-answer') {
+      panel.classList.remove('ba-collapsed');
+      outputView(); reveal(output,true);
     }
     else if (action === 'jump-preview') {
       if (isBoardView()) { panel.classList.remove('ba-collapsed'); actionView(copy()); }
@@ -1620,36 +1769,34 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
       discardStaged(); lastError = null; runState = 'idle'; panel.classList.remove('ba-collapsed');
       updateButtons(); outputView(); announce(copy().discarded); prompt.focus({preventScroll:true});
     }
-    else if ((action === 'rehearse' || action === 'compare') && staged) {
-      staged[action]?.();
-      if (root.classList.contains('ba-docked') && (action === 'rehearse' || staged.isComparing?.())) {
-        panel.classList.add('ba-collapsed');
-      }
-      outputView();
-      if (isBoardView()) button('jump-preview')?.focus({preventScroll:true});
-    }
-    else if (action === 'update-groups' && selectionChanged() && selectedGroups.size && !getContext().readOnly) {
+    else if (action === 'rehearse' || action === 'compare') playPreview(action);
+    else if ((action === 'update-groups' || action === 'update-rehearse') && selectionChanged() && selectedGroups.size && !getContext().readOnly) {
       panel.classList.remove('ba-collapsed');
       const preview = staged, indices = [...selectedGroups].sort((a,b)=>a-b), oldRecords = stagedTurns.slice();
+      let updated;
       applying = preview; runState = 'previewing'; outputView(); updateButtons();
       Promise.resolve().then(()=>preview.selectTurns(indices)).then(next => {
         if (staged !== preview) return;
         oldRecords.forEach((record,index)=>{if(!indices.includes(index))thread.settle(record,TURN_STATUS.discarded);});
         stagedTurns = indices.map(index=>oldRecords[index]);
         stage(displayReply(next)); reply = staged; runState = 'preview'; lastError = null;
+        updated = staged;
         announce(copy().groupsUpdated);
       }).catch(error=>{if(staged===preview){groupError=readable(error?.message, copy().groupDependency).slice(0,500);runState='preview';announce(groupError,true);}}).finally(()=>{
         if(applying===preview)applying=null;
         if(!destroyed){
-          updateButtons(); outputView();
-          if (scope === getContext().scope && !panel.hidden && config.hidden) {
+          updateButtons();
+          const active = scope === getContext().scope && !panel.hidden && config.hidden && !sharedLesson && !presentation;
+          if (active && action === 'update-rehearse' && updated && staged === updated && playPreview('rehearse')) return;
+          outputView();
+          if (active) {
             reveal(groupError ? q('.ba-group-error') : q('.ba-staged-title'));
             if (doc.activeElement === doc.body) (groupError ? button('update-groups') : button('apply'))?.focus({preventScroll:true});
           }
         }
       });
     }
-    else if (action === 'revert' && staged?.revert && !pending) {
+    else if (action === 'revert' && staged?.revert && !pending && !selectionChanged()) {
       try { stage(displayReply(staged.revert())); lastError = null; runState = 'preview'; outputView(); announce(copy().reverted); }
       catch (error) { announce(error?.message || copy().error, true); }
     }
@@ -1752,16 +1899,11 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
       return;
     }
     const input = event.target.closest('[data-ba-group]');
-    if (!input || !staged?.selectTurns || pending || applying) return;
+    if (!input || !staged?.selectTurns || pending || applying || continuing) return;
     const index = Number(input.dataset.baGroup);
     if (input.checked) selectedGroups.add(index); else selectedGroups.delete(index);
     groupError = '';
-    const changed = selectedGroups.size !== turnsOf(staged).length;
-    reviewView();
-      actionView(copy());
-      const revert = button('revert');
-      if (revert) revert.disabled = changed;
-    const error = q('.ba-group-error'); if(error){error.textContent=!selectedGroups.size?copy().groupRequired:'';error.hidden=!error.textContent;}
+    outputView();
   });
   panel.addEventListener('paste', event => {
     if (!onVisionImport || sharedLesson || pending || applying || getContext().readOnly) return;
@@ -1885,10 +2027,11 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
   }
   function saveSession() {
     if (scope == null) return;
-    sessions.set(scope,{thread,reply:reply?.kind === 'preview' ? null : reply,trace,runNumber,clarification,selectedMode,prompt:promptText(),reviewDraft,lastError,lastAppliedTurns,targetCandidates});
+    sessions.set(scope,{thread,reply:reply?.kind === 'preview' ? null : reply,trace,runNumber,clarification,selectedMode,prompt:promptText(),reviewDraft,checkDraft,lastError,lastAppliedTurns,targetCandidates});
   }
   function switchScope(next, {adopting = false} = {}) {
     if (scope === next) return;
+    panel.classList.remove('ba-collapsed');
     const movingTransaction = adopting && applying && applying === staged;
     // Trusted host navigation may be the result of this very request. Keep its
     // signal alive so the acknowledged navigation result can settle in the new scope.
@@ -1896,7 +2039,7 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
     if (staged && !movingTransaction) suspendPreview();
     saveSession();
     const saved = sessions.get(next);
-    reviewOpen = false; reviewDraft = saved?.reviewDraft;
+    reviewOpen = false; reviewDraft = saved?.reviewDraft; checkDraft = saved?.checkDraft;
     scope = next; thread = saved?.thread || createConversation();
     reply = saved?.reply || null; trace = saved?.trace || []; runNumber = saved?.runNumber || 0;
     clarification = saved?.clarification || ''; selectedMode = saved?.selectedMode || 'auto';
@@ -1927,13 +2070,28 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
   }
   // Expose only flags. A closed panel and drafts on other plays still belong
   // to this page, and the active session's cached prompt may be out of date.
+  function hasOtherDraft() {
+    return [...sessions].some(([id,session]) => id !== scope && session.prompt?.trim());
+  }
+  function hasDraft() { return !!(attachments.length || promptText().trim()); }
+  function notifyDraft(lang) {
+    if (!onDraftChange) return;
+    const count = stagedTurns.length;
+    const label = [
+      staged && (count > 1 ? fmt(lang.unappliedTurns,{count}) : lang.unapplied),
+      pending || recognition || attachingFiles ? lang.inProgress : hasDraft() && lang.unsent,
+      (suspended.size || hasOtherDraft()) && lang.otherDrafts,
+    ].filter(Boolean).join(' · ');
+    if (draftLabel === label) return;
+    draftLabel = label;
+    onDraftChange(label);
+  }
   function getReloadState() {
-    const otherDraft = [...sessions].some(([id,session]) => id !== scope && session.prompt?.trim());
     return {
       applying: !!(applying || continuing),
       pending: !!(pending || recognition || attachingFiles),
       preview: !!staged || !!suspended.size, activePreview: !!staged,
-      draft: !!(attachments.length || promptText().trim() || otherDraft),
+      draft: hasDraft() || hasOtherDraft(),
       credential: !!key.value.trim(),
     };
   }

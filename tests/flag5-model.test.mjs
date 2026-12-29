@@ -122,13 +122,19 @@ test('applying a flag defensive template retains the offense and its passing ass
   const receiver = offense.find(player => player.label === 'X');
   defense.ball.holderId = quarterback.id; defense.ball.receiverId = receiver.id;
   addRoute(defense, 'X', [[25, 40]]);
-  defense.zones.push({id:'old-zone', x:50, y:35, rx:20, ry:10, color:'#88bfff', label:'Old responsibility'});
+  const offenseRoutes = clone(defense.routes);
+  const defender = defense.players.find(p=>p.side==='defense');
+  addRoute(defense,defender.label,[[50,35]]);
+  const coverage = defense.routes.at(-1);
+  assert.equal(coverage.playerId,defender.id);
+  const art = {id:'chalk', x:50, y:35, rx:20, ry:10, color:'#88bfff', label:'Old responsibility'};
+  defense.zones.push({...art,id:'old-zone',coverageRouteId:coverage.id},art);
   const changed = execute(defense, {kind:'formation_apply', formation:'Flag 5 Man'});
   assert.equal(changed.players.length, 10);
   assert.deepEqual(changed.players.filter(player => player.side === 'offense'), offense);
-  assert.deepEqual(changed.routes, defense.routes);
+  assert.deepEqual(changed.routes, offenseRoutes);
   assert.deepEqual(changed.ball, defense.ball);
-  assert.deepEqual(changed.zones, [], 'replaced defenders do not keep their previous coverage zones');
+  assert.deepEqual(changed.zones, [art], 'only the replaced assignment loses its area, even when artwork looks identical');
 });
 
 test('a saved five-plus-five template reuses only its home side when opponents already exist', () => {
