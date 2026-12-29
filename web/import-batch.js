@@ -10,8 +10,11 @@ function copyPlay(source) {
     player.id = players.get(player.id);
     delete player.rosterId;
   }
-  for (const item of [...play.routes, ...play.zones, ...play.annotations]) item.id = uid();
+  const paths = new Map(play.routes.map(route => [route.id,uid()]));
+  for (const item of [...play.zones, ...play.annotations]) item.id = uid();
+  for (const zone of play.zones) if (zone.coverageRouteId) zone.coverageRouteId = paths.get(zone.coverageRouteId);
   for (const route of play.routes) {
+    route.id = paths.get(route.id);
     route.playerId = players.get(route.playerId);
     if (route.blockTargets) route.blockTargets = route.blockTargets.map(id => id === null ? null : players.get(id));
   }

@@ -1,6 +1,7 @@
 import { canonical } from './assistant-json.js';
 import { buildOperations, measuredRouteBreak, routeDepthYards } from './assistant-operations.js';
 import { describeTurn, routeTurn } from './assistant-route-report.js';
+import { UNITS_PER_YARD_X, UNITS_PER_YARD_Y } from './field-metrics.js';
 import { validatePlay } from './model.js';
 import { parseBoardOperations } from './assistant-schema.js';
 import { describeEditorPlayCommand, EDITOR_PLAY_COMMANDS } from './editor-play-commands.js';
@@ -87,6 +88,13 @@ export function proposeEdit(play, operations, { roster = [], formations = [], de
   const language = locale === 'en' ? 'en' : 'zh-CN';
   const lang = labels[language], boundary = boundaryText[language];
   const term = name => terms[name]?.[language === 'en' ? 1 : 0] ?? name;
+  const describeRoute = (route, concept) => [
+    concept,
+    route.points.length > 2 && `${lang.breakDepth} ${route.breakDepthYards} ${lang.yards}`,
+    lang[route.breakTo],
+    route.turn && describeTurn(route.turn, language === 'en'),
+    `${lang.endDepth} ${route.endDepthYards} ${lang.yards}`,
+  ];
   const people = new Map(roster.map(person => [person.id, person]));
   const display = id => {
     const player = play.players.find(item => item.id === id) || result.play.players.find(item => item.id === id);
@@ -95,13 +103,14 @@ export function proposeEdit(play, operations, { roster = [], formations = [], de
   };
   const effects = result.operationChanges.map((step, index) => {
     const operation = step.operation || operations[index];
-    const routes = (step.unchangedRoute ? [step.unchangedRoute] : step.routes).map(route => routeEffect(route, step.centerX));
+    const routes = (step.unchangedRoute ? [step.unchangedRoute, ...step.routes] : step.routes).map(route => routeEffect(route, step.centerX));
     const playerIds = [...new Set([operation.playerId, operation.otherPlayerId, operation.nearId, operation.receiverId, ...(operation.playerIds || []), ...step.players.map(player => player.id)].filter(Boolean))];
     const targetIds = routes.flatMap(route => route.targetIds);
     const effect = { index, kind: operation.kind, playerIds, playerLabels: playerIds.map(display),
       routeIds: [...step.routes.map(route => route.id), ...step.removedRoutes],
-      zoneIds: step.zones.map(zone => zone.id), annotationIds: step.annotations.map(item => item.id),
+      zoneIds: step.zone ? [step.zone.id] : step.zones.map(zone => zone.id), annotationIds: step.annotations.map(item => item.id),
       routes, targetIds, targetLabels: targetIds.map(display) };
+    if (step.limitedRouteIds) effect.limitedRouteIds = step.limitedRouteIds;
     const editorCommand = Object.values(EDITOR_PLAY_COMMANDS).some(command => command.id === operation.kind);
     const descriptions = editorCommand || step.layout || operation.kind === 'route_exchange'
       ? [] : [effect.playerLabels.join(', '), lang[operation.kind]].filter(Boolean);
@@ -127,6 +136,9 @@ export function proposeEdit(play, operations, { roster = [], formations = [], de
       }
       if (step.removedRoutes.length) descriptions.push(en ? 'Removes ' + step.removedRoutes.length + ' paths' : '将移除 ' + step.removedRoutes.length + ' 条原有路线');
       if (step.removedZones.length) descriptions.push(en ? 'Removes ' + step.removedZones.length + ' zones' : '将移除 ' + step.removedZones.length + ' 个区域');
+      if (step.independentZones) descriptions.push(en
+        ? 'Keeps '+step.independentZones+' independent areas. Check their coverage.'
+        : '保留 '+step.independentZones+' 个未绑定区域，请核对防区');
       if (step.removedAnnotations.length) descriptions.push(en ? 'Removes ' + step.removedAnnotations.length + ' notes' : '将移除 ' + step.removedAnnotations.length + ' 个标注');
     } else if (operation.kind === 'route_exchange') {
       const en = language === 'en', [from,to] = effect.playerLabels;
@@ -156,6 +168,11 @@ export function proposeEdit(play, operations, { roster = [], formations = [], de
       if (!step.routes.length && !step.removedRoutes.length) descriptions.push(en?'Assignments unchanged':'路线相同，未发生变化');
     } else if (editorCommand) {
       descriptions.push(describeEditorPlayCommand(operation, language));
+      if (operation.patch?.blockTargets) {
+        const owner = result.play.routes.find(r => r.id === operation.routeId) || play.routes.find(r => r.id === operation.routeId);
+        if (owner) descriptions.push(display(owner.playerId));
+        descriptions.push(operation.patch.blockTargets.map(id => id ? display(id) : (language === 'en' ? 'Free' : '自由移动')).join(' → '));
+      }
       if (effect.playerLabels.length && effect.playerLabels.length <= 3) descriptions.unshift(effect.playerLabels.join(', '));
       if (operation.kind === 'object_remove') {
         const type={player:'players',route:'routes',zone:'zones',annotation:'annotations'}[operation.objectType];
@@ -172,11 +189,7 @@ export function proposeEdit(play, operations, { roster = [], formations = [], de
       effect.depthYards = round(actualDepth);
       effect.endDepthYards = route.endDepthYards;
       effect.breakTo = route.breakTo;
-      descriptions.push(operation.concept || '');
-      if (route.points.length > 2) descriptions.push(`${lang.breakDepth} ${route.breakDepthYards} ${lang.yards}`);
-      descriptions.push(lang[route.breakTo]);
-      if (route.turn) descriptions.push(describeTurn(route.turn,language === 'en'));
-      descriptions.push(`${lang.endDepth} ${route.endDepthYards} ${lang.yards}`);
+      descriptions.push(...describeRoute(route, operation.concept));
       if (operation.depthYards != null) {
         effect.requestedDepthYards = operation.depthYards;
         effect.depthLimited = operation.concept !== 'screen' && Math.abs(actualDepth - operation.depthYards) > 1e-6;
@@ -189,15 +202,31 @@ export function proposeEdit(play, operations, { roster = [], formations = [], de
       descriptions.push(term(operation.scheme), operation.direction ? lang[operation.direction] : '', effect.targetLabels.join(' → '));
     } else if (operation.kind === 'motion') {
       const route = routes.find(item => item.kind === 'motion');
-      descriptions.push(term(operation.type), lang[operation.toward], `${round(Math.abs(route.end.x - route.start.x) / 1.875)} ${lang.yards}`, `${lang.duration} ${route.duration}s`);
+      descriptions.push(term(operation.type), lang[operation.toward], `${round(Math.abs(route.end.x - route.start.x) / UNITS_PER_YARD_X)} ${lang.yards}`, `${lang.duration} ${route.duration}s`);
     } else if (operation.kind === 'move_player') {
       const player = step.unchangedPlayer || step.players[0], previous = step.unchangedPlayer || step.previousPlayers[0];
-      effect.dxYards = round((player.x - previous.x) / 1.875);
-      effect.dyYards = round((previous.y - player.y) / 2);
+      effect.dxYards = round((player.x - previous.x) / UNITS_PER_YARD_X);
+      effect.dyYards = round((previous.y - player.y) / UNITS_PER_YARD_Y);
       effect.forwardYards = effect.dyYards;
       effect.start = { x: previous.x, y: previous.y };
       effect.end = { x: player.x, y: player.y };
       descriptions.push(`x ${effect.dxYards} ${lang.yards}`, `y ${effect.dyYards} ${lang.yards}`);
+      const en = language === 'en';
+      if (step.positionLimited) {
+        effect.positionLimited = true;
+        descriptions.push(en ? 'Player stopped at the field boundary' : '站位已停在球场边界');
+      }
+      if (step.adjustments?.length) {
+        effect.clippedAtBoundary = true;
+        effect.adapted = true;
+        effect.adjustments = step.adjustments.map(({routeId, axis, beforeYards, afterYards}) => {
+          const kind = routes.find(route => route.id === routeId).kind;
+          const span = axis === 'x' ? (en ? 'width' : '横向跨度') : (en ? 'depth' : '纵向跨度');
+          const change = `${round(beforeYards)} → ${round(afterYards)} ${lang.yards}`;
+          descriptions.push(en ? `Field boundary reduced ${lang[kind]} ${span} ${change}` : `受球场边界限制，${lang[kind]}${span}缩短 ${change}`);
+          return {routeId, axis, beforeYards:round(beforeYards), afterYards:round(afterYards)};
+        });
+      }
     } else if (operation.kind === 'timing') {
       const timed = routes.find(item=>item.id===step.routeId) || routes[0];
       descriptions.push(`${lang.delay} ${timed.delay}s`, `${lang.duration} ${timed.duration}s`);
@@ -205,9 +234,31 @@ export function proposeEdit(play, operations, { roster = [], formations = [], de
       descriptions.unshift(display(result.play.ball.holderId));
       descriptions.push(`${operation.throwAt}s → ${operation.arriveAt}s`);
     } else if (operation.kind === 'zone') {
-      effect.zones = step.zones.map(zone => ({ id: zone.id, x: zone.x, y: zone.y, rx: zone.rx, ry: zone.ry }));
+      effect.zones = [step.zone].map(zone => ({ id: zone.id, x: zone.x, y: zone.y, rx: zone.rx, ry: zone.ry }));
       descriptions.push(term(operation.preset), lang[operation.side] || term(operation.side));
     } else if (operation.kind === 'annotate') descriptions.push(operation.text);
+    if (operation.kind === 'motion' || operation.kind === 'remove_route') {
+      for (const follower of step.routes.filter(route => route.intent)) {
+        const measured = routes.find(route => route.id === follower.id);
+        descriptions.push(lang.route, ...describeRoute(measured, follower.intent.concept));
+      }
+      if (step.clippedAtBoundary) {
+        effect.clippedAtBoundary = true;
+        descriptions.push(boundary.points);
+      }
+    }
+    if (step.lostBlockTargets?.length) {
+      effect.lostBlockTargets = step.lostBlockTargets;
+      effect.lostContacts = step.lostContacts;
+      const links = step.lostBlockTargets.reduce((sum,loss) => sum + loss.count,0);
+      const labels = [...new Set(step.lostBlockTargets.map(loss => loss.playerId))].map(display)
+        .join(language === 'en' ? ', ' : '、').replace(/[\r\n|*]/g,' ').trim();
+      descriptions.push(language === 'en'
+        ? 'Clears '+links+' block target'+(links === 1 ? '' : 's')+' ('+labels+'). Reassign those targets.'
+        : '将解除 '+links+' 处阻挡关联（'+labels+'），请重新指定目标');
+    }
+    if (!step.layout && step.removedZones.length)
+      descriptions.push(language === 'en' ? 'Removes '+step.removedZones.length+' zones' : '将移除 '+step.removedZones.length+' 个区域');
     effect.text = descriptions.filter(Boolean).join(' · ');
     return effect;
   });

@@ -1,3 +1,5 @@
+import { lostBlockTargets } from './defense-impact.js';
+import { validateTactics } from './play-validator.js';
 import { t, getLocale, setLocale } from './i18n.js';
 import { createDigitalBoard } from './digital-board.js';
 import { digitalFieldPalette, digitalFieldChrome } from './digital-field-palette.js';
@@ -257,6 +259,7 @@ async function convertReference({adoptScope = false} = {}) {
 // The agent returns proposals only. The editor owns the active play, edit rights,
 // autosave and the undo checkpoint. A late response cannot modify another play.
 let boardAssistant = null;
+let assistantDraftLabel = '';
 let historyTransition = null;
 function clearHistoryTransition({sync = true} = {}) {
   if (!historyTransition) return;
@@ -322,7 +325,9 @@ function syncFieldCount() {
   const play = before ? preview.original : preview?.play || current();
   if (!play) return;
   const layer = before ? 'before' : preview ? 'preview' : 'current';
-  const label = playerCountLabel(play,layer);
+  const label = preview?.selectionPending
+    ? uxCopy('Previous preview · Update needed','上一版预览 · 待更新')
+    : playerCountLabel(play,layer);
   const text = tag.querySelector('span');
   if (tag.dataset.layer !== layer) tag.dataset.layer = layer;
   if (text.textContent !== label) text.textContent = label;
@@ -577,14 +582,14 @@ function showAssistantPreview(play, original, {reuse, refresh = true, isolated =
   });
   toggle.addEventListener('click',() => {
     if (assistantPreviewFrame) pause();
-    else rehearseAssistantPreview(Number(scrub.value) >= length ? 0 : Number(scrub.value));
+    else rehearseAssistantPreview(Number(scrub.value) >= length ? 0 : Number(scrub.value),true);
   });
   transport.querySelector('.assistant-rehearsal-exit').addEventListener('click',() => {
     stage.querySelector('.assistant-highlights')?.remove();
     resetRehearsal();
   });
-  const rehearse = (moment = 0, running = false) => {
-    document.querySelector('#field .assistant-highlights')?.remove();
+  const rehearse = (moment = 0, running = false, resume = false) => {
+    if (!resume) document.querySelector('#field .assistant-highlights')?.remove();
     if (playing) pausePlayback();
     const dock = stage.closest('#field')?.nextElementSibling;
     const slot = [...(dock?.querySelectorAll('.playback,.toolbar') || [])].find(node=>window.getComputedStyle(node).display!=='none');
@@ -707,11 +712,11 @@ function showAssistantPreview(play, original, {reuse, refresh = true, isolated =
   if (refresh) digitalBoard?.refreshBackground();
   return assistantPreview;
 }
-function rehearseAssistantPreview(from = 0) {
-  if (!assistantPreview) return;
+function rehearseAssistantPreview(from = 0, resume = false) {
+  if (!assistantPreview || assistantPreview.selectionPending) return;
   assistantPreview.stopCompare?.();
   assistantPreview.transition.finish();
-  assistantPreview.rehearse(from,true);
+  assistantPreview.rehearse(from,true,resume);
   if (assistantPreviewFrame) cancelAnimationFrame(assistantPreviewFrame);
   const started = performance.now() - from*1000, preview = assistantPreview;
   const step = now => {
@@ -1056,6 +1061,10 @@ function mountBoardAssistant() {
       },
       getContext: () => ({scope: assistantScope(), play:current(), previewPlay:stagedEdit?.scope===assistantScope() ? stagedEdit.edit?.play : null, selectedPlayerIds:selectedPlayerIds(current(),selection), title: current().title, readOnly: !canEdit(), serverProxy:cloudMode(),dockHost:boardLayout.getState().expanded||isCompactWorkspace()?null:$('#properties-panel')}),
       onOpenImport: startVisionImport,
+      onDraftChange(label) {
+        assistantDraftLabel = label;
+        syncSaveStatus();
+      },
       onPanelChange({open,floating}) {
         assistantPanelOpen=!!(open&&!floating);
         const workspace=$('.workspace');
@@ -1149,10 +1158,13 @@ function mountBoardAssistant() {
         // the actual editor selection untouched, including a larger group.
         if (reviewPlayerIds && ((pendingEdit && carried!==pendingEdit.edit) || reviewPlayerIds.some(id=>!play.players.some(p=>p.id===id)))) throw Error(t('assistant.boardChanged'));
         const subjects = reviewPlayerIds || selectedPlayerIds(play,selection);
+        const checkPreview = staged => validateTactics(staged.play,{before:staged.base,locale,
+          snapshots:staged.steps.map(step=>step.before),effects:staged.steps.flatMap(step=>step.proposal.effects)});
         const localPlan = () => {
           const context = {play, selectedPlayerIds:subjects, picks:reviewPlayerIds, formations:state.data.formations, roster:state.data.roster, locale, staged:!!carried, previous, prompt, routeChoice};
           const decision = recognizeBoardCommand(prompt, context);
           if (!decision) throw Error(t('assistant.boardChanged'));
+          if (decision.validation && carried) context.checks = checkPreview(carried);
           return planBoardRequest(decision, context);
         };
         const result = localMirror ? {kind:'edit',operations:[{kind:'play_mirror'}]} : localCommand ? localPlan() : await requestBoardAssistant({
@@ -1272,8 +1284,25 @@ function mountBoardAssistant() {
             if (!canEdit()) throw Error(editBlockedMessage());
             if (draft || drag) throw Error(t('assistant.finishDrawing'));
           };
-          const handle = {kind: 'preview', stackable: true, message: staged.summary, summary: staged.summary, changes: staged.changes, turns: staged.turns,
+          const checks = checkPreview(staged);
+          const handle = {kind: 'preview', checks, stackable: true, message: staged.summary, summary: staged.summary, changes: staged.changes, turns: staged.turns,
             operations: staged.operations, routeIds: staged.routeIds, zoneIds: staged.zoneIds, playerIds: staged.playerIds,
+            retarget(row,opponentId) {
+              guard();
+              if (!handle.reviewPlay() || row.code!=='block-target' || !checks.issues.includes(row))
+                throw Error(t('assistant.boardChanged'));
+              const route = staged.play.routes.find(r=>r.id===row.routeIds[0] && r.kind==='block');
+              const actor = staged.play.players.find(p=>p.id===route.playerId);
+              const target = staged.play.players.find(p=>p.id===opponentId && p.side!==actor.side);
+              if (!target || route.blockTargets?.includes(target.id)) throw Error(t('assistant.boardChanged'));
+              const blockTargets = route.blockTargets?.slice() || Array(route.points.length-1).fill(null);
+              blockTargets[row.contact] = target.id;
+              const instruction = uxCopy('Reassign block','重选阻挡目标')+' · '+actor.label+' → '+target.label;
+              const operations = [{kind:'route_update',routeId:route.id,patch:{blockTargets}}];
+              const next = restage([...staged.steps,{instruction,operations}]);
+              active=false;
+              return present(next);
+            },
             suspend() {
               const ticket = {};
               savedSteps.set(ticket,{scope,steps:staged.steps,context:externalContext});
@@ -1281,6 +1310,17 @@ function mountBoardAssistant() {
             },
             discard() { active = false; if (stagedEdit?.handle === handle) stagedEdit = null; clearAssistantPreview({notify:false}); },
             isVisible, rehearse: rehearseAssistantPreview,
+            setSelectionPending(pending) {
+              if (assistantPreview !== shown || !!shown.selectionPending === pending) return;
+              shown.selectionPending = pending;
+              if (pending) {
+                shown.stopCompare();
+                shown.transition.finish();
+                shown.resetRehearsal();
+                showAssistantHighlights([]);
+              }
+              syncFieldCount();
+            },
             reviewPlay: () => active && isVisible() && JSON.stringify(current()) === JSON.stringify(staged.base) ? staged.play : null,
             compare: () => assistantPreview === shown ? shown.toggleCompare?.() : false,
             isComparing: () => assistantPreview === shown && !!shown.isComparing?.(),
@@ -1569,13 +1609,23 @@ function pendingEditLabel() {
     ? uxCopy('Unfinished route · Finish to save', '路线未保存 · 点「完成」保存')
     : getFieldDraftLabel();
 }
-function visibleSaveStatus() {
+function playSaveStatus() {
   if (shared) return shared.visibleStatus();
   const field = pendingEditLabel();
   if (!field) return localSaveStatus;
   return localSaveStatus.kind === 'error'
     ? { kind: 'error', label: field + ' · ' + localSaveStatus.label }
     : { kind: 'unsaved', label: field };
+}
+function visibleSaveStatus() {
+  const status = playSaveStatus();
+  // Assistant changes live only in this tab. Keep the real sync status and
+  // recovery controls visible even when an AI draft is also open.
+  if (!assistantDraftLabel) return status;
+  return {
+    kind: status.kind === 'saved' ? 'unsaved' : status.kind,
+    label: status.label + ' · ' + assistantDraftLabel,
+  };
 }
 function showEditSuccess(message) {
   // Keep a failed write's backup action available while the edit lives in memory.
@@ -1609,10 +1659,14 @@ function editorFieldValue(input) {
   if(key==='color')return String(['player','route'].includes(selection?.type)?displayColor(value,viewSettings().fieldTheme==='light'):value).toLowerCase();
   return value;
 }
+let confirmedLanguageReload = false;
 window.addEventListener('beforeunload',event=>{
   const unsavedLocal=!cloudMode() && localSaveStatus.kind === 'error' && !localRecovery;
   const unfinished=canEdit() && (draft?.points.length>1 || rosterView.isEditing() || getFieldDraftLabel());
-  if(unsavedLocal||unfinished){event.preventDefault();event.returnValue='';}
+  const ai = boardAssistant?.getReloadState();
+  const losingAssistant = !confirmedLanguageReload && (ai?.preview || ai?.draft || ai?.pending || ai?.applying);
+  confirmedLanguageReload = false;
+  if(unsavedLocal||unfinished||losingAssistant){event.preventDefault();event.returnValue='';}
 });
 document.addEventListener('input',event=>{
   const input=event.target;
@@ -3252,7 +3306,13 @@ document.addEventListener('change', event => {
     const removedCount = key => current()[key].filter(item => !preview[key].some(retained => retained.id === item.id)).length;
     const opponents = current().players.filter(player => player.side === (current().book === 'defense' ? 'offense' : 'defense'));
     const retainedOpponents = opponents.length && opponents.every(player => preview.players.some(retained => retained.id === player.id));
-    const effects = t('editor.formation_replace_effect', {routes:removedCount('routes'),zones:removedCount('zones'),annotations:removedCount('annotations'),opponents:retainedOpponents ? t('editor.formation_opponents_retained') : ''});
+    const notes = [];
+    if (retainedOpponents) notes.push(t('editor.formation_opponents_retained'));
+    const lost = lostBlockTargets(current(),preview);
+    if (lost.length) notes.push(t('editor.defense_targets',{count:lost.reduce((n,r)=>n+r.count,0),
+      players:current().players.filter(p=>lost.some(r=>r.playerId===p.id)).map(p=>p.label).join(' / ')}));
+    if (current().book==='defense' && preview.zones.length) notes.push(t('editor.defense_areas',{count:preview.zones.length}));
+    const effects = t('editor.formation_replace_effect', {routes:removedCount('routes'),zones:removedCount('zones'),annotations:removedCount('annotations'),opponents:notes.join(' ')});
     const apply = () => {
       const stale = scope !== assistantScope() || original !== JSON.stringify(current()) ||
         (custom && saved !== JSON.stringify(state.data.formations.find(f => f.id === value)));
@@ -3264,7 +3324,7 @@ document.addEventListener('change', event => {
     if (current().routes.length || current().zones.length || current().annotations.length) {
       actions['confirm-apply-formation'] = () => { delete actions['confirm-apply-formation']; apply(); };
       input.value = '';
-      openModal(t("editorExtra.replace_the_starting_formation"), `<p>${t("editorExtra.replace_the_current_play_with")}<strong>${e(custom?.name || value)}</strong></p><p>${effects}</p>`, `<button class="button subtle" data-action="close-modal">${t("modal.cancel")}</button><button class="button primary" data-action="confirm-apply-formation">${t('editor.formation_confirm')}</button>`);
+      openModal(t("editorExtra.replace_the_starting_formation"), `<p>${t("editorExtra.replace_the_current_play_with")}<strong>${e(custom?.name || value)}</strong></p><p>${e(effects)}</p>`, `<button class="button subtle" data-action="close-modal">${t("modal.cancel")}</button><button class="button primary" data-action="confirm-apply-formation">${t('editor.formation_confirm')}</button>`);
     } else apply();
   } else if (input.dataset.ball) {
     applyPlayCommand({kind:'ball_update',patch:{[input.dataset.ball]:input.value}},{redraw:false});
@@ -3617,8 +3677,17 @@ function changeLanguage(next) {
   if (warnings.length && !window.confirm(t('editor.language_reload', {warnings:warnings.join('\n')}))) {
     localeSelect.value = getLocale(); return;
   }
-  try { setLocale(next); location.reload(); }
-  catch { alert(t('editor.language_storage_error')); localeSelect.value = getLocale(); }
+  try {
+    setLocale(next);
+    // The coach has already acknowledged the assistant loss above. Do not
+    // ask twice, or exempt any subsequent navigation if this reload fails.
+    confirmedLanguageReload = !!(assistant?.preview || assistant?.draft || assistant?.pending);
+    location.reload();
+  } catch {
+    alert(t('editor.language_storage_error')); localeSelect.value = getLocale();
+  } finally {
+    confirmedLanguageReload = false;
+  }
 }
 
 // Keep onboarding outside the editor's render tree: a tour must never become

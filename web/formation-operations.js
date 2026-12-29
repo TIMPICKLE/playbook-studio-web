@@ -1,3 +1,4 @@
+import { syncCoverage } from './defense-impact.js';
 import { defaultBallHolder, makePlay, setBallHolder, uid } from './model.js';
 import { defaultCategoryFor, defaultPersonnelFor, getPlayLeague, isAutoPersonnel } from './game-formats.js';
 import { compileFormation, formationCatalog, normalizeFormationName } from './formation-layout.js';
@@ -49,13 +50,16 @@ export function applyUnitFormation(play, spec, {
       if (!route.blockTargets?.some(id => removed.has(id))) return route;
       return {...route, blockTargets:route.blockTargets.map(id => removed.has(id) ? null : id)};
     });
+    syncCoverage(play);
     if (removed.has(play.ball.holderId)) setBallHolder(play, defaultBallHolder(play.players));
     if (removed.has(play.ball.unconfirmedHolderId)) delete play.ball.unconfirmedHolderId;
     if (removed.has(play.ball.receiverId)) play.ball.receiverId = '';
   }
   if (home) {
     play.league = count;
-    if (!retained.length || target === 'defense') play.zones = [];
+    // A defensive reset drops only areas whose assignments disappeared.
+    // Independent markup and older unlinked drawings remain the coach's.
+    if (!retained.length && target !== 'defense') play.zones = [];
     if (!retained.length) play.annotations = [];
   }
   if (home || side === play.book) {

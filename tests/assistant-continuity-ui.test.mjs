@@ -148,9 +148,14 @@ test('consecutive turns build on the staged preview and commit as one undoable t
     // The third group deepens the route created by group two. Removing its
     // dependency must fail without changing either the document or its preview.
     let group=q('[data-ba-group="1"]');group.checked=false;group.dispatchEvent(new win.Event('change',{bubbles:true}));
-    ba('update-groups').click();await until(()=>!!q('.ba-group-error')?.textContent);
+    ba('update-rehearse').click();await until(()=>!!q('.ba-group-error')?.textContent);
     assert.match(q('.ba-group-error').textContent,/依赖/);assert.equal(changes().length,3);assert.deepEqual(saved(),original);
+    assert.equal(ba('rehearse'),null);
+    assert.equal(q('.assistant-rehearsal-time'),null);
+    for(const action of ['compare','view-board','apply'])assert.ok(ba(action).disabled,action);
+    assert.match(q('.field-tag').textContent,/待更新/);
     group=q('[data-ba-group="1"]');group.checked=true;group.dispatchEvent(new win.Event('change',{bubbles:true}));
+    for(const action of ['rehearse','compare','view-board','apply'])assert.equal(ba(action).disabled,false,action);
 
     ba('revert').click();
     assert.equal(changes().length,2,'dropping the newest turn keeps the earlier ones');

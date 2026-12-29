@@ -479,6 +479,10 @@ html[data-visual-mode] .field-tag[data-layer=preview] {
 .board-ai.ba-docked .ba-panel.ba-collapsed :is(.ba-header,.ba-content,.ba-mode-switch,.ba-activity,.ba-compose,.ba-attachments,[data-ba=jump-reply]) { display:none; }
 .board-ai.ba-docked .ba-panel.ba-collapsed .ba-footer { border-top:0; padding-block:6px; }
 .board-ai.ba-docked .ba-panel.ba-collapsed .ba-actions { margin:0; }
+.board-ai .ba-field-summary {
+  flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+  font-size:13px; font-weight:600;
+}
 @container assistant-window (max-height:440px) {
   .board-ai.ba-docked .ba-panel { max-height:calc(100% - 16px - env(safe-area-inset-bottom,0px)); }
   .board-ai.ba-docked .ba-header { padding:1px 8px; }
@@ -772,3 +776,24 @@ body:is(.compact-panel-open,.madden-open,.modal-open) > .board-ai.ba-floating { 
   display: block;
 }
 
+
+/* In-flow warnings stay attached to the exact preview they describe. */
+.board-ai .ba-checks {
+  margin:8px 0; padding:8px 10px; border-radius:var(--r-control,8px);
+  border:1px solid var(--ui-border-strong,#ffffff24);
+  background:var(--ui-bg,#12151a); font-size:13px; font-variant-numeric:tabular-nums;
+}
+.board-ai .ba-checks summary { cursor:pointer; font-weight:650; padding-block:5px; }
+.board-ai .ba-checks-warn { border-inline-start:3px solid var(--ui-warning,#ca8b30); }
+.board-ai .ba-checks [data-check] {
+  border-block-start:1px solid var(--ui-border-strong,#ffffff24);
+  padding-block:8px; display:flex; flex-wrap:wrap; align-items:center; gap:6px;
+}
+.board-ai .ba-checks [data-check] p { flex-basis:100%; margin:0; overflow-wrap:anywhere; }
+.board-ai .ba-checks small { display:block; margin-block:6px; color:var(--ui-text-muted,#c3c9d2); font-size:12px; }
+.board-ai .ba-checks select { max-width:100%; background:var(--ui-surface-raised,#252a32); color:inherit; }
+.board-ai .ba-checks :is(select,button) { min-height:36px; }
+@media (pointer:coarse) {
+  .board-ai .ba-checks :is(select,button,summary) { min-height:44px; }
+}
+.board-ai .ba-review-moment [data-ba=view-board] { display:none; }

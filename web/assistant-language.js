@@ -19,7 +19,7 @@ export function requestsSimulation(instruction) {
 // Split only at separators or before a new verb. An "and" between two
 // player names, or a pair of counts belonging to one front, stays intact.
 function clauses(text) {
-  return text.split(/[,，;；。\r\n]+|然后|接着|并且|(?:并|再)(?=(?:把|将|让|互换|交换|添加|换成|改成|改为|查看|检查|设置|调整))|\s+(?:and\s+)?then\s+|\s+and\s+(?=swap\b|copy\b|add\b|move\b|reset\b|replace\b|change\b|set\b)/i)
+  return text.split(/[,，;；。\r\n]+|然后|接着|并且|(?:并|再)(?=(?:把|将|让|互换|交换|添加|换成|改成|改为|查看|检查|设置|调整|传给))|\s+(?:and\s+)?then\s+|\s+and\s+(?=swap\b|copy\b|add\b|move\b|reset\b|replace\b|change\b|set\b|pass\b|throw\b)/i)
     .map(part=>part.trim().replace(/^(?:(?:请|帮我|请帮我|我要)?(?:先|直接|最后|再|然后|接着|请直接|请先)|我要|(?:first|then|next|finally|and)\s+)/i,'').trim())
     .filter(Boolean);
 }
@@ -95,6 +95,8 @@ function playback(text) {
 }
 
 function inspection(text) {
+  if (/^(?:(?:请)?(?:校验|检查)(?:一下)?(?:当前|这套|这张)?战术(?:图)?|战术校验|(?:check|validate) (?:this |the |current )?play|tactical check)$/i.test(text))
+    return {kind:'inspect',validation:true};
   if (/^(?:请问)?(?:当前|这套|现在|这张图上|场上|图上)?的?防守(?:阵型|阵容|方)?(?:一共|总共|总计)?有?(?:几|多少)(?:人|名球员|个球员)(?:呢|呀|吗)?$/.test(text))
     return {kind:'inspect',role:'total'};
   const question = text.match(/^(?:请问)?(?:当前|这套|现在|这张图上|场上|图上)?(?:的?防守(?:阵型|阵容|方)?)?(?:一共)?有?(?:几名|几个|多少名?|多少个)\s*(防守锋线|锋线|线卫|防守后卫|后卫|冲传手|防守球员|防守队员|防守人|DLs?|LBs?|DBs?)(?:呢|呀|吗)?$/i)
@@ -115,15 +117,17 @@ function inspection(text) {
 // reuse the last route's stated depth, but never infer one from vague prose.
 const routePattern = new RegExp(String.raw`^(?:请帮我|帮我|请)?(?:让|把|将)?\s*(?:${actor}\s*(?:的?(?:主)?路线)?|(?:那|这)条路线)\s*(?:改成|改为|换成|改跑|跑)\s*(?:(\d{1,2}(?:\.\d)?)\s*码\s*)?([a-z]+)(?:路线)?$`,'i');
 function namedRoute(text) {
-  const timing = text.match(/\s*[,]?\s*(?:再|然后|并)?(提前|晚|推迟)(?:启动|出发)?\s*(半|\d{1,2}(?:\.\d{1,2})?)\s*秒(?:启动|出发)?$/);
+  const timing = text.match(/\s*[,]?\s*(?:再|然后|并)?(提前|晚|推迟)(?:启动|出发)?\s*(半|\d{1,2}(?:\.\d{1,2})?)\s*秒(?:启动|出发)?$/)
+    || text.match(/,? (?:start|release) (later|earlier) by (\d{1,2}(?:\.\d{1,2})?)\s*(?:s|seconds?)$/i);
   const main = timing ? text.slice(0,timing.index).trim() : text;
   const parsed = main.match(routePattern) ||
-    main.match(/^(?:please )?(?:set|change|switch) ([a-z][a-z0-9-]{0,9})(?:['’]s)?(?: (?:primary )?route)? to (?:a )?(\d{1,2}(?:\.\d)?)[ -]?(?:yds?|yards?)[ -]([a-z]+)(?: route)?$/i);
+    main.match(/^(?:please )?have ([a-z][a-z0-9-]{0,9}) run (?:an? )?(\d{1,2}(?:\.\d)?)[ -]?(?:yds?|yards?)[ -]([a-z]+)(?: route)?$/i) ||
+    main.match(/^(?:please )?(?:set|change|switch) ([a-z][a-z0-9-]{0,9})(?:['’]s)?(?: (?:primary )?route)? to (?:an? )?(\d{1,2}(?:\.\d)?)[ -]?(?:yds?|yards?)[ -]([a-z]+)(?: route)?$/i);
   if (!parsed) return;
   const [,label,depth,name] = parsed;
   const concept = name.toLowerCase();
   if (!ROUTE_CONCEPTS.includes(concept) || concept==='screen' || (label && !depth)) return;
-  const delay = timing && (timing[1]==='提前' ? -1 : 1)*(timing[2]==='半' ? .5 : Number(timing[2]));
+  const delay = timing && (/^(提前|earlier)$/i.test(timing[1]) ? -1 : 1)*(timing[2]==='半' ? .5 : Number(timing[2]));
   return {kind:'route',concept,...(label && {labels:[label]}),...(depth && {depthYards:Number(depth)}),...(timing && {delay})};
 }
 // A concrete coverage can run locally. A family such as "deep" still
@@ -156,8 +160,29 @@ function explicitCoverage(text) {
   if (zone?.preset) return zone;
 }
 
-const recognizers = [alignDefense, exchange, namedRoute, explicitCoverage, playback];
-export const isAssignment = decision=>['route','exchange','zone'].includes(decision?.kind);
+// Keep named passes and motion as explicit requirements even when another
+// clause needs a model. Time is measured on the existing rehearsal clock.
+function passRequest(text) {
+  const qb = /^(?:请)?QB\s*(?=(?:把球)?(?:传给|传球给))/i;
+  const timed = text.replace(qb,'').match(/^(?:请)?(?:把球)?(?:传给|传球给)\s*([a-z][\da-z-]{0,9})(?:\s*[,、]?\s*(\d{1,2}(?:\.\d+)?)\s*(?:秒|s)\s*出手)?(?:\s*[,、]?\s*(\d{1,2}(?:\.\d+)?)\s*(?:秒|s)\s*(?:到达|到球|接球|接到|到))?$/i)
+    || text.match(/^(?:please )?(?:pass|throw)(?: the ball)? to ([a-z][\da-z-]{0,9})(?:,? (?:release|throw)(?: at)? (\d{1,2}(?:\.\d+)?)\s*(?:s|seconds?))?(?:,? (?:and )?(?:arriv(?:e|al|es)|catch)(?: at)? (\d{1,2}(?:\.\d+)?)\s*(?:s|seconds?))?$/i);
+  if (timed && !/^(?:him|her|them|me|someone|the|it|left|right)$/i.test(timed[1])) {
+    const [,target,release,arrival] = timed;
+    return {kind:'pass',labels:[target],...(qb.test(text) && {passer:'QB'}),...(release && {throwAt:Number(release)}),...(arrival && {arriveAt:Number(arrival)})};
+  }
+  const chinese = text.match(/^(?:请)?(QB)\s*在\s*(\d{1,2}(?:\.\d+)?)\s*秒传给\s*([a-z][\da-z-]{0,9})\s*[,、]\s*(\d{1,2}(?:\.\d+)?)\s*秒(?:到达|到球|接球)$/i);
+  if (chinese) return {kind:'pass',labels:[chinese[3]],passer:chinese[1],throwAt:Number(chinese[2]),arriveAt:Number(chinese[4])};
+}
+
+function motionRequest(text) {
+  const zh = text.match(/^(?:请)?(?:让|给)?\s*([a-z][\da-z-]{0,9})\s*(?:先)?(?:做)?向(左|右)\s*(?:做)?\s*(jet|orbit|across|shift)\s*(?:motion|预动)$/i);
+  const en = !zh && text.match(/^(?:please )?(?:send |have )?([a-z][\da-z-]{0,9}) (?:in |run )?(jet|orbit|across|shift) motion (?:to the )?(left|right)$/i);
+  if (!zh && !en) return;
+  return {kind:'motion', labels:[(zh || en)[1]], type:(zh ? zh[3] : en[2]).toLowerCase(),
+    toward:zh ? (zh[2]==='左'?'left':'right') : en[3].toLowerCase()};
+}
+const recognizers = [alignDefense, exchange, namedRoute, explicitCoverage, passRequest, motionRequest, playback];
+export const isAssignment = decision=>['route','exchange','zone','pass','motion'].includes(decision?.kind);
 export const isEditIntent = decision=>decision?.kind==='align' || isAssignment(decision);
 export const acceptsPlayerChoice = decision=>decision?.kind==='inspect' || isAssignment(decision);
 export function recognizeBoardRequest(instruction, context) {

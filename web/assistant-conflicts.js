@@ -11,7 +11,7 @@ const isLayout = op => ['defense_formation','formation_apply','opponents_set'].i
 // its assigned player's name, number or position in the shared roster.
 export function rosterDependencies(play, operations, roster = []) {
   const ids = new Set(operations.flatMap(op=>[op.playerId,op.otherPlayerId,op.nearId,op.receiverId,
-    op.patch?.holderId,op.patch?.receiverId,...(op.playerIds || []),...(op.targetIds || [])]).filter(Boolean));
+    op.patch?.holderId,op.patch?.receiverId,...(op.patch?.blockTargets || []),...(op.playerIds || []),...(op.targetIds || [])]).filter(Boolean));
   const people = new Map(roster.map(person=>[person.id,person]));
   return canonical(play.players.filter(p=>ids.has(p.id) && p.rosterId).map(({rosterId})=>{
     const person = people.get(rosterId);
@@ -104,12 +104,17 @@ export function proposalConflicts(before, current, operations, proposal, options
       if (operation.objectType === 'route') routes.add(operation.objectId);
     }
     const references = [operation.playerId, operation.otherPlayerId, operation.nearId, operation.receiverId,
-      operation.patch?.holderId, operation.patch?.receiverId, ...(operation.playerIds || []), ...(operation.targetIds || [])];
+      operation.patch?.holderId, operation.patch?.receiverId, ...(operation.patch?.blockTargets || []), ...(operation.playerIds || []), ...(operation.targetIds || [])];
     for (const id of references) if (external(id)) players.add(id);
     for (const id of [operation.routeId, operation.otherRouteId]) if (external(id)) routes.add(id);
-    if (operation.kind === 'route_exchange' && routeCenterX(before.players) !== routeCenterX(current.players)) return true;
-    if (operation.kind === 'route' && operation.concept && routeBreak(operation) !== 'straight' &&
-        routeCenterX(before.players) !== routeCenterX(current.players)) return true;
+    if (routeCenterX(before.players) !== routeCenterX(current.players)) {
+      if (operation.kind === 'route_exchange') return true;
+      if (operation.kind === 'route' && operation.concept && routeBreak(operation) !== 'straight') return true;
+      const changesMotion = operation.kind === 'motion' || (operation.kind === 'remove_route' &&
+        before.routes.some(route => route.id === operation.routeId && route.kind === 'motion'));
+      if (changesMotion && before.routes.some(route => route.playerId === operation.playerId &&
+          route.intent && routeBreak(route.intent) !== 'straight')) return true;
+    }
     if (operation.kind === 'pass') {
       usesBall = true;
       // On a defensive board the quarterback can be introduced and given
@@ -128,7 +133,11 @@ export function proposalConflicts(before, current, operations, proposal, options
     const original = before.players.find(player => player.id === id);
     const latest = current.players.find(player => player.id === id);
     if (!original || !latest || !equal(original, latest)) return true;
-    if (!equal(before.routes.filter(route => route.playerId === id), current.routes.filter(route => route.playerId === id))) return true;
+    const owned = play => play.routes.filter(route => route.playerId === id);
+    if (!equal(owned(before), owned(current))) return true;
+    const paths = new Set(owned(before).map(route => route.id));
+    const coverage = play => play.zones.filter(zone => paths.has(zone.coverageRouteId));
+    if (!equal(coverage(before),coverage(current))) return true;
   }
   for (const id of routes) {
     if (!equal(before.routes.find(route => route.id === id), current.routes.find(route => route.id === id))) return true;

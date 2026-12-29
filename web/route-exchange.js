@@ -53,6 +53,27 @@ const motionEnd = slot => slot.motion ? slot.motion.delay + slot.motion.duration
 const outside = n => n < -1e-6 || n > 100.000001;
 const bounded = n => Math.min(100,Math.max(0,n));
 
+// A translated or exchanged path uses one scale per axis, so interior bends
+// keep their order even when several points would cross the same boundary.
+// Named blocking contacts stay at their field landmarks.
+export function fitRouteOffsets(route, anchor, {mirror = false, exact = false} = {}) {
+  const origin = route.points[0];
+  const offsets = route.points.slice(1).map((point,i) => route.blockTargets?.[i] ? null : {
+    x:(point.x-origin.x)*(mirror ? -1 : 1), y:point.y-origin.y,
+  });
+  const fit = axis => offsets.reduce((factor,delta) => {
+    if (exact || !delta?.[axis]) return factor;
+    const room = delta[axis] > 0 ? 100 - anchor[axis] : anchor[axis];
+    return Math.min(factor, room / Math.abs(delta[axis]));
+  }, 1);
+  const scaleX = fit('x'), scaleY = fit('y');
+  const adapted = scaleX < .999999 || scaleY < .999999;
+  const points = [anchor, ...offsets.map((delta,i) => delta
+    ? {x:anchor.x + delta.x * scaleX, y:anchor.y + delta.y * scaleY}
+    : route.points[i+1])];
+  return {points,adapted};
+}
+
 function reanchor(from, to, {makeId, op, renderConcept, center}) {
   const {route} = from;
   const start = to.motion?.points.at(-1) || to.owner;
@@ -73,25 +94,8 @@ function reanchor(from, to, {makeId, op, renderConcept, center}) {
   } else if (route.intent && op.geometry !== 'relative' && Math.abs(anchor.x-center) >= .01) {
     points = renderConcept(route.intent,anchor);
   } else {
-    const flip = !op.geometry && route.kind === 'route' && Math.abs(anchor.x-center) >= .01 && (anchor.x-center)*(origin.x-center) < 0;
-    const offsets = route.points.slice(1).map(point => ({
-      x:(point.x-origin.x)*(flip ? -1 : 1), y:point.y-origin.y,
-    }));
-    // Keep the direction of hand-drawn cuts. If the receiving player is
-    // closer to the boundary, scale each axis once rather than flattening
-    // individual corners against the sideline.
-    const fit = axis => offsets.reduce((factor,delta,index) => {
-      if (op.geometry || route.blockTargets?.[index] || !delta[axis]) return factor;
-      const room = delta[axis] > 0 ? 100 - anchor[axis] : anchor[axis];
-      return Math.min(factor, room / Math.abs(delta[axis]));
-    }, 1);
-    const scaleX = fit('x'), scaleY = fit('y');
-    adapted = scaleX < .999999 || scaleY < .999999;
-    points = [anchor, ...offsets.map((delta,i) => {
-      const target = route.blockTargets?.[i];
-      if (target) return route.points[i+1];
-      return {x:anchor.x + delta.x * scaleX, y:anchor.y + delta.y * scaleY};
-    })];
+    const mirror = !op.geometry && route.kind === 'route' && Math.abs(anchor.x-center) >= .01 && (anchor.x-center)*(origin.x-center) < 0;
+    ({points,adapted} = fitRouteOffsets(route,anchor,{mirror,exact:op.geometry === 'relative'}));
     delete result.intent;
   }
   if (route.blockTargets?.includes(to.owner.id)) reject('target', 'A player cannot block their own marker.');
@@ -123,12 +127,26 @@ export function exchangeRoutes(play, op, makeId, renderConcept, center = 50) {
   // Plan both transformations before writing either one, even on a private draft.
   const incoming = reanchor(from, to, settings);
   const outgoing = swapping ? reanchor(to, from, settings) : null;
+  // Route IDs usually stay with the destination slot. Carry coverage with
+  // the actual assignment, including an independent area for a copy.
+  if (from.owner.side === 'defense' && play.zones?.some(z => z.coverageRouteId)) {
+    play.zones = play.zones.flatMap(zone => {
+      if (zone.coverageRouteId === from.route.id) {
+        const incomingZone = {...zone,coverageRouteId:incoming.route.id};
+        return op.mode === 'copy' ? [zone,{...incomingZone,id:makeId()}] : [incomingZone];
+      }
+      if (to.route && zone.coverageRouteId === to.route.id)
+        return outgoing ? [{...zone,coverageRouteId:outgoing.route.id}] : [];
+      return [zone];
+    });
+  }
   if (to.route) play.routes[play.routes.indexOf(to.route)] = incoming.route;
   else play.routes.push(incoming.route);
   if (outgoing) play.routes[play.routes.indexOf(from.route)] = outgoing.route;
   if (op.mode === 'move') play.routes.splice(play.routes.indexOf(from.route), 1);
+  const limited = [incoming,outgoing].filter(path=>path?.adapted || path?.clipped);
   return {routeId:incoming.route.id, clippedAtBoundary:!!(incoming.clipped || outgoing?.clipped),
     adapted:!!(incoming.adapted || outgoing?.adapted),
-    limitedPlayerIds:[incoming,outgoing].filter(path=>path?.adapted || path?.clipped).map(path=>path.route.playerId),
+    limitedPlayerIds:limited.map(path=>path.route.playerId), limitedRouteIds:limited.map(path=>path.route.id),
     replaced:!!to.route && !swapping};
 }

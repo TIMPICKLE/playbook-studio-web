@@ -1,3 +1,4 @@
+import { syncCoverage } from './defense-impact.js';
 import { defaultBallHolder, preparePlayerTranslation, setBallHolder } from './model.js';
 
 // Shared domain mutations. Both manual gestures and AI commands execute these
@@ -25,6 +26,7 @@ export function removePlayerGroup(play, ids) {
   if(!retained.length)throw new Error('A play must retain at least one player.');
   play.players=retained;
   play.routes=play.routes.filter(route=>!chosen.has(route.playerId)).map(route=>route.blockTargets?{...route,blockTargets:route.blockTargets.map(target=>chosen.has(target)?null:target)}:route);
+  syncCoverage(play);
   if(chosen.has(play.ball.holderId))setBallHolder(play,defaultBallHolder(retained));
   if(chosen.has(play.ball.unconfirmedHolderId))delete play.ball.unconfirmedHolderId;
   if(chosen.has(play.ball.receiverId))play.ball.receiverId='';

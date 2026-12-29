@@ -80,6 +80,7 @@ export function evaluationPlay(setup) {
 const sha256 = value => createHash('sha256').update(value).digest('hex');
 const sourcePaths = [
   'scripts/eval-board-assistant.mjs', 'scripts/eval-board-decisions.mjs', 'package-lock.json',
+  'web/play-validator.js', 'web/assistant-review.js', 'web/defense-impact.js',
   'web/assistant-decision.js', 'web/assistant-language.js', 'web/assistant-route-report.js',
   'web/assistant-draft.js', 'web/assistant-conflicts.js', 'web/assistant-targets.js',
   'web/assistant-session.js', 'web/formation-layout.js', 'web/formation-operations.js', 'web/formation-commands.js',

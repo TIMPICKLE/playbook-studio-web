@@ -18,7 +18,8 @@ const conflictingBreak = operation => operation.breakTo != null && operation.con
   Object.hasOwn(conceptBreaks, operation.concept) && conceptBreaks[operation.concept] !== operation.breakTo;
 const direction = z.enum(['left', 'right']);
 const semanticRoute = z.strictObject({ kind: z.literal('route'), playerId: id, routeId,
-  concept: z.enum(ROUTE_CONCEPTS), depthYards: z.number().positive().max(40),
+  concept: z.enum(ROUTE_CONCEPTS), depthYards: z.number().positive().max(40)
+    .describe('Yards upfield from the line of scrimmage. Use the finish depth for slant and the break depth for dig, out, post and corner.'),
   breakTo: z.enum(['inside','outside']).optional().describe('Optional. Slant, in, dig, post and drag break inside. Out, corner, fade, flat, wheel and comeback break outside. Omit for go, seam, curl and hitch. Screen accepts either direction.'),
 }).refine(operation => !conflictingBreak(operation), {path:['breakTo'], message:'Route break direction conflicts with its concept.'});
 const pointRoute = z.strictObject({ kind: z.literal('route'), playerId: id, routeId, points: z.array(waypoint).min(1).max(199) });

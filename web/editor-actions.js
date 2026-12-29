@@ -124,6 +124,7 @@ function identifyPlay(play, idFactory) {
     map.set(original, item.id);
   }
   next.id = idFactory();
+  for (const zone of next.zones) if (zone.coverageRouteId) zone.coverageRouteId = map.get(zone.coverageRouteId);
   for (const route of next.routes) {
     route.playerId = map.get(route.playerId) || route.playerId;
     if (route.blockTargets) route.blockTargets = route.blockTargets.map(target => map.get(target) || target);

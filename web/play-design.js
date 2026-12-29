@@ -40,8 +40,9 @@ function drawExample(play, id) {
         CB:[p.x<50?12:88,52,11,8,'FLAT'],W:[31,41,10,9,'HOOK'],S:[69,41,10,9,'HOOK'],M:[50,35,10,10,'MIDDLE']}[p.label];
       if (!spot) continue;
       const [x,y,rx,ry,label] = spot;
-      play.zones.push({id:uid(),x,y,rx,ry,label,color:'#88bfff'});
-      play.routes.push({id:uid(),playerId:p.id,points:[{x:p.x,y:p.y},{x,y}],kind:'route',color:p.color,
+      const coverageRouteId = uid();
+      play.zones.push({id:uid(),coverageRouteId,x,y,rx,ry,label,color:'#88bfff'});
+      play.routes.push({id:coverageRouteId,playerId:p.id,points:[{x:p.x,y:p.y},{x,y}],kind:'route',color:p.color,
         smooth:false,endCap:'arrow',delay:0,duration:p.label==='CB'?1:2,optional:false});
     }
   }

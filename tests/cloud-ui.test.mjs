@@ -145,6 +145,28 @@ test('cloud editor restricts readers, saves editor changes, imports legacy JSON 
       assert.equal(q('.editor-status [data-save-label]').textContent, q('#cloud-status').textContent);
       assert.match(q('#cloud-status').textContent, /已同步/); assert.equal(win.localStorage.getItem(STORAGE_KEY), legacy);
     });
+    await t.test('an unsent assistant draft is tab-local and leaves the cloud sync status intact', async () => {
+      const writes = calls.filter(call => call.method === 'PUT').length;
+      q('[data-ba="open"]').click();
+      const prompt = q('[data-ba-prompt]');
+      const type = text => {
+        prompt.value = text;
+        prompt.dispatchEvent(new win.Event('input',{bubbles:true}));
+      };
+      type('明天再练这个战术');
+      q('[data-ba="close"]').click();
+      await poll(); await settle();
+      assert.match(q('.editor-status [data-save-label]').textContent,/已同步.*AI 草稿未发送/);
+      assert.equal(q('.editor-status').dataset.state,'unsaved');
+      assert.equal(q('#cloud-status').dataset.state,'saved');
+      assert.doesNotMatch(q('#cloud-status').textContent,/AI/);
+      q('[data-ba="open"]').click();
+      type('');
+      q('[data-ba="close"]').click();
+      assert.equal(q('.editor-status').dataset.state,'saved');
+      assert.equal(q('#save-state').textContent,q('#cloud-status').textContent);
+      assert.equal(calls.filter(call => call.method === 'PUT').length,writes);
+    });
     await t.test('a cloud route draft stays unsaved until finished or explicitly discarded', async () => {
       const marker = q('#field [data-player]');
       marker.dispatchEvent(new win.KeyboardEvent('keydown', {bubbles:true,key:'Enter'}));

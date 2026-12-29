@@ -357,6 +357,8 @@ export function bindGestureGeometry(svg, play, gesture) {
   const changedRoutes = new Set(gesture.waypoint?.routeIds);
   const affected = play.routes.filter(route => ids.has(route.playerId) || route.blockTargets?.some(id => ids.has(id)) || changedRoutes.has(route.id));
   const routes = new Map(affected.map(route => [route.id, { route, paths: [], handles: [] }]));
+  const coverage = play.zones.filter(zone => routes.has(zone.coverageRouteId))
+    .map(zone => bindGestureGeometry(svg,play,{type:'zone',id:zone.id}));
   const markers = [];
   if (players.size) for (const node of svg.querySelectorAll('[data-player]')) {
     const player = players.get(node.dataset.player);
@@ -379,6 +381,7 @@ export function bindGestureGeometry(svg, play, gesture) {
   const ball = ids.has(play.ball.holderId) || ids.has(play.ball.receiverId) ? svg.querySelector('#pitch-ball') : null;
   return () => {
     backgroundChanged = false;
+    for (const paintArea of coverage) if (paintArea()) backgroundChanged = true;
     for (const { player, node } of markers) {
       const v = project(animatedPlayer(play, player, 0));
       set(node, 'transform', `translate(${n(v.x)} ${n(v.y)})`);

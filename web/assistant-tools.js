@@ -1,3 +1,5 @@
+import { validateTactics } from './play-validator.js';
+import { crossingDefenders } from './defense-impact.js';
 import { resolveBoardPlayer, defensivePersonnel } from './assistant-edit.js';
 import { proposeEdit } from './assistant-proposal.js';
 import { routeCenterX } from './assistant-operations.js';
@@ -44,7 +46,7 @@ function stalePreview(kind) {
   return Error('Call '+proposalKinds[kind].tool.function.name+' and use its latest previewId for this request.');
 }
 
-const actorIds = op => [op.playerId,op.otherPlayerId,op.receiverId,op.nearId,...(op.playerIds || []),...(op.targetIds || [])];
+const actorIds = op => [op.playerId,op.otherPlayerId,op.receiverId,op.nearId,...(op.playerIds || []),...(op.targetIds || []),...(op.patch?.blockTargets || [])];
 
 // A model can discover the actual layout first, without anticipating the need
 // for an alias. Keep that original operation intact unless an extension uses a
@@ -223,6 +225,7 @@ export function createBoardTools(input, searchCatalog, film) {
         if (!boardRead) throw new Error('Read the current board before preparing editor commands.');
         for (const [field,type] of [['playerId','player'],['routeId','route'],['zoneId','zone'],['annotationId','annotation']])
           if (op[field] && !exists(op[field],type)) throw new Error('The referenced editor object does not exist.');
+        for (const id of op.patch?.blockTargets || []) if (id && !local(id,'player') && !resolved.has(id)) throw new Error(unresolved);
         for (const id of op.playerIds || []) if (!exists(id,'player')) throw new Error('The referenced editor object does not exist.');
         if (op.objectId && !exists(op.objectId,op.objectType)) throw new Error('The referenced editor object does not exist.');
         for (const id of [op.patch?.holderId,op.patch?.receiverId].filter(Boolean)) if (!exists(id,'player')) throw new Error('The referenced ball player does not exist.');
@@ -299,6 +302,8 @@ export function createBoardTools(input, searchCatalog, film) {
         const players = new Map(board.players.map(player=>[player.id,player]));
         return {...board,routes:board.routes.map(route=>routeFacts(route,players)),playersPerSide:count,
           defenderCounts:defensivePersonnel(board.players).counts,
+          rushEvidence:{crossingPlayerIds:crossingDefenders(board),
+            note:'defenderCounts.r counts position labels only. Defensive primary routes crossing into the offensive backfield suggest possible rushers. Report separately, never sum. Positive depth is toward the defensive secondary.'},
           gameFormat:isFlag5Play(diagram) ? 'flag5' : 'unspecified',capabilities:formationCapabilities()};
       } },
     resolve_player: { schema: fields, description: 'Resolve one edit actor by playerId, label, role, roster name, number or side. All supplied filters must match. For relative positioning pass relation and relativeToId of a resolved anchor. Returns found, missing or ambiguous.',
@@ -322,7 +327,10 @@ export function createBoardTools(input, searchCatalog, film) {
         const optionalBindings = describeEdit(operations,proposal,diagram);
         const finalMeasurements = textOnly && trialReport(proposal,{locale:input.locale,
           staged:input.board.source==='staged',flag:isFlag5Play(diagram)});
+        const {issues,pass} = validateTactics(proposal.play,{before:diagram,locale:input.locale,effects:proposal.effects});
         return publish({summary:proposal.summary, effects:proposal.effects, changes:proposal.changes,
+          ...(pass && {plannedPass:pass.text}),
+          ...(issues.length && {checks:issues.slice(0,8).map(({code,text,time})=>({code,text,time})),checkCount:issues.length}),
           ...(finalMeasurements && {finalMeasurements}),
           ...(remaining?.length && {remaining}),
           routeIds:proposal.routeIds, playerIds:proposal.playerIds, zoneIds:proposal.zoneIds, annotationIds:proposal.annotationIds, removed:proposal.removed},optionalBindings);
