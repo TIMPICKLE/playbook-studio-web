@@ -9,8 +9,8 @@ const negative = /^(?:请\s*|please\s+)?(?:先别|不要|请勿|别|不许|不�
 // A courtesy phrase, a board reference or a follow-up must not turn a
 // hypothetical into a write. An expressly negated scope is handled first.
 const negateScope = text=>text
-  .replace(/(?:请)?(?:不要|不用|别|不必)(?:仅仅?|只是?)(?:回答|解释|分析|试算|模拟|说明)(?:一下)?/g,'')
-  .replace(/\b(?:do not|don't|don’t) (?:just|only) (?:explain|answer|simulate)\b/ig,'');
+  .replace(/(?:请)?(?:不要|不用|别|不必)(?:仅仅?|只是?)(?:需要?|做)?(?:回答|解释|分析|试算|模拟|说明|检查|校验|讲解|查看|看看|给我看|显示|展示)(?:一下)?/g,'')
+  .replace(/\b(?:do not|don't|don’t) (?:just|only) (?:explain|answer|simulate|check|validate|show|inspect|look at|tell me)\b/ig,'');
 const simulateOnly = /^(?:(?:这次|本轮)?(?:请问|请帮我|请|帮我|能否帮我|能帮我|可以帮我|麻烦你?|我)?\s*(?:在(?:当前|这张|这套)(?:战术图?|画板|战术板)(?:上|中)?)?(?:先)?(?:仅仅?|只)?(?:想|要|需)?(?:做(?:一次)?)?(?:试算|模拟)(?:一下|下)?|(?:(?:could|can|would) you )?(?:please )?(?:(?:just|only) )?simulat(?:ion[ -]only|e(?:[ -]only)?)\b)\s*:?\s*/i;
 export function requestsSimulation(instruction) {
   return typeof instruction === 'string' && clauses(negateScope(normalizeInstruction(instruction))).some(part=>simulateOnly.test(part));
@@ -19,9 +19,25 @@ export function requestsSimulation(instruction) {
 // Split only at separators or before a new verb. An "and" between two
 // player names, or a pair of counts belonging to one front, stays intact.
 function clauses(text) {
-  return text.split(/[,，;；。\r\n]+|然后|接着|并且|(?:并|再)(?=(?:把|将|让|互换|交换|添加|换成|改成|改为|查看|检查|设置|调整|传给))|\s+(?:and\s+)?then\s+|\s+and\s+(?=swap\b|copy\b|add\b|move\b|reset\b|replace\b|change\b|set\b|pass\b|throw\b)/i)
+  return text.split(/[,，;；。\r\n]+|\.(?=\s)|然后|接着|并且|(?:并|再)(?=\s*(?:把|将|让|互换|交换|添加|换成|改成|改为|改跑|跑|查看|检查|设置|调整|传给|解释|说明|分析|标注|保留|保持))|\s+(?:and\s+)?then\s+|\s+and\s+(?=(?:swap|copy|add|move|reset|replace|change|set|run|pass|throw|have|send|assign|explain|describe|summarize|tell me|check|validate|annotate|keep|leave|do not|don['’]t|never)\b)/i)
     .map(part=>part.trim().replace(/^(?:(?:请|帮我|请帮我|我要)?(?:先|直接|最后|再|然后|接着|请直接|请先)|我要|(?:first|then|next|finally|and)\s+)/i,'').trim())
     .filter(Boolean);
+}
+
+// A question about the result is different from a conditional order such
+// as "If possible, pass to Y". The latter still needs a planning decision.
+function hypothetical(text) {
+  if (/^(?:请问)?(?:如果|假如|假设|若|要是)/.test(text))
+    return /会怎样|会怎么样|会如何|是否|合适吗|会不会|(?:会.*|在)哪|会.*吗|能赶上|来得及|呢[?？]?$/.test(text);
+  return /^(?:what if\b|what (?:happens|would happen) if\b|if\b[^?]*,\s*(?:how|who|where|when|which|what|does|do(?! not\b)|did|is|are|has|have (?:we|they|I)|(?:will|would|can|could|should) (?!you\b)\w+)\b)/i.test(text);
+}
+
+function prohibitsExecution(part) {
+  const zh = part.match(/^(?:请)?(?:先)?(?:别|请勿|不要|不许|不准|不用|无需|不)(?:实际|真的|真正)?(.+?)[!?？]?$/)?.[1];
+  if (zh && /^(?:(?:执行|操作|改动?|修改|编辑|更改|预览|应用)(?:任何(?:操作|修改|改动|内容|更改)|(?:当前|这张|这套|原来|现有)的?(?:战术图?|战术板|画板|图))?|(?:做出?|进行|作出?|生成|提交|应用)(?:任何)?(?:修改|改动|更改|编辑|预览|操作))$/.test(zh)) return true;
+  const en = part.replace(/^(?:please )/i,'').replace(/(?: please| yet| for now)?[!?.]?$/i,'');
+  if (/^no (?:edits?|changes?|actions?|previews?)$/i.test(en)) return true;
+  return /^(?:do not|don['’]t|never) (?:actually )?(?:do anything|(?:make|apply|submit|generate|create) (?:(?:any|a|an|the) )?(?:changes?|edits?|previews?)|(?:execute|edit|act|change|modify|apply|preview)(?: anything| this| it| (?:(?:the|this|my|our) )?(?:current )?(?:play|board|diagram))?)$/i.test(en);
 }
 
 // These requests can still use read and simulation tools. A preview is not
@@ -30,11 +46,15 @@ export function isReadOnlyRequest(instruction) {
   if (typeof instruction !== 'string') return false;
   const text = negateScope(normalizeInstruction(instruction));
   if (inspection(text.replace(/[。.!！?？]$/,'').trim()) || requestsSimulation(text)) return true;
+  if (hypothetical(text)) return true;
+  const parts = clauses(text);
+  if (parts.some(prohibitsExecution)) return true;
   if (/(?:^|[，,。；;\s])(?:请)?(?:先)?(?:别|请勿|不要|不许|不用|无需|不)(?:实际)?(?:改动?|修改|编辑|更改|动)(?:任何(?:东西|内容|地方)?|这张图|原图|战术图?|战术板|画板|本图|图)?(?:[，,。；;!]|$)/.test(text)) return true;
   if (/\b(?:(?:do not|don't|don’t|never) (?:edit|modify|change|update)|without (?:editing|modifying|changing|updating)) (?:anything|(?:this |the )?(?:diagram|play|board))\b/i.test(text)) return true;
   if (/(?:仅|只)(?:想|要|需)?(?:看一?下|看看|查看|了解|展示|显示|给我看)|\b(?:just|only) (?:show|look at|inspect|tell me)\b/i.test(text)) return true;
+  if (/(?:仅|只)(?:想|要|需要?|做)?(?:检查|校验|讲解|回答|解释|说明|分析)|\b(?:just|only) (?:check|validate)\b|\b(?:check|validate) (?:(?:this |the |my |our )?(?:current )?play )?only\b/i.test(text)) return true;
   if (negative.test(text)
-      && !clauses(text).some(clause=>!negative.test(clause))) return true;
+      && !parts.some(clause=>!negative.test(clause))) return true;
   return /只读(?:检查|分析|查看|模式|[，,。]|$)|(?:仅|只)(?:做)?(?:试算|回答|解释|说明|分析|检查)|(?:仅|只)(?:用|返回|回复|给出)文字|(?:不要|不|别|请勿)生成(?:待应用)?修改|(?:不要|请勿|别)(?:实际)?(?:修改|改动)(?:原图|战术图|画板|本图)(?:[，,。!]|$)|\b(?:read[ -]only|(?:text|answer|analysis|simulation)[ -]only|(?:just|only) (?:explain|simulate|answer)|do not (?:generate a preview|edit|modify) (?:the |this )?(?:diagram|play|board))\b/i.test(text);
 }
 
@@ -95,7 +115,8 @@ function playback(text) {
 }
 
 function inspection(text) {
-  if (/^(?:(?:请)?(?:校验|检查)(?:一下)?(?:当前|这套|这张)?战术(?:图)?|战术校验|(?:check|validate) (?:this |the |current )?play|tactical check)$/i.test(text))
+  if (/^(?:请帮我|帮我|请|麻烦你?)?(?:仅仅?|只)?(?:需|做)?(?:(?:校验|检查)(?:一下|下)?(?:(?:当前|这套|这张|这档)的?)?战术图?|战术校验)$/.test(text) ||
+      /^(?:(?:could|can|would) you )?(?:please )?(?:(?:just|only) )?(?:(?:check|validate) (?:this |the |my |our )?(?:current )?play|tactical check)(?: only)?$/i.test(text))
     return {kind:'inspect',validation:true};
   if (/^(?:请问)?(?:当前|这套|现在|这张图上|场上|图上)?的?防守(?:阵型|阵容|方)?(?:一共|总共|总计)?有?(?:几|多少)(?:人|名球员|个球员)(?:呢|呀|吗)?$/.test(text))
     return {kind:'inspect',role:'total'};
@@ -160,18 +181,32 @@ function explicitCoverage(text) {
   if (zone?.preset) return zone;
 }
 
+// Only offer a generated timing adjustment if its receiver can be named
+// unambiguously in the same grammar that will handle the submitted text.
+export function canNamePassTarget(label) {
+  return typeof label==='string' && /^[a-z][\da-z-]{0,9}$/i.test(label) &&
+    !/^(?:him|her|them|me|us|you|someone|anyone|the|it|this|that|here|there|left|right|middle)$/i.test(label);
+}
+
 // Keep named passes and motion as explicit requirements even when another
 // clause needs a model. Time is measured on the existing rehearsal clock.
-function passRequest(text) {
-  const qb = /^(?:请)?QB\s*(?=(?:把球)?(?:传给|传球给))/i;
-  const timed = text.replace(qb,'').match(/^(?:请)?(?:把球)?(?:传给|传球给)\s*([a-z][\da-z-]{0,9})(?:\s*[,、]?\s*(\d{1,2}(?:\.\d+)?)\s*(?:秒|s)\s*出手)?(?:\s*[,、]?\s*(\d{1,2}(?:\.\d+)?)\s*(?:秒|s)\s*(?:到达|到球|接球|接到|到))?$/i)
-    || text.match(/^(?:please )?(?:pass|throw)(?: the ball)? to ([a-z][\da-z-]{0,9})(?:,? (?:release|throw)(?: at)? (\d{1,2}(?:\.\d+)?)\s*(?:s|seconds?))?(?:,? (?:and )?(?:arriv(?:e|al|es)|catch)(?: at)? (\d{1,2}(?:\.\d+)?)\s*(?:s|seconds?))?$/i);
-  if (timed && !/^(?:him|her|them|me|someone|the|it|left|right)$/i.test(timed[1])) {
-    const [,target,release,arrival] = timed;
-    return {kind:'pass',labels:[target],...(qb.test(text) && {passer:'QB'}),...(release && {throwAt:Number(release)}),...(arrival && {arriveAt:Number(arrival)})};
+function passRequest(text,{play}) {
+  const zh = text.replace(/^((?:请)?(?:(?:让)?QB\s*)?)给\s*([a-z][\da-z-]{0,9})\s*传球/i,'$1传给 $2 ')
+    .replace(/^((?:请)?(?:(?:让)?QB\s*)?)传(?=\s*[a-z])/i,'$1传给').trim();
+  // In "传给Y10秒出手", prefer a two-digit clock to swallowing its tens
+  // digit into the label. If Y1 also exists the coach must disambiguate.
+  const timed = zh.match(/^(?:请)?(?:(?:让)?(QB)\s*)?(?:把球)?(?:传给|传球给)\s*([a-z][\da-z-]{0,9}?)(?:\s*[,、]?\s*(\d{1,2}(?:\.\d+)?)\s*(?:秒|s)?\s*(?:出手|传))?(?:\s*[,、]?\s*(\d{1,2}(?:\.\d+)?)\s*(?:秒|s)?\s*(?:到达|到球|接球|接到|到))?$/i)
+    || text.match(/^(?:please )?(?:(?:have )?(?:the )?(QB) )?(?:pass(?:es)?|throws?)(?: the ball)? to ([a-z][\da-z-]{0,9})(?:,? (?:release|throw)(?: at)? (\d{1,2}(?:\.\d+)?)(?:\s*(?:s|seconds?)|(?=,? (?:and )?(?:arriv|catch))))?(?:,? (?:and )?(?:arriv(?:e|al|es)|catch)(?: at)? (\d{1,2}(?:\.\d+)?)\s*(?:s|seconds?))?$/i);
+  if (timed && canNamePassTarget(timed[2])) {
+    const [,passer,target,release,arrival] = timed;
+    const compact = zh.match(/(?:传给|传球给)\s*([a-z][\da-z-]{0,9}?)(\d)\d(?:\.\d+)?\s*(?:秒|s)?\s*(?:出手|传|到|接)/i);
+    if (compact && play.players.some(p=>p.label.toLowerCase()===(compact[1]+compact[2]).toLowerCase()))
+      return {kind:'pass',labels:[target],ambiguousTime:true};
+    return {kind:'pass',labels:[target],...(passer && {passer:'QB'}),...(release && {throwAt:Number(release)}),...(arrival && {arriveAt:Number(arrival)})};
   }
   const chinese = text.match(/^(?:请)?(QB)\s*在\s*(\d{1,2}(?:\.\d+)?)\s*秒传给\s*([a-z][\da-z-]{0,9})\s*[,、]\s*(\d{1,2}(?:\.\d+)?)\s*秒(?:到达|到球|接球)$/i);
-  if (chinese) return {kind:'pass',labels:[chinese[3]],passer:chinese[1],throwAt:Number(chinese[2]),arriveAt:Number(chinese[4])};
+  if (chinese && canNamePassTarget(chinese[3]))
+    return {kind:'pass',labels:[chinese[3]],passer:chinese[1],throwAt:Number(chinese[2]),arriveAt:Number(chinese[4])};
 }
 
 function motionRequest(text) {
@@ -180,6 +215,33 @@ function motionRequest(text) {
   if (!zh && !en) return;
   return {kind:'motion', labels:[(zh || en)[1]], type:(zh ? zh[3] : en[2]).toLowerCase(),
     toward:zh ? (zh[2]==='左'?'left':'right') : en[3].toLowerCase()};
+}
+// Only an adjacent, explicit motion can supply an omitted route subject.
+// Keep the same label for lookahead, planning, and tool verification.
+function afterMotion(text,label) {
+  if (/^(?:跑|改跑|改为|改成|换成)/.test(text)) return namedRoute(label+' '+text);
+  if (/^run\b/i.test(text)) return namedRoute('have '+label+' '+text);
+}
+function recentMotionLabel({play,previous}) {
+  const turn=previous?.at(-1);
+  if (!['pending','applied','redone'].includes(turn?.status) || turn.operations?.length!==1) return;
+  const [op]=turn.operations;
+  if (op?.kind!=='motion' || !play.routes.some(r=>r.playerId===op.playerId && r.kind==='motion' &&
+      !r.optional && turn.routeIds?.includes(r.id))) return;
+  const label=play.players.find(p=>p.id===op.playerId)?.label;
+  if (/^[a-z][\da-z-]{0,9}$/i.test(label || '') &&
+      play.players.filter(p=>normalized(p.label).toLowerCase()===normalized(label).toLowerCase()).length===1)
+    return label;
+}
+
+// The conversation can keep valid earlier drafts without making the two
+// turns on either side of a discarded instruction appear adjacent.
+export function activeConversation(records) {
+  const history = Array.isArray(records) ? records : [];
+  const inactive = turn=>['discarded','canceled','stale','undone'].includes(turn?.status);
+  const boundary = history.findLastIndex(inactive);
+  if (boundary<0) return {previous:history,recent:history,interrupted:false};
+  return {previous:history.filter(turn=>!inactive(turn)),recent:history.slice(boundary+1),interrupted:true};
 }
 const recognizers = [alignDefense, exchange, namedRoute, explicitCoverage, passRequest, motionRequest, playback];
 export const isAssignment = decision=>['route','exchange','zone','pass','motion'].includes(decision?.kind);
@@ -230,6 +292,10 @@ function preservation(clause) {
 const trialOnly = /^(?:请)?(?:不(?:要)?(?:改动?|修改)(?:原图|战术图?|画板|图)?|不(?:要)?生成(?:待应用)?修改|只(?:返回|回复)(?:文字)?(?:结论|结果)|(?:do not|don't) (?:edit|change|modify) (?:anything|the (?:diagram|play|board)))$/i;
 const trialRoutes = /^(?:请)?(?:(?:最终|交换后|互换后)?谁(?:跑直线|直插)|(?:其他人|另两人|分别|各自)?(?:向哪边|往哪边|怎么)折|(?:who runs|which player runs) straight)$/i;
 const preserveRest = /^(?:(?:其余|其他|其它)(?:的|部分|内容|地方|对象)?(?:都|全部|一律)?(?:保持)?(?:不变|不动|不改|别动|不要改)|(?:不要|别|不)(?:改动?|动)(?:其余|其他|其它)(?:的|部分|内容)?|(?:leave|keep) (?:everything else|the rest) (?:alone|unchanged|intact|as is)|(?:change|modify) nothing else)$/i;
+// These adjuncts need a reply from the model but give it no more edit scope.
+// Keep tactical qualifiers ("choose a better arrival time") open to planning.
+const explanation = /^(?:请?(?:解释|说明|分析)(?:一下|下)?(?:原因|理由|效果|结果|为什么)?|(?:please )?(?:explain|describe|summarize)(?: (?:why|(?:the )?(?:reasons?|results?|effects?|changes?|outcome)|it))?|tell me why)$/i;
+const addNote = /^(?:请?(?:添加|加上?|增加)(?:一?[条个处])?(?:标注|注释|备注)|(?:please )?add (?:a note|an annotation))$/i;
 
 // Bind unambiguous requirements even inside a larger request. Conditions,
 // questions and unknown clauses still require planning. Negated clauses
@@ -239,16 +305,34 @@ export function requestedChanges(instruction, context) {
   if (single) return {decisions:[single],complete:true};
   const text = normalizeInstruction(instruction);
   const trial = requestsSimulation(text);
-  if ((!trial && /[?？]/.test(text)) || /^(?:如果|假设|是否|只读|if\b|what if\b)/i.test(text)) return {decisions:[]};
-  const parts = clauses(trial ? text.replace(/[?？]/g,'。') : text);
+  const polite = text.match(/^(?:please )?(?:could|would|can) you (?:please )?([^?？]+)[?？]?$/i);
+  if ((!trial && !polite && /[?？]/.test(text)) || /^(?:如果|假设|是否|只读|if\b|what if\b)/i.test(text)) return {decisions:[]};
+  const parts = clauses(trial ? text.replace(/[?？]/g,'。') : polite?.[1] || text);
   if (!parts.length || parts.length>12) return {decisions:[]};
+  if (!context.selectedPlayerIds?.length && context.previous?.length) {
+    const {previous,recent,interrupted} = activeConversation(context.previous);
+    const earlier = interrupted && !recent.length && recentMotionLabel({...context,previous});
+    // Looking up a known ID again cannot substitute for the coach choosing
+    // a player when the only apparent antecedent is across this boundary.
+    if (earlier && afterMotion(parts[0],earlier)) return {decisions:[],missingRunner:true};
+  }
   const decisions = [], forbidden = [], preserve = [];
-  let complete = true, asksForRoutes = false;
+  let complete = true, needsModel = !!polite, notes = 0, asksForRoutes = false, motionLabel=recentMotionLabel(context);
   for (let i=0; i<parts.length; i++) {
+    const previousMotion = motionLabel;
+    motionLabel = undefined;
     const part = trial ? parts[i].replace(simulateOnly,'').trim() : parts[i];
     if (trial && (!part || trialOnly.test(part))) continue;
     if (trial && trialRoutes.test(part)) { asksForRoutes=true; continue; }
+    // Keep any independent prefix, but do not turn a conditional branch
+    // into a mandatory operation merely because the verb followed a comma.
+    if (/^(?:如果|假设|假如|若|要是|仅当|只有|除非|否则|(?:only )?if\b|unless\b|provided\b|otherwise\b|when\b)/i.test(part)) {
+      complete = false;
+      break;
+    }
     if (preserveRest.test(part)) continue;
+    if (explanation.test(part)) { needsModel=true; continue; }
+    if (addNote.test(part)) { notes++; needsModel=true; continue; }
     const rule = preservation(part);
     if (rule) { preserve.push(rule); continue; }
     const denied = negative.test(part);
@@ -260,7 +344,9 @@ export function requestedChanges(instruction, context) {
     // modifiers. Prefer the longest whole command the grammar can verify.
     let decision;
     for (let end=Math.min(i+3,parts.length); end>i; end--) {
-      decision = recognizeBoardRequest([phrase,...parts.slice(i+1,end)].join(', '),context);
+      const command = [phrase,...parts.slice(i+1,end)].join(', ');
+      decision = recognizeBoardRequest(command,context);
+      if (!decision && previousMotion && !denied) decision = afterMotion(command,previousMotion);
       if (decision) { i=end-1; break; }
     }
     if (!decision && trial && !denied && simulateOnly.test(parts[i]))
@@ -271,8 +357,11 @@ export function requestedChanges(instruction, context) {
     }
     if (!decision) complete = false;
     else if (denied) forbidden.push(decision);
-    else decisions.push(decision);
+    else {
+      decisions.push(decision);
+      if (decision.kind==='motion') motionLabel = decision.labels[0];
+    }
   }
   if (asksForRoutes && !decisions.some(d=>d.kind==='exchange' || d.kind==='route')) complete = false;
-  return {decisions,forbidden,preserve,complete,trial};
+  return {decisions,forbidden,preserve,complete,trial,needsModel,notes};
 }

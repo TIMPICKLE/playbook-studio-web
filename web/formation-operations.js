@@ -1,4 +1,4 @@
-import { syncCoverage } from './defense-impact.js';
+import { syncAssignments } from './defense-impact.js';
 import { defaultBallHolder, makePlay, setBallHolder, uid } from './model.js';
 import { defaultCategoryFor, defaultPersonnelFor, getPlayLeague, isAutoPersonnel } from './game-formats.js';
 import { compileFormation, formationCatalog, normalizeFormationName } from './formation-layout.js';
@@ -44,13 +44,10 @@ export function applyUnitFormation(play, spec, {
     : [];
   if (retained.length + players.length + paired.length > 40) throw Error('Adding the formation would exceed 40 player markers.');
   const previousLeague = getPlayLeague(play);
+  const previousPlayers = play.players;
   play.players = home ? [...players, ...retained, ...paired] : [...retained, ...players];
   if (removed.size) {
-    play.routes = play.routes.filter(route => !removed.has(route.playerId)).map(route => {
-      if (!route.blockTargets?.some(id => removed.has(id))) return route;
-      return {...route, blockTargets:route.blockTargets.map(id => removed.has(id) ? null : id)};
-    });
-    syncCoverage(play);
+    syncAssignments(play,previousPlayers);
     if (removed.has(play.ball.holderId)) setBallHolder(play, defaultBallHolder(play.players));
     if (removed.has(play.ball.unconfirmedHolderId)) delete play.ball.unconfirmedHolderId;
     if (removed.has(play.ball.receiverId)) play.ball.receiverId = '';
@@ -59,8 +56,10 @@ export function applyUnitFormation(play, spec, {
     play.league = count;
     // A defensive reset drops only areas whose assignments disappeared.
     // Independent markup and older unlinked drawings remain the coach's.
-    if (!retained.length && target !== 'defense') play.zones = [];
-    if (!retained.length) play.annotations = [];
+    if (!retained.length && target !== 'defense') {
+      play.zones = [];
+      play.annotations = [];
+    }
   }
   if (home || side === play.book) {
     play.formation = layout.name;

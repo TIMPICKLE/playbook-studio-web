@@ -41,14 +41,17 @@ export const SEMANTIC_OPERATIONS = [
     mode:z.enum(['swap','copy','move']).describe('Swap both route or block assignments at once, or copy/move from playerId to otherPlayerId. Keep positions. Specify route IDs to disambiguate or replace an existing destination.')}),
   z.strictObject({ kind: z.literal('motion'), playerId: id, routeId, type: z.enum(['jet','orbit','across','shift']), toward: direction }),
   offset, alignment,
-  z.strictObject({ kind: z.literal('pass'), receiverId: id, routeId, throwAt: z.number().min(0).max(10), arriveAt: z.number().positive().max(15) }),
+  z.strictObject({ kind: z.literal('pass'), receiverId: id, routeId, throwAt: z.number().min(0).max(10),
+    arriveAt: z.number().min(.1).max(15).describe('Arrival on the rehearsal clock, strictly later than throwAt.') })
+    .refine(pass=>pass.arriveAt>pass.throwAt,{path:['arriveAt'],message:'Invalid pass timing.'}),
   z.strictObject({ kind: z.literal('zone'), preset: z.enum(['deep_third','deep_half','flat','hook_curl','curl_flat','middle_hole']), side: z.enum(['left','middle','right']), playerId: id.optional() }),
   z.strictObject({ kind: z.literal('timing'), playerId: id, routeId, delay: z.number().min(0).max(10), duration: z.number().min(.2).max(10) }),
   z.strictObject({ kind: z.literal('remove_route'), playerId: id, routeId }),
   z.strictObject({ kind: z.literal('annotate'), nearId: id, text: z.string().trim().min(1).max(200) }),
 ];
 export const BoardOperationSchema = z.union([EditorPlayOperationSchema, ...SEMANTIC_OPERATIONS]);
-export const BoardOperationsSchema = z.array(BoardOperationSchema).min(1).max(20);
+export const MAX_BOARD_OPERATIONS = 20;
+export const BoardOperationsSchema = z.array(BoardOperationSchema).min(1).max(MAX_BOARD_OPERATIONS);
 const context = z.strictObject({ instruction: z.string().max(2000).optional(), coverage: z.enum(['unknown','cover3_spot','cover3_match','cover2','man']).optional(), defensePlayId: id.optional() });
 export const BoardResultSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('edit'), summary: z.string().max(500).optional(), operations: BoardOperationsSchema }),
@@ -85,7 +88,8 @@ export const controlFilmParameters = {
 };
 
 function operationError(operations) {
-  if (!Array.isArray(operations) || !operations.length || operations.length > 20) return 'Expected 1–20 operations.';
+  if (!Array.isArray(operations) || !operations.length || operations.length > MAX_BOARD_OPERATIONS)
+    return 'Expected 1–'+MAX_BOARD_OPERATIONS+' operations.';
   for (const operation of operations) {
     if (BoardOperationSchema.safeParse(operation).success) continue;
     if (operation?.kind === 'route' && ['inside', 'outside'].includes(operation.breakTo) && conflictingBreak(operation))

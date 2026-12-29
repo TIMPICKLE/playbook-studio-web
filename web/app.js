@@ -1,5 +1,6 @@
 import { lostBlockTargets } from './defense-impact.js';
-import { validateTactics } from './play-validator.js';
+import { validateTactics, planBlockRepairs } from './play-validator.js';
+import { rehearsalTimeLabel } from './assistant-review.js';
 import { t, getLocale, setLocale } from './i18n.js';
 import { createDigitalBoard } from './digital-board.js';
 import { digitalFieldPalette, digitalFieldChrome } from './digital-field-palette.js';
@@ -35,7 +36,7 @@ import { personnelAssignments, refreshRosterBindings } from './board-personnel.j
 import { createMatchupView, resolveHandoffContext } from './ai-matchup.js';
 import { createDemoRequest } from './ai-demo.js';
 import { BOOKS, COLORS, STORAGE_KEY, clone, uid, clamp, escapeHTML as e, starterWorkspace, prepareWorkspaceAppend, preparePlayerTranslation, animationLength, encodeWorkspace, encodeSinglePlay, decodeWorkspace, validatePlay, History } from './model.js';
-import { fieldSVG, updateAnimation, bindGestureGeometry, previewDraft, displayColor, syncFieldHitTargets, fieldHitCandidates } from './field.js';
+import { fieldSVG, updateAnimation, bindGestureGeometry, previewDraft, displayColor, syncFieldHitTargets, fieldHitCandidates, project } from './field.js';
 import { fieldCoordinates } from './field-coordinates.js';
 import { createScrubPresentation } from './scrub-presentation.js';
 import { getFilmTimeline } from './coach-film-model.js';
@@ -385,7 +386,7 @@ function prepareAssistantOverlay(svg, className) {
   for (const node of svg.querySelectorAll('.player-hit,.route-hit')) node.remove();
   Object.assign(svg.style, {position:'absolute', inset:'0', width:'100%', height:'100%', pointerEvents:'none', zIndex:'4'});
 }
-function showAssistantHighlights(ids, moment) {
+function showAssistantHighlights(ids, moment, matchups) {
   document.querySelector('#field .assistant-highlights')?.remove();
   const selected = new Set(Array.isArray(ids) ? ids : []);
   if (!selected.size) return;
@@ -396,7 +397,12 @@ function showAssistantHighlights(ids, moment) {
   const focusColor=settings.visualMode==='digital' ? digitalFieldPalette(settings.fieldTheme).focus : settings.fieldTheme==='light' ? '#37494a' : '#dae8e4';
   const preview = assistantPreview, play = preview?.play || current();
   const timed = Number.isFinite(moment);
-  if (!timed && preview?.isComparing()) preview.stopCompare();
+  if (!timed && preview) {
+    preview.stopCompare();
+    preview.transition.finish();
+    preview.resetRehearsal();
+  }
+  if (matchups && !preview && (playing || time)) seekTimeline({value:0},true);
   if (timed) {
     if (draft || drag || play.reference) return false;
     if (preview) {
@@ -425,12 +431,34 @@ function showAssistantHighlights(ids, moment) {
     } else node.querySelector('.route-stroke')?.setAttribute('stroke-width','5');
   });
   prepareAssistantOverlay(svg,'assistant-highlights');
+  if (matchups) drawMatchups(svg,play,matchups,settings.fieldTheme==='light');
   stage.append(svg);
   if (timed) return () => {
     if (!svg.isConnected) return;
     svg.remove();
     if (preview && preview === assistantPreview) preview.resetRehearsal();
   };
+}
+// Link each temporary choice on the field. The links never enter the play,
+// exported art, the rehearsal, or the undo history.
+function drawMatchups(svg,play,pairs,light) {
+  const players = new Map(play.players.map(p=>[p.id,project(p)]));
+  const colors = light ? ['#075994','#72470a','#235e4b'] : ['#aed8ff','#ffd289','#85e3bf'];
+  const layer = document.createElementNS(svg.namespaceURI,'g');
+  layer.setAttribute('class','assistant-matchups');
+  for (const [i,[source,target]] of pairs.entries()) {
+    const a=players.get(source), b=players.get(target);
+    if (!a || !b) continue;
+    const d=Math.hypot(b.x-a.x,b.y-a.y);
+    if (d<=58) continue;
+    const dx=29*(b.x-a.x)/d, dy=29*(b.y-a.y)/d;
+    const line=document.createElementNS(svg.namespaceURI,'line');
+    const attrs={x1:a.x+dx,y1:a.y+dy,x2:b.x-dx,y2:b.y-dy,stroke:colors[i%colors.length],
+      'stroke-width':4,'stroke-dasharray':'9 9','stroke-linecap':'round'};
+    for (const [key,value] of Object.entries(attrs)) line.setAttribute(key,String(value));
+    layer.append(line);
+  }
+  svg.prepend(layer);
 }
 function showAssistantPreview(play, original, {reuse, refresh = true, isolated = false, compareImageUrl = ''} = {}) {
   clearHistoryTransition();
@@ -457,6 +485,14 @@ function showAssistantPreview(play, original, {reuse, refresh = true, isolated =
   clearAssistantPreview({refresh:false, notify:false});
   const stage = document.querySelector('#field .pitch-stage');
   if (!stage) return;
+  // A static preview is a difference layer over the committed players. After
+  // inspecting a catch, both layers must start from the same alignment.
+  if (playing || time || timelineSeek.pending) {
+    resetAnimation();
+    paintPlayback(undefined,false);
+    syncPlayback();
+    updateCanvasHint();
+  }
   const template = document.createElement('template');
   template.innerHTML = fieldSVG(play, viewSettings(), { prefix: 'assistant-preview' });
   const svg = template.content.firstElementChild;
@@ -553,7 +589,7 @@ function showAssistantPreview(play, original, {reuse, refresh = true, isolated =
   const length = animationLength(play);
   const transport = document.createElement('div');
   transport.className = 'assistant-rehearsal-controls';
-  transport.innerHTML = `<button type="button" class="assistant-rehearsal-play"></button><input type="range" class="assistant-rehearsal-range" min="0" step="0.1" max="${length}" aria-label="${uxCopy('Preview time','预览时间')}"><button type="button" class="assistant-rehearsal-exit" aria-label="${uxCopy('End rehearsal','结束演练')}">${icon('close')}</button>`;
+  transport.innerHTML = `<button type="button" class="assistant-rehearsal-play"></button><input type="range" class="assistant-rehearsal-range" min="0" step="0.01" max="${length}" aria-label="${uxCopy('Preview time','预览时间')}"><button type="button" class="assistant-rehearsal-exit" aria-label="${uxCopy('End rehearsal','结束演练')}">${icon('close')}</button>`;
   const toggle = transport.querySelector('.assistant-rehearsal-play'), scrub = transport.querySelector('input');
   const setPlaying = running => {
     const action = running ? 'pause' : 'play';
@@ -567,13 +603,16 @@ function showAssistantPreview(play, original, {reuse, refresh = true, isolated =
     assistantPreviewFrame = null;
     setPlaying(false);
   };
+  let lastMoment = 0;
   const paintRehearsal = moment => {
+    lastMoment = moment;
     updateAnimation(svg,play,moment,'assistant-preview');
     const highlights = stage.querySelector('.assistant-highlights');
     if (highlights) updateAnimation(highlights,play,moment,'assistant-highlight');
     scrub.value = String(moment);
     if (!rehearsalTime.isConnected) stage.closest('#field')?.append(rehearsalTime);
-    const label = uxCopy(`Preview · ${moment.toFixed(1)} s`,`预览 · ${moment.toFixed(1)} 秒`);
+    const stamp = toggle.dataset.state==='pause' ? moment.toFixed(1) : rehearsalTimeLabel(moment);
+    const label = uxCopy(`Preview · ${stamp} s`,`预览 · ${stamp} 秒`);
     if (rehearsalTime.textContent !== label) rehearsalTime.textContent = label;
   };
   scrub.addEventListener('input',() => {
@@ -581,8 +620,8 @@ function showAssistantPreview(play, original, {reuse, refresh = true, isolated =
     paintRehearsal(Number(scrub.value));
   });
   toggle.addEventListener('click',() => {
-    if (assistantPreviewFrame) pause();
-    else rehearseAssistantPreview(Number(scrub.value) >= length ? 0 : Number(scrub.value),true);
+    if (assistantPreviewFrame) { pause(); paintRehearsal(lastMoment); }
+    else rehearseAssistantPreview(lastMoment >= length ? 0 : lastMoment,true);
   });
   transport.querySelector('.assistant-rehearsal-exit').addEventListener('click',() => {
     stage.querySelector('.assistant-highlights')?.remove();
@@ -1106,8 +1145,16 @@ function mountBoardAssistant() {
           signal.throwIfAborted();
           if ($('#app').hidden || assistantScope() !== scope) throw Error(t('assistant.boardChanged'));
         };
-        const checkPreview = staged => validateTactics(staged.play,{before:staged.base,locale,
-          snapshots:staged.steps.map(step=>step.before),effects:staged.steps.flatMap(step=>step.proposal.effects)});
+        const checkPreview = staged => validateTactics(staged.play,{locale,
+          effects:staged.steps.flatMap(step=>step.proposal.effects)});
+        function repair(checks, board, choices, steps=[]) {
+          checkScope();
+          if (!canEdit()) throw Error(editBlockedMessage());
+          if (draft || drag) throw Error(t('assistant.finishDrawing'));
+          const repairs = board && planBlockRepairs(board,checks,choices,locale);
+          if (!repairs) throw Error(t('assistant.boardChanged'));
+          return present(restage([...steps,...repairs]));
+        }
         if (resumeTicket) {
           const saved = savedSteps.get(resumeTicket);
           if (!saved || saved.scope!==scope || pendingEdit) throw Error(t('assistant.boardChanged'));
@@ -1164,8 +1211,17 @@ function mountBoardAssistant() {
           const context = {play, selectedPlayerIds:subjects, picks:reviewPlayerIds, formations:state.data.formations, roster:state.data.roster, locale, staged:!!carried, previous, prompt, routeChoice};
           const decision = recognizeBoardCommand(prompt, context);
           if (!decision) throw Error(t('assistant.boardChanged'));
-          if (decision.validation && carried) context.checks = checkPreview(carried);
-          return planBoardRequest(decision, context);
+          if (!decision.validation) return planBoardRequest(decision,context);
+          if (carried && (!pendingEdit.handle.reviewPlay() || carried!==pendingEdit.edit))
+            throw Error(t('assistant.stagedConflict'));
+          // Only a local check can attach interactive controls. On a staged
+          // board reuse the exact report already bound to its apply handle.
+          const checks = carried ? pendingEdit.handle.checks : validateTactics(play,{locale});
+          const answer = planBoardRequest(decision,{...context,checks});
+          if (answer.kind!=='answer' || carried) return answer;
+          const reviewPlay = () => !stagedEdit && scope===assistantScope() &&
+            JSON.stringify(current())===committedContent ? play : null;
+          return {...answer,checks,reviewPlay,retarget:choices=>repair(checks,reviewPlay(),choices)};
         };
         const result = localMirror ? {kind:'edit',operations:[{kind:'play_mirror'}]} : localCommand ? localPlan() : await requestBoardAssistant({
           instruction: prompt, mode, previous, onTool, onEvent, locale, signal, model: {provider, protocol, baseUrl, model, apiKey},
@@ -1287,21 +1343,11 @@ function mountBoardAssistant() {
           const checks = checkPreview(staged);
           const handle = {kind: 'preview', checks, stackable: true, message: staged.summary, summary: staged.summary, changes: staged.changes, turns: staged.turns,
             operations: staged.operations, routeIds: staged.routeIds, zoneIds: staged.zoneIds, playerIds: staged.playerIds,
-            retarget(row,opponentId) {
+            retarget(choices) {
               guard();
-              if (!handle.reviewPlay() || row.code!=='block-target' || !checks.issues.includes(row))
-                throw Error(t('assistant.boardChanged'));
-              const route = staged.play.routes.find(r=>r.id===row.routeIds[0] && r.kind==='block');
-              const actor = staged.play.players.find(p=>p.id===route.playerId);
-              const target = staged.play.players.find(p=>p.id===opponentId && p.side!==actor.side);
-              if (!target || route.blockTargets?.includes(target.id)) throw Error(t('assistant.boardChanged'));
-              const blockTargets = route.blockTargets?.slice() || Array(route.points.length-1).fill(null);
-              blockTargets[row.contact] = target.id;
-              const instruction = uxCopy('Reassign block','重选阻挡目标')+' · '+actor.label+' → '+target.label;
-              const operations = [{kind:'route_update',routeId:route.id,patch:{blockTargets}}];
-              const next = restage([...staged.steps,{instruction,operations}]);
+              const next = repair(checks,handle.reviewPlay(),choices,staged.steps);
               active=false;
-              return present(next);
+              return next;
             },
             suspend() {
               const ticket = {};
@@ -1729,7 +1775,10 @@ function resetAnimation() { clearHistoryTransition(); stop(); time = 0; }
 function paintPlayback(stamp, syncDigital = true) {
   updateAnimation($('#field svg'), current(), time);
   const highlights = !assistantPreview && $('#field .assistant-highlights');
-  if (highlights) updateAnimation(highlights,current(),time,'assistant-highlight');
+  if (highlights) {
+    if (time) highlights.querySelector('.assistant-matchups')?.remove();
+    updateAnimation(highlights,current(),time,'assistant-highlight');
+  }
   if (syncDigital) digitalBoard?.presentTimeline(stamp);
 }
 function presentPlaybackFrame(at, stamp, running) {
@@ -1904,7 +1953,7 @@ function render({restoringHistory = false, historyFrame = null, boardTransition 
       ${!canEdit() ? `<div class="readonly-banner"${!localRecovery && !shared?.sync?.viewError ? ' data-viewer' : ''}><strong>${localRecovery ? t("editor.recovery_required") : shared?.sync?.viewError ? t("editor.view_recovery_required") : t("editor.read_only")}</strong><span>${localRecovery || shared?.sync?.viewError ? e(editBlockedMessage()) : p.reference ? playDescription(p) : t("editor.you_can_view_rehearse_export_and_print_ask_an_administr")}</span>${localRecovery ? `<button class="button subtle" data-action="local-recovery">${t("editor.recovery_options")}</button>` : ''}</div>` : ''}<div class="editor-layout"><section class="canvas-section" aria-label="${t("editor.field_and_rehearsal")}">
         <div class="canvas-heading">${boardSizeControls()}<div class="canvas-actions"><div class="selection-toolbar">${selectionControls()}</div><div class="view-tools" role="group" aria-label="${t("editor.field_display_options")}">${btn('grid', 'grid', t("editor.show_or_hide_yard_lines"), 'tool-button')}${btn('theme', 'sun', t("editor.toggle_field_brightness"), 'tool-button')}</div><details class="add-object-menu"><summary aria-label="${t("editor.add_objects")}">${icon('plus')}<span>${t("editor.add_objects")}</span></summary><div><button data-action="add-player:offense">${icon('plus')}${t("editor.add_offensive_player")}</button><button data-action="add-player:defense">${icon('plus')}${t("editor.add_defensive_player")}</button>${isFlag5Play(p) ? `<button data-action="opponents">${icon('team')}${t(p.players.some(v => v.side === (p.book === 'defense' ? 'offense' : 'defense')) ? 'editor.flag5_remove_opponents' : 'editor.flag5_add_opponents')}<small>${t('editor.flag5')}</small></button>` : ''}<button data-action="defense-formation">${icon('team')}${defenseTitle(p)}<small>${t('editor.defense_options', {count:getPlayLeague(p)})}</small></button><button data-action="tool:zone">${icon('zone')}${t("editor.draw_coverage_zone")}</button><button data-action="tool:text">${icon('text')}${t("editor.add_text")}</button></div></details></div></div>
         <div id="field"${chrome} class="field-wrap tool-${tool} ${rehearsal ? 'is-rehearsal' : ''}"><div class="pitch-viewport" aria-label="${t("editor.scalable_play_board")}"><div class="pitch-stage">${patchShell ? '' : fieldSVG(p, settings, { selected: selection, time, drawing: draft })}</div></div><div class="field-tag" data-layer="current" role="status" aria-atomic="true" title="${t("editor.offense_defense_players")}">${icon('ball')} <span>${e(playerCountLabel(p))}</span></div><div id="field-context" class="field-context">${fieldContext()}</div><div class="drag-readout" hidden></div></div>
-        <div class="stage-dock"><div class="editor-mode" role="group" aria-label="${t("editor.workspace_mode")}"><button data-action="edit-mode" aria-pressed="${!rehearsal}" class="${!rehearsal?'active':''}">${icon('select')}${canEdit() ? t("editor.design_play") : uxCopy("View play", "查看战术")}</button><button data-action="rehearse-mode" aria-pressed="${rehearsal}" class="${rehearsal?'active':''}">${icon('play')}${t("editor.rehearse")}</button></div><div class="toolbar" role="toolbar" aria-label="${t("editor.drawing_tools")}"><div class="draw-tools" style="--tool-index:${['select','route','block','motion','pass','zone','text'].indexOf(tool)}"><span class="tool-indicator" aria-hidden="true"></span>${[['select', 'select', t("editor.select_move_v")], ['route', 'route', t("editor.route_r")], ['block', 'block', t("editor.block_b")], ['motion', 'motion', t("editor.pre_snap_motion_m")], ['pass', 'pass', t("editor.pass_p")], ['zone', 'zone', t("editor.coverage_zone_z")], ['text', 'text', t("editor.text_t")]].map(([a, i, l]) => `<button class="tool-button ${tool === a ? 'active' : ''}" data-action="tool:${a}" title="${e(l)}" aria-label="${e(l)}" aria-pressed="${tool === a}">${icon(i)}<span class="tool-name">${({select:t("editor.select"),route:t("editor.route"),block:t("editor.block"),motion:t("editor.motion"),pass:t("editor.pass"),zone:t("editor.zone"),text:t("editor.text")})[a]}</span><kbd>${l.split(' · ')[1]}</kbd></button>`).join('')}</div></div><div class="playback"><div class="playback-top"><div class="playback-title">${icon('play')}<span>${t("editor.rehearse")}</span><small id="playback-phase">${playbackPhase()}</small></div><div class="playback-options"><label class="speed-label">${t("editorExtra.speed")}<select id="speed" aria-label="${t("editor.playback_speed")}">${[.5, 1, 1.5, 2].map(s => `<option value="${s}" ${s === speed ? 'selected' : ''}>${s}×</option>`).join('')}</select></label>${btn('loop', 'loop', t("editor.loop"), `icon-button ${loop ? 'enabled' : ''}`, `aria-pressed="${loop}"`)}</div></div><div class="transport">${btn('play', playing ? 'pause' : 'play', playing ? t("editor.pause") : t("editor.play"), 'play-button')}${btn('reset', 'reset', t("editor.reset_animation"), 'icon-button')}<input type="range" id="timeline" aria-label="${t("editor.animation_time")}" min="0" max="${animationLength(p)}" step="0.01" value="${time}"><span id="time-label">${time.toFixed(1)} <span>/ ${animationLength(p).toFixed(1)}s</span></span></div>${filmPilotVariant === 'events' && !deviceIsTraditional() ? `<div data-film-pilot-mount>${pilot.filmPilotEventControls(p)}</div>` : ''}</div></div>
+        <div class="stage-dock"><div class="editor-mode" role="group" aria-label="${t("editor.workspace_mode")}"><button data-action="edit-mode" aria-pressed="${!rehearsal}" class="${!rehearsal?'active':''}">${icon('select')}${canEdit() ? t("editor.design_play") : uxCopy("View play", "查看战术")}</button><button data-action="rehearse-mode" aria-pressed="${rehearsal}" class="${rehearsal?'active':''}">${icon('play')}${t("editor.rehearse")}</button></div><div class="toolbar" role="toolbar" aria-label="${t("editor.drawing_tools")}"><div class="draw-tools" style="--tool-index:${['select','route','block','motion','pass','zone','text'].indexOf(tool)}"><span class="tool-indicator" aria-hidden="true"></span>${[['select', 'select', t("editor.select_move_v")], ['route', 'route', t("editor.route_r")], ['block', 'block', t("editor.block_b")], ['motion', 'motion', t("editor.pre_snap_motion_m")], ['pass', 'pass', t("editor.pass_p")], ['zone', 'zone', t("editor.coverage_zone_z")], ['text', 'text', t("editor.text_t")]].map(([a, i, l]) => `<button class="tool-button ${tool === a ? 'active' : ''}" data-action="tool:${a}" title="${e(l)}" aria-label="${e(l)}" aria-pressed="${tool === a}">${icon(i)}<span class="tool-name">${({select:t("editor.select"),route:t("editor.route"),block:t("editor.block"),motion:t("editor.motion"),pass:t("editor.pass"),zone:t("editor.zone"),text:t("editor.text")})[a]}</span><kbd>${l.split(' · ')[1]}</kbd></button>`).join('')}</div></div><div class="playback"><div class="playback-top"><div class="playback-title">${icon('play')}<span>${t("editor.rehearse")}</span><small id="playback-phase">${playbackPhase()}</small></div><div class="playback-options"><label class="speed-label">${t("editorExtra.speed")}<select id="speed" aria-label="${t("editor.playback_speed")}">${[.5, 1, 1.5, 2].map(s => `<option value="${s}" ${s === speed ? 'selected' : ''}>${s}×</option>`).join('')}</select></label>${btn('loop', 'loop', t("editor.loop"), `icon-button ${loop ? 'enabled' : ''}`, `aria-pressed="${loop}"`)}</div></div><div class="transport">${btn('play', playing ? 'pause' : 'play', playing ? t("editor.pause") : t("editor.play"), 'play-button')}${btn('reset', 'reset', t("editor.reset_animation"), 'icon-button')}<input type="range" id="timeline" aria-label="${t("editor.animation_time")}" min="0" max="${animationLength(p)}" step="0.01" value="${time}"><span id="time-label">${playing ? time.toFixed(1) : rehearsalTimeLabel(time)} <span>/ ${animationLength(p).toFixed(1)}s</span></span></div>${filmPilotVariant === 'events' && !deviceIsTraditional() ? `<div data-film-pilot-mount>${pilot.filmPilotEventControls(p)}</div>` : ''}</div></div>
         ${boardHeightHandle}
         <div class="canvas-hint" aria-live="polite">${canvasHint()}</div>
       </section>${boardWidthHandle}<section class="inspector-panel" id="properties-panel" aria-label="${t("editor.play_properties")}"><header class="panel-heading compact-only"><span class="sheet-handle" aria-hidden="true"></span><strong>${t("editor.properties_and_settings")}</strong><button class="panel-close" data-action="close-panel" aria-label="${t("editor.close_properties")}">${icon('close')}</button></header><div class="task-panel-tabs" role="group" aria-label="${uxCopy('Task panel','任务面板')}"><button type="button" data-action="properties-task" aria-pressed="${!assistantPanelOpen}">${uxCopy('Properties','属性')}</button><button type="button" data-action="assistant-task" aria-pressed="${assistantPanelOpen}">AI ${uxCopy('assistant','助手')}</button></div><aside class="inspector" ${assistantPanelOpen?'hidden':''} data-context="${e(inspectorContext())}" aria-label="${t("editor.play_properties")}">${inspector()}</aside></section></div>
@@ -2015,7 +2064,7 @@ function syncTimeline(length = animationLength(current())) {
   if (Number(timeline.value) !== time) timeline.value = time;
   timeline.style.setProperty('--progress',`${length ? time/length*100 : 0}%`);
   const label=$('#time-label'), phase=$('#playback-phase'), phaseText=playbackPhase(current(), length);
-  const stamp=length ? `${time.toFixed(1)} <span>/ ${length.toFixed(1)}s</span>` : '—';
+  const stamp=length ? `${playing ? time.toFixed(1) : rehearsalTimeLabel(time)} <span>/ ${length.toFixed(1)}s</span>` : '—';
   if(label.innerHTML!==stamp)label.innerHTML=stamp;
   if(phase.textContent!==phaseText)phase.textContent=phaseText;
 }

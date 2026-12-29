@@ -22,7 +22,7 @@ Use **Jump to a moment** to freeze the preview at a measured gap, pass or route 
 
 Update the frontend and Worker together. Cloud designs require edit access to the dedicated `POST /api/workspaces/:id/play-design` endpoint. If a server lacks this endpoint, the client stops without retrying through the workspace assistant.
 
-**AI review** samples the rehearsal every 0.1 seconds on the diagram grid. The scale and sampling interval affect the reported spacing. Choose a moment to inspect the field. The follow-up action prepares an editable prompt. Check whether the review refers to the current play or an unapplied preview before sending.
+**AI review** measures spacing along the rehearsal paths. Choose a moment to inspect the field. The follow-up action prepares an editable prompt. Before sending, check whether the review refers to the current play or an unapplied preview.
 
 Only the 11-player grid is calibrated in yards. Other formats show spacing as a percentage of diagram width and describe positions relative to the line of scrimmage. A shared route's endpoint depth on a calibrated diagram can differ from the requested break depth.
 
@@ -116,12 +116,12 @@ After a model-assisted simulation, expand **Check simulated measurements** when 
 
 ### Play check
 
-Send `Check this play` in the board assistant. It checks the current diagram or, when edits are pending, the latest preview. Every diagram edit preview runs these checks locally, even without a model connection.
+Choose **Check this play** in the board assistant to inspect the current diagram without sending a draft in the input box. You can also type `Check this play`. When edits are pending, it checks the latest preview. Automatic checks appear after the change list. Use the review count in the heading to jump to them. A manual check puts the report first. All checks run locally without a model connection.
 
 **Rehearse a Mesh reception**
 
 1. Open the original **Mesh** sample. Send `Change Y to an 8 yard dig, start later by 4 seconds`. Y already waited 0.2 seconds, so the new start is 4.2. The release and arrival remain at 2 and 3 seconds.
-2. Select **Inspect · 3 s**. Find the rings around QB and Y. The ball arrives 1.2 seconds before Y starts, still 1.5 yards behind the line. Also check where RB and Y get closest.
+2. Select **Inspect · 3.0 s**. Find the rings around QB and Y. The ball arrives 1.2 seconds before Y starts, still 1.5 yards behind the line. Also check where RB and Y get closest.
 3. If the quick throw is intentional, choose **Keep as drawn**. You still decide when to apply. To arrange a catch on the move, choose **Draft adjustment**. The example fills in `Pass to Y, release at 4.2 s, arrive at 5.2 s`. It keeps one second of flight and targets the first second of the route. For a catch after the break, rehearse and choose a later time.
 4. Send the draft and check the new catch point. Select **Discard** to end practice without saving. Recheck generated suggestions if the preview changes. Some adjustments draft coaching questions that require a connected model.
 
@@ -131,12 +131,14 @@ Send `Check this play` in the board assistant. It checks the current diagram or,
 | --- | --- | --- |
 | Identify possible pressure | On Nickel Blitz, ask `How many rushers?` | Separate role labels from paths. NB, DE, DT and M cross the line. Confirm the actual assignments |
 | Reassign a safety | On Flood add a 3–4, then send `Assign FS to the right deep half` and `Assign FS to the middle deep third` | Only the new linked area remains. Replacing the defense clears linked areas and preserves independent artwork |
-| Restore blocking targets | On a 3–4 with targeted blocks, send `Reset defense 4-3` | Choose a new opponent for each affected leg and select **Preview matchup**. Free legs remain intact. Apply and undo as one group |
+| Restore blocking targets | On a 3–4 with targeted blocks, send `Reset defense 4-3` | Choose opponents across pages. On a phone, use **See field** and **Back** to verify the highlights. Choose **Preview matchups** and check the free legs before **Apply**. Undo as one group |
 | Check a short slant | On Flood, send `Change X to a 2 yard slant` | The break is at 1.2 yards, the finish at 2. Watch the sideline when moving or swapping. Reposition if a break would disappear |
 | Cut after motion | On Flood, send `Y jet motion left, then change Y to an 8 yard dig` | Y starts at the motion endpoint and breaks inside 8 yards from the line |
 | Simulate only | On Flood, send `Only simulate swap Y and Z routes, then pass to Y, release at 2.5 s, arrive at 3.5 s` | Check QB → Y, both times and the catch point. The diagram stays unchanged |
 
-The check looks at personnel on each drawn side, overlapping alignments, multiple primary assignments, route shape, motion continuity, pass timing, blocking and coverage links. It samples runners on each side every 0.1 seconds and flags the closest pair below 0.5 yards on an eleven-player field or 1% of the diagram width on other formats. Grid yards are illustrative. A crossing, a partial unit or an early catch may be intentional. These checks cannot establish rules compliance, predict a completion or rule out contact.
+**After changing the front.** You can also check for missing block targets on a saved or reopened play. Picks awaiting preview live on this page. When you switch back to a pending edit, preview it again. Matching diagrams restore your picks. If the diagram changed, choose again. Picking an opponent alone does not edit the play.
+
+The check looks at personnel on each drawn side, overlapping alignments, multiple primary assignments, route shape, motion continuity, pass timing, blocking and coverage links. It checks the spacing between timed path segments, verifies positions at closest approach and flags the closest pair below 0.5 yards on an eleven-player field or 1% of the diagram width on other formats. Grid yards are illustrative. A crossing, a partial unit or an early catch may be intentional. These checks cannot establish rules compliance, predict a completion or rule out contact.
 
 ### Instructions to try
 
@@ -217,7 +219,7 @@ If you make other edits after applying a proposal, **Undo play edit** may expire
 
 **Read the field on a phone.** After a route or personnel query, select **See field**. A short summary stays visible. Choose **Back to answer** to continue, or **Return to check** for a frozen check.
 
-**Before you reload.** The header distinguishes saved play data, unapplied turns and unsent text. Browsers that support leave prompts let you cancel a reload.  Conversations, unsent text and pending proposals live on this page. Changing languages reloads it. To keep an edit, cancel the language switch, return to the corresponding play and apply the changes first.
+**Before you reload.** The header distinguishes saved play data, unapplied turns, unsent text and matchups awaiting preview. Browsers that support leave prompts let you cancel a reload. Conversations, unsent text and pending proposals live on this page. Changing languages reloads it. To keep an edit, cancel the language switch, return to the corresponding play and apply the changes first.
 
 ### Progress checks and process details
 

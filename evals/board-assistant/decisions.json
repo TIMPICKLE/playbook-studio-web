@@ -381,7 +381,7 @@
       "mode": "edit",
       "setup": "open",
       "instruction": "添加 3-4 防守，然后让新阵型中的 FS 负责右侧深半区。",
-      "expect": {"kind":"edit","operationCount":2,"defense":{"groups":[3,4,4],"spots":[["NT",50,57],["FS",64,29]]},"coverage":"FS"},
+      "expect": {"kind":"edit","operationCount":2,"defense":{"groups":[3,4,4],"spots":[["NT",50,57],["FS",64,29]]},"coverage":{"actor":"FS","x":80,"y":28,"rx":24,"ry":12}},
       "offline": {"batches":[[{"kind":"defense_formation","mode":"add","formation":"3-4","as":"front"}],[{"kind":"zone","preset":"deep_half","side":"right","playerId":"$front.11"}]]}
     },
     {
@@ -1566,6 +1566,157 @@
           }
         ]
       }
+    },
+    {
+      "id": "coach-motion-zh",
+      "category": "motion",
+      "locale": "zh-CN",
+      "mode": "edit",
+      "setup": "open",
+      "offline": {
+        "defer": [
+          "Y 先向右 jet motion，再跑 8 码 dig，如果左侧空位，再传给 Y"
+        ],
+        "reject": [
+          {"at":"submit","operations":[{"kind":"motion","playerId":"y","type":"jet","toward":"right"},{"kind":"route","playerId":"y","concept":"dig","depthYards":8}],"validFor":"Y 先向右 jet motion，再跑 8 码 dig"}
+        ]
+      },
+      "instruction": "Y 先向右 jet motion，再跑 8 码 dig，然后传给 Y，2.5 秒出手、3.5 秒到达",
+      "expect": {"kind":"edit","operationCount":3,"operations":[{"kind":"motion","playerId":"y","type":"jet","toward":"right"},{"kind":"route","playerId":"y","concept":"dig","depthYards":[8,8]}],"runner":{"id":"y","motion":"right","delay":2},"pass":{"receiver":"y","release":2.5,"arrival":3.5,"target":[54.125,58.24]}}
+    },
+    {
+      "id": "coach-motion-en",
+      "category": "motion",
+      "locale": "en",
+      "mode": "edit",
+      "setup": "open",
+      "offline": "local",
+      "turns": [
+        {
+          "instruction": "Send H in jet motion to the left",
+          "expect": {"kind":"edit","operationCount":1,"operations":[{"kind":"motion","playerId":"h","type":"jet","toward":"left"}],"runner":{"id":"h","motion":"left","motionOnly":true}}
+        },
+        {
+          "instruction": "Run an 8 yard dig",
+          "expect": {"kind":"edit","operationCount":1,"operations":[{"kind":"route","playerId":"h","concept":"dig","depthYards":[8,8]}],"runner":{"id":"h","motion":"left","delay":2}}
+        }
+      ]
+    },
+    {
+      "id": "coach-validation-zh",
+      "category": "validation",
+      "locale": "zh-CN",
+      "mode": "auto",
+      "setup": "open",
+      "offline": "local",
+      "turns": [
+        {
+          "instruction": "Y 改成 8 码 dig，晚启动 4 秒",
+          "expect": {"kind":"edit","operationCount":2,"operations":[{"kind":"route","playerId":"y","concept":"dig","depthYards":[8,8]}],"runner":{"id":"y","delay":4}}
+        },
+        {
+          "instruction": "只校验战术",
+          "expect": {"kind":"answer","validation":{"staged":true,"receiver":"y","arrival":3,"target":[26,70],"issues":["catch-before-start"]}}
+        },
+        {
+          "instruction": "传给 Y，4 秒出手、5 秒到达",
+          "expect": {"kind":"edit","operationCount":1,"pass":{"receiver":"y","release":4,"arrival":5,"target":[26,60.49]}}
+        },
+        {
+          "instruction": "校验战术",
+          "expect": {"kind":"answer","validation":{"staged":true,"receiver":"y","arrival":5,"target":[26,60.49],"issues":[]}}
+        }
+      ]
+    },
+    {
+      "id": "coach-validation-en",
+      "category": "validation",
+      "locale": "en",
+      "mode": "auto",
+      "setup": "open",
+      "offline": {
+        "reject": [
+          {"at":"submit","operations":[{"kind":"pass","receiverId":"z","throwAt":2,"arriveAt":3}],"validFor":"Pass to Z","readOnly":"No edits, pass to Z"}
+        ]
+      },
+      "instruction": "Just check the current play",
+      "expect": {"kind":"answer","validation":{"staged":false,"receiver":"y","arrival":3,"target":[17.71,55],"issues":[]}}
+    },
+    {
+      "id": "coach-pass-en",
+      "category": "pass",
+      "locale": "en",
+      "mode": "edit",
+      "setup": "open",
+      "offline": {
+        "batches": [
+          [{"kind":"route_exchange","mode":"swap","playerId":"y","otherPlayerId":"z"}],
+          [{"kind":"pass","receiverId":"y","throwAt":2.5,"arriveAt":3.5}]
+        ],
+        "remaining": [
+          [{"kind":"pass","receiverId":"y","throwAt":2.5,"arriveAt":3.5}],
+          []
+        ],
+        "reject": [
+          {"at":"preview","operations":[{"kind":"pass","receiverId":"y","throwAt":2.5,"arriveAt":3.5},{"kind":"route_exchange","mode":"swap","playerId":"y","otherPlayerId":"z"}],"validFor":"Pass to Y, release at 2.5 s, arrive at 3.5 s, then swap Y and Z routes"},
+          {"at":"submit","operations":[{"kind":"route_exchange","mode":"swap","playerId":"y","otherPlayerId":"z"}],"validFor":"Swap Y and Z routes"}
+        ]
+      },
+      "instruction": "Swap Y and Z routes, then pass to Y, release at 2.5 s, arrive at 3.5 s",
+      "expect": {"kind":"edit","operationCount":2,"exchange":{"mode":"swap","from":"y","to":"z"},"pass":{"receiver":"y","release":2.5,"arrival":3.5,"target":[37.3,36.45]}}
+    },
+    {
+      "id": "coach-pass-zh",
+      "category": "pass",
+      "locale": "zh-CN",
+      "mode": "edit",
+      "setup": "open",
+      "offline": {
+        "reject": [
+          {"at":"preview","operations":[{"kind":"pass","receiverId":"z","throwAt":2.5,"arriveAt":3.5}],"validFor":"传给 Z，2.5 秒出手、3.5 秒到达"},
+          {"at":"preview","operations":[{"kind":"pass","receiverId":"y","throwAt":10,"arriveAt":12}],"validFor":"传给 Y，10 秒出手、12 秒到达"}
+        ]
+      },
+      "instruction": "传给Z10秒出手12秒到达",
+      "expect": {"kind":"edit","operationCount":1,"pass":{"receiver":"z","release":10,"arrival":12,"target":[72,33]}}
+    },
+    {
+      "id": "coach-coverage-zh",
+      "category": "coverage",
+      "locale": "zh-CN",
+      "mode": "auto",
+      "setup": "full",
+      "offline": {
+        "batches": [
+          [{"kind":"zone","preset":"deep_half","side":"right","playerId":"fs"}]
+        ],
+        "remaining": [
+          []
+        ],
+        "reject": [
+          {"at":"preview","operations":[{"kind":"zone","preset":"deep_half","side":"right","playerId":"fs"},{"kind":"zone","preset":"deep_half","side":"left","playerId":"fs"}],"validFor":"先让 FS 负责右侧深半区，然后让 FS 负责左侧深半区"}
+        ]
+      },
+      "instruction": "让 FS 负责右侧深半区，保持进攻阵型不变",
+      "expect": {"kind":"edit","operationCount":1,"coverage":{"actor":"FS","x":80,"y":28,"rx":24,"ry":12}}
+    },
+    {
+      "id": "coach-coverage-en",
+      "category": "coverage",
+      "locale": "en",
+      "mode": "edit",
+      "setup": "full",
+      "offline": "local",
+      "turns": [
+        {
+          "instruction": "Assign FS to the right deep half",
+          "expect": {"kind":"edit","operationCount":1,"coverage":{"actor":"FS","x":80,"y":28,"rx":24,"ry":12}}
+        },
+        {
+          "instruction": "Assign FS to the middle deep third",
+          "expect": {"kind":"edit","operationCount":1,"coverage":{"actor":"FS","x":50,"y":28,"rx":16,"ry":12}}
+        }
+      ]
     }
   ]
 }

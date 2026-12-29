@@ -453,6 +453,13 @@ html[data-visual-mode] :is(.panel-close, #main-content, [tabindex="-1"], .field-
     gap: 5px;
     color: var(--text-3);
   }
+  html[data-visual-mode] .play-header .editor-status:not([data-state="error"]) {
+    flex-wrap: nowrap;
+    text-wrap: balance;
+  }
+  html[data-visual-mode] .play-header .editor-status > [aria-hidden] {
+    flex: none;
+  }
   html[data-visual-mode] .cloud-enabled .play-header .editor-status[data-state="saved"] {
     display: none;
   }
@@ -1273,6 +1280,20 @@ html[data-visual-mode] :is(.panel-close, #main-content, [tabindex="-1"], .field-
   }
   html[data-visual-mode] .canvas-heading {
     top: 50px;
+  }
+  /* A multi-line draft status shares the full width under the title and
+     share controls. Reserve its space before the zoom and playback controls. */
+  html[data-visual-mode] .main:has(.play-header .editor-status:not([data-state="saved"])) {
+    min-height: 272px;
+  }
+  html[data-visual-mode] .play-header .editor-status:not([data-state="saved"]) {
+    position: absolute;
+    inset: 44px 0 auto;
+    max-height: 32px;
+    overflow: auto;
+  }
+  html[data-visual-mode] .main:has(.play-header .editor-status:not([data-state="saved"])) .canvas-heading {
+    top: 80px;
   }
   html[data-visual-mode] .workspace:not(.pitch-zoomed) .board-zoom-controls [data-board-action="fit"] {
     display: none;

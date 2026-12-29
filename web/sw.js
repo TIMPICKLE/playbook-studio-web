@@ -1,7 +1,7 @@
-const CACHE = 'playbook-studio-v35-coach-checks';
+const CACHE = 'playbook-studio-v36-play-review';
 // Heavy graph, PDF.js, and Madden geometry modules are fetched and cached on first use.
 const FILES = [
-  './play-validator.js', './defense-impact.js', './play-design.js', './play-designer.js', './play-designer.css', './assistant-review.js', './assistant-tasks.js', './import-batch.js',
+  './play-validator.js', './assistant-check-view.js', './defense-impact.js', './play-design.js', './play-designer.js', './play-designer.css', './assistant-review.js', './assistant-tasks.js', './import-batch.js',
   './locales/analysis-knowledge.zh-CN.js', './locales/analysis-knowledge.en.js',
   './knowledge-base.js', './knowledge-store.js', './knowledge-panel.js', './analysis-evidence.js', './data/football-knowledge.js',
   './login-transition.js', './vision-compiler.js', './vision-agent.js', './vision-media.js',

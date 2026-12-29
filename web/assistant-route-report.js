@@ -1,5 +1,47 @@
 import { passEvidence } from './play-validator.js';
 import { routeDepthYards, UNITS_PER_YARD_X } from './field-metrics.js';
+import { routeUnit } from './game-formats.js';
+import { animatedPlayer } from './model.js';
+import { positionLabel } from './assistant-display.js';
+
+const clean = text => text.replace(/[\r\n|*]/g,' ').trim();
+const round = value => Number(value.toFixed(2));
+
+export function blockSequence(route,en,nameFor) {
+  const pending = new Set(route.lostContacts?.map(contact=>contact.index));
+  const unassigned = en ? 'Unassigned' : '待对位';
+  return route.blockTargets.map((id,i)=>id ? nameFor(id) || unassigned
+    : pending.has(i) ? unassigned : (en?'Free':'自由移动')).join(' → ');
+}
+
+const coverageNames = new Map([
+  ['DEEP ⅓',['纵深三分之一区','deep third']], ['DEEP ½',['纵深半区','deep half']], ['FLAT',['外侧浅区','flat']],
+  ['HOOK CURL',['钩区与回切区','hook / curl']], ['CURL FLAT',['回切区与外侧浅区','curl / flat']], ['MIDDLE HOLE',['中路空当','middle hole']],
+]);
+export function coverageName(zone,en) {
+  return coverageNames.get(zone.label)?.[en ? 1 : 0] ?? clean(zone.label);
+}
+
+// Width from field center is independent of the direction of the cut or
+// where the offensive C lines up.
+function lateralPosition(x) {
+  const lateral = round((x-50)/UNITS_PER_YARD_X);
+  return {side:lateral<0?'left':lateral>0?'right':'center',yards:Math.abs(lateral)};
+}
+
+function describeWidth({side,yards},en,unit) {
+  if (side==='center') return en?'on the field centerline':'场地中轴线上';
+  return en ? yards+unit+' '+side+' of field center'
+    : '场地中轴'+(side==='left'?'左侧 ':'右侧 ')+yards+unit;
+}
+
+function describeDepth(n,en,unit,defending) {
+  if (!n) return en ? 'at the line' : '争球线处';
+  if (defending) return en ? Math.abs(n)+unit+(n < 0 ? ' into the offensive backfield' : ' on the defensive side of the line')
+    : (n < 0 ? '进攻后场 ' : '争球线防守侧 ')+Math.abs(n)+unit;
+  return en ? Math.abs(n) + unit + (n < 0 ? ' behind the line' : ' beyond the line')
+    : '争球线' + (n < 0 ? '后 ' : '前 ') + Math.abs(n) + unit;
+}
 
 // Measure the last lateral leg, including a wheel's turn before its vertical
 // finish. Ignore duplicate points and do not infer a straight finish across
@@ -36,32 +78,23 @@ export const routeFacts = (route,players) => {
   // An off-line receiver may run farther than the landmark's depth. Measure
   // each from the raw geometry before rounding, including after a swap.
   const initial = routeDepthYards(start.y);
-  const round = value => Number(value.toFixed(2));
   const measure = offset => ({
     ...(route.points.length > 2 && {firstWaypoint:round(routeDepthYards(route.points[1].y) - offset)}),
     end:round(routeDepthYards(end.y) - offset),
   });
   const depthYards = {fromLOS:{start:round(initial),...measure(0)},fromStart:measure(initial)};
-  // How far a player finishes from the center of the field is independent
-  // of the direction of the cut or where the offensive C lines up.
-  const lateral = round((end.x-50)/UNITS_PER_YARD_X);
-  const finishFromFieldCenter = {side:lateral<0?'left':lateral>0?'right':'center',yards:Math.abs(lateral)};
+  const finishFromFieldCenter = lateralPosition(end.x);
   const turn = routeTurn(route.points);
   return {...route,playerLabel:owner?.label,depthYards,finishFromFieldCenter,...(vertical && {vertical:true}),
     ...(turn && {turn:{side:turn.side,...(turn.then && {then:turn.then})}})};
 };
 
-function pathSummary(route, facts, en, flag, trial, defending) {
+function pathSummary(route, facts, en, unit, trial, defending) {
   const depth = facts.depthYards.fromLOS;
-  const unit = flag ? (en ? ' grid yd' : ' 图示码') : (en ? ' yd' : ' 码');
   const movement = offset => defending
     ? (offset > 0 ? (en ? 'toward the defensive secondary' : '向本方深区回撤') : (en ? 'toward the offensive backfield' : '向进攻后场推进'))
     : (offset > 0 ? (en ? 'upfield' : '前进') : (en ? 'back' : '后退'));
-  const at = n => n === 0 ? (en ? 'at the line' : '争球线处') : defending
-    ? (en ? Math.abs(n)+unit+(n < 0 ? ' into the offensive backfield' : ' on the defensive side of the line')
-      : (n < 0 ? '进攻后场 ' : '争球线防守侧 ')+Math.abs(n)+unit) : en
-    ? Math.abs(n) + unit + (n < 0 ? ' behind the line' : ' beyond the line')
-    : '争球线' + (n < 0 ? '后 ' : '前 ') + Math.abs(n) + unit;
+  const at = n => describeDepth(n,en,unit,defending);
   const concept = route.intent?.concept;
   const name = concept && concept[0].toUpperCase() + concept.slice(1);
   const straight = en ? 'Straight' : '直线';
@@ -85,10 +118,7 @@ function pathSummary(route, facts, en, flag, trial, defending) {
       route.points[1].y - route.points[2].y < .01)
     parts.push(en ? 'No upfield gain after the turn' : '折点后没有继续向前');
   if (trial) {
-    const {side,yards} = facts.finishFromFieldCenter;
-    const width = side==='center' ? (en?'on the field centerline':'场地中轴线上') : en
-      ? yards+unit+' '+side+' of field center'
-      : '场地中轴'+(side==='left'?'左侧 ':'右侧 ')+yards+unit;
+    const width = describeWidth(facts.finishFromFieldCenter,en,unit);
     parts.push((en ? 'finish ' : '终点在') + width + (en ? ', ' : '，') + at(depth.end));
   } else parts.push((en ? 'finish ' : '终点在') + at(depth.end));
   if (facts.vertical && depth.start!==0) {
@@ -100,24 +130,45 @@ function pathSummary(route, facts, en, flag, trial, defending) {
   return parts.join(' · ');
 }
 
+// Stored block points are fallback positions. A moving target can be many
+// yards away from that drawing when the assignment actually finishes.
+function measuredBlock(play,player,route,owners,primary,en,unit) {
+  const contacts = blockSequence(route,en,id=>owners.has(id) && positionLabel(play.players,owners.get(id),en));
+  const parts = [en?'Block':'阻挡',contacts];
+  if (primary!==route) parts.push(en?'Rehearsal follows a different assignment':'演练采用另一条主任务');
+  else {
+    const motion = play.routes.find(r=>r.playerId===player.id && r.kind==='motion' && !r.optional);
+    const start = Math.max(route.delay,motion ? motion.delay+motion.duration : 0);
+    const time = start+route.duration;
+    const point = animatedPlayer(play,player,time);
+    if (start) parts.push(round(start)+(en?' s start':' 秒启动'));
+    parts.push(round(time)+(en?' s rehearsal position':' 秒演练位置'),
+      describeWidth(lateralPosition(point.x),en,unit),describeDepth(round(routeDepthYards(point.y)),en,unit,player.side==='defense'));
+  }
+  return parts.join(' · ');
+}
+
 // Use only current or staged geometry. Multiple active assignments are shown
 // together so the coach can distinguish them without exposing object IDs.
 function measuredAssignments(play, players, {locale,flag,trial}) {
-  const en = locale === 'en';
+  const en = locale === 'en', unit = ' '+routeUnit(play,en,flag);
   const owners = new Map(play.players.map(player=>[player.id,player]));
   const lines = [], routeIds = [], summaries = [];
   for (const player of players) {
     const routes = play.routes.filter(r=>r.playerId === player.id && !r.optional && ['route','block'].includes(r.kind));
-    const name = player.label.replace(/[\r\n|*]/g,' ').trim();
+    const name = positionLabel(play.players,player,en);
     if (!routes.length) {
       summaries.push(name + (en ? ' unassigned' : ' 暂无主任务'));
       lines.push('- **' + name + '** · ' + (en ? 'No active route or block.' : '暂无主路线或阻挡任务。'));
       continue;
     }
+    const primary = routes.find(r=>r.kind==='route') || routes[0];
     routes.forEach((route,index)=>{
       const label = name + (routes.length === 1 ? '' : ' (' + (index+1) + ')');
       const facts = routeFacts(route,owners), defending = player.side==='defense';
-      lines.push('- **' + label + '** · ' + pathSummary(route,facts,en,flag,trial,defending));
+      const description = route.kind==='block' && route.blockTargets?.length
+        ? measuredBlock(play,player,route,owners,primary,en,unit) : pathSummary(route,facts,en,unit,trial,defending);
+      lines.push('- **' + label + '** · ' + description);
       const action = route.kind === 'block' ? (en ? 'block' : '阻挡')
         : facts.turn ? describeTurn(facts.turn,en,defending)
         : facts.vertical ? (en ? 'straight' : '直线') : (en ? 'route' : '路线');
@@ -139,22 +190,44 @@ export function routeReport(play, players, {locale,flag,staged}={}) {
 // final diagram, not a succession of intermediate route descriptions.
 export function trialReport(proposal, {locale,flag,staged}) {
   const {effects,play} = proposal, en = locale === 'en';
-  const lines = [], targets = new Set();
-  const lastZone = new Map(effects.filter(e => e.kind==='zone').map(e => [e.zoneIds[0],e]));
+  const lines = [], targets = new Set(), moved = new Map();
+  const unit = ' '+routeUnit(play,en,flag);
+  const changedZones = new Set(effects.flatMap(e=>e.zoneIds || []));
+  const changedRoutes = new Set(effects.flatMap(e=>e.routeIds || []));
   for (const effect of effects) {
-    if (effect.formation || (effect.kind==='zone' && lastZone.get(effect.zoneIds[0]) === effect &&
-        play.zones.some(zone => zone.id === effect.zoneIds[0]))) lines.push('- '+effect.text);
-    if (['route','timing','route_exchange','move_player','motion'].includes(effect.kind))
+    if (effect.formation && effect.createdPlayerIds.some(id=>play.players.some(p=>p.id===id))) lines.push('- '+effect.text);
+    if (effect.kind==='move_player') moved.set(effect.playerIds[0],effect);
+    if (effect.kind==='route_update' || effect.kind==='route_add')
+      for (const route of effect.routes) targets.add(route.playerId);
+    if (['route','timing','route_exchange','move_player','motion','block','remove_route'].includes(effect.kind))
       for (const id of effect.playerIds) targets.add(id);
+  }
+  // A mirror, move, copy or swap can change an area's actual recipient and
+  // landmark without issuing a second zone command. Never replay stale prose.
+  for (const zone of play.zones) {
+    if (!changedZones.has(zone.id) && !changedRoutes.has(zone.coverageRouteId)) continue;
+    const path = play.routes.find(r=>r.id===zone.coverageRouteId);
+    const owner = path && play.players.find(p=>p.id===path.playerId);
+    const side = lateralPosition(zone.x).side;
+    const direction = side==='left' ? (en?'left':'向左') : side==='right' ? (en?'right':'向右') : (en?'middle':'中路');
+    lines.push('- '+[owner && positionLabel(play.players,owner,en),en?'zone':'区域',coverageName(zone,en),direction].filter(Boolean).join(' · '));
   }
   const players = play.players.filter(p=>targets.has(p.id));
   for (const player of players) {
+    const move = moved.get(player.id);
+    if (move) {
+      const width = describeWidth(lateralPosition(player.x),en,unit);
+      const depth = describeDepth(round(routeDepthYards(player.y)),en,unit,player.side==='defense');
+      const limited = move.positionLimited && (player.x===0 || player.x===100 || player.y===0 || player.y===100);
+      lines.push('- '+[positionLabel(play.players,player,en),en?'position':'站位',width,depth,
+        limited && (en?'Stopped at field boundary':'站位已停在球场边界')].filter(Boolean).join(' · '));
+    }
     const motion = play.routes.find(r=>r.kind==='motion' && !r.optional && r.playerId===player.id);
     if (!motion) continue;
     const dx = motion.points.at(-1).x-motion.points[0].x;
     const way = dx===0 ? (en?'in place':'无横移') : dx<0 ? (en?'left':'向左') : (en?'right':'向右');
     const end = Number((motion.delay+motion.duration).toFixed(2));
-    lines.push('- '+player.label.replace(/[\r\n|*]/g,' ').trim()+(en?' · motion '+way+' until '+end+' s':' · '+way+'预动至 '+end+' 秒'));
+    lines.push('- '+positionLabel(play.players,player,en)+(en?' · motion '+way+' until '+end+' s':' · '+way+'预动至 '+end+' 秒'));
   }
   lines.push(...measuredAssignments(play,players,{locale,flag,trial:true}).lines);
   const pass = passEvidence(play,locale);
@@ -171,11 +244,10 @@ export function trialReport(proposal, {locale,flag,staged}) {
     const steps = limited.map(effect=>{
       const labels = effect.limitedLabels || effect.playerLabels;
       const prefix = effects.length===1 ? '' : en ? 'Step '+(effect.index+1)+' ' : '第 '+(effect.index+1)+' 步 ';
-      const unit = flag ? (en ? ' grid yd' : ' 图示码') : (en ? ' yd' : ' 码');
       const depth = !effect.depthLimited ? '' : en
         ? ' (requested '+effect.requestedDepthYards+unit+', actual '+effect.depthYards+unit+')'
         : '（请求 '+effect.requestedDepthYards+unit+'，实际 '+effect.depthYards+unit+'）';
-      return prefix+labels.join(' / ').replace(/[\r\n|*]/g,' ').trim()+depth;
+      return prefix+clean(labels.join(' / '))+depth;
     });
     lines.push(steps.join(en ? ', ' : '、') + (en ? ' · Shortened to fit the field.' : ' · 受球场边界限制，路线已缩短。'));
   }

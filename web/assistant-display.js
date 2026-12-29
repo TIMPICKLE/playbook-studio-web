@@ -2,6 +2,23 @@
 // projects them into text and a small, inert set of elements for the coach.
 const objectId = /\b(?:proposal-[\w-]+-\d+|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|[0-9a-f]{6,12}(?:…|\.{3})[0-9a-f]{3,12})\b/gi;
 
+// Number duplicates against the full unit, never a filtered picker list
+// whose order changes as other opponents are selected.
+export function positionLabel(players,player,en) {
+  const label = p => (p.label || '').replace(/[\r\n|*]/g,' ').trim() || (en?'Player':'球员');
+  const key = p => label(p).normalize('NFKC').toLowerCase();
+  const name = label(player), base = key(player);
+  const peers = players.filter(p=>p.side===player.side && key(p)===base);
+  if (peers.length<2 || !peers.some(p=>p.id===player.id)) return name;
+  const side = Math.sign(player.x-50);
+  const location = side===0 ? (en?'middle':'中路') : side<0 ? (en?'left':'左侧') : (en?'right':'右侧');
+  const ordered = peers.sort((a,b)=>a.x-b.x || a.y-b.y);
+  const rank = ordered.findIndex(p=>p.id===player.id)+1;
+  const ordinal = ordered.some(p=>p.id!==player.id && Math.sign(p.x-50)===side)
+    ? (en?', #'+rank+' '+name+' from left':'，左起第 '+rank+' 个 '+name) : '';
+  return en ? name+' ('+location+ordinal+')' : name+'（'+location+ordinal+'）';
+}
+
 // Skip only structured data. Braces in quoted strings do not end a block,
 // and an incomplete object consumes the remaining provider text.
 function stripPayloads(value) {
@@ -102,15 +119,15 @@ export function describeStep(entry, lang) {
 // coordinate system, turn records or undo labels.
 export function changeText(text) {
   text = text
-    .replace(/ · 路线 · ([a-z_]+) · 折点深度 (-?[\d.]+) 码 · (向内|向外) · 终点深度 (-?[\d.]+) 码/g,
-      (_, name, depth, side, end) => ' · ' + concept(name) + ' 路线 · ' + depth + ' 码处' + (side === '向内' ? '内切' : '外切') + '，终点 ' + end + ' 码')
-    .replace(/ · route · ([a-z_]+) · break depth (-?[\d.]+) yd · (inside|outside) · end depth (-?[\d.]+) yd/g,
-      (_, name, depth, side, end) => ' · ' + concept(name) + ' · break ' + side + ' at ' + depth + ' yd, finish at ' + end + ' yd');
-  return text.replace(/ · (移动站位|move) · x (-?\d+(?:\.\d+)?) (?:码|yd) · y (-?\d+(?:\.\d+)?) (?:码|yd)(?= · |$)/, (_, move, dx, dy) => {
+    .replace(/ · 路线 · ([a-z_]+) · 折点深度 (-?[\d.]+) ((?:图示)?码) · (向内|向外) · 终点深度 (-?[\d.]+) \3/g,
+      (_, name, depth, unit, side, end) => ' · ' + concept(name) + ' 路线 · ' + depth + ' ' + unit + '处' + (side === '向内' ? '内切' : '外切') + '，终点 ' + end + ' ' + unit)
+    .replace(/ · route · ([a-z_]+) · break depth (-?[\d.]+) ((?:grid )?yd) · (inside|outside) · end depth (-?[\d.]+) \3/g,
+      (_, name, depth, unit, side, end) => ' · ' + concept(name) + ' · break ' + side + ' at ' + depth + ' ' + unit + ', finish at ' + end + ' ' + unit);
+  return text.replace(/ · (移动站位|move) · x (-?\d+(?:\.\d+)?) (码|图示码|yd|grid yd) · y (-?\d+(?:\.\d+)?) \3(?= · |\n|$)/g, (_, move, dx, unit, dy) => {
     const en = move === 'move', x = Number(dx), y = Number(dy);
     const parts = en
-      ? [x && Math.abs(x) + ' yd ' + (x > 0 ? 'right' : 'left'), y && Math.abs(y) + ' yd ' + (y > 0 ? 'upfield' : 'back')]
-      : [x && (x > 0 ? '向右' : '向左') + ' ' + Math.abs(x) + ' 码', y && (y > 0 ? '前移' : '后移') + ' ' + Math.abs(y) + ' 码'];
+      ? [x && Math.abs(x) + ' ' + unit + ' ' + (x > 0 ? 'right' : 'left'), y && Math.abs(y) + ' ' + unit + ' ' + (y > 0 ? 'upfield' : 'back')]
+      : [x && (x > 0 ? '向右' : '向左') + ' ' + Math.abs(x) + ' ' + unit, y && (y > 0 ? '前移' : '后移') + ' ' + Math.abs(y) + ' ' + unit];
     return ' · ' + (parts.filter(Boolean).join(' · ') || (en ? 'Position unchanged' : '站位不变'));
   });
 }

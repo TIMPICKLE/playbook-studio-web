@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addRoute, makePlay, starterWorkspace, validatePlay } from '../web/model.js';
+import { addRoute, dynamicBlockRoute, makePlay, starterWorkspace, validatePlay } from '../web/model.js';
 import { withDefense43 } from '../web/defense-formation.js';
 import { proposeEdit } from '../web/assistant-proposal.js';
 import { parseBoardOperations, previewEditTool, submitResultTool } from '../web/assistant-schema.js';
@@ -88,7 +88,7 @@ test('explicit reset reports removed defenders and routes while repairing depend
   assert.ok(defenders(proposal.play).every(player=>!oldIds.has(player.id)));
   assert.deepEqual(offense(proposal.play),offense(before));
   assert.ok(!proposal.play.routes.some(route=>oldIds.has(route.playerId)));
-  assert.deepEqual(proposal.play.routes.find(route=>route.id===block.id),{...block,blockTargets:[null]});
+  assert.deepEqual(proposal.play.routes.find(route=>route.id===block.id),{...dynamicBlockRoute(before,block,0),blockTargets:[null],lostContacts:[{index:0,label:old[0].label}]});
   assert.deepEqual(proposal.play.routes.filter(route=>route.id!==block.id),before.routes.filter(route=>route.id!==block.id&&route.id!==removedRoute));
   assert.equal(proposal.play.ball.holderId,play.players.find(player=>player.label==='QB').id);
   assert.equal(proposal.play.ball.receiverId,'');
