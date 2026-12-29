@@ -5,7 +5,8 @@ import { createBoardTools } from '../web/assistant-tools.js';
 import { validateBoardReply } from '../web/assistant-harness.js';
 import { planBoardRequest, recognizeBoardCommand } from '../web/assistant-decision.js';
 import { parseBoardOperations } from '../web/assistant-schema.js';
-import { formationPlayers } from '../web/model.js';
+import { activePassRoute, animatedBall, formationPlayers } from '../web/model.js';
+import { validateTactics } from '../web/play-validator.js';
 
 // Only saved-template cases need a workspace. All IDs and personal data are
 // synthetic, and model requests never receive expected results or tool scripts.
@@ -27,7 +28,9 @@ export function evaluationEditor(play, setup) {
 // A deterministic protocol exercise. Execute real read/resolve/preview tools
 // with a supplied plan. Check negative controls through the same submission gate
 // as the model. Never let an unresolved marker masquerade as a policy rejection.
-async function previewPlan(input, batches, calls, rejectAt) {
+async function previewPlan(input, batches, calls, rejectAt, remaining) {
+  if (remaining && remaining.length !== batches.length)
+    throw Error('Each preview needs an expected remaining plan.');
   const tools = createBoardTools(input);
   async function run(name,args) {
     calls.push(name);
@@ -46,10 +49,12 @@ async function previewPlan(input, batches, calls, rejectAt) {
   }
   tools.assertReferences(operations);
   let previewId;
-  for (const operations of batches) {
+  for (const [index,operations] of batches.entries()) {
     const preview = await run('preview_edit',{operations,...(previewId ? {extendPreviewId:previewId} : {})});
     if (preview.error && rejectAt === 'preview') return;
     if (!preview.previewId) throw Error(preview.error || 'Expected a preview ID.');
+    if (remaining && !equal(preview.remaining || [],remaining[index]))
+      throw Error('Wrong remaining plan after preview '+(index+1)+'.');
     previewId = preview.previewId;
   }
   if (rejectAt === 'preview') throw Error('Invalid plan produced a preview.');
@@ -112,7 +117,7 @@ export async function evaluateOfflineTurn(request, script) {
     await previewPlan(target,[probe.operations],toolsUsed,probe.at);
   }
   let result;
-  if (script.batches) result = await previewPlan(input,script.batches,toolsUsed);
+  if (script.batches) result = await previewPlan(input,script.batches,toolsUsed,undefined,script.remaining);
   else {
     const decision = recognizeBoardCommand(input.instruction,context);
     if (!decision) throw Error('The local planner did not recognize the entire instruction.');
@@ -215,12 +220,73 @@ function assertPersonnel(expected, result, before, check) {
     equal([...(result.playerIds || [])].sort(),targets),'wrong defenders highlighted for '+role);
 }
 
+// Fixture targets are diagram coordinates to two decimals. Check the position
+// at the catch, not the pass line's endpoint at the snap.
+const atTarget = (actual,[x,y]) => !!actual && Math.hypot(actual.x-x,actual.y-y) < .01;
+function assertPass({receiver,release,arrival,target}, before, after, check) {
+  check(equal(after.ball,{...before.ball,receiverId:receiver,passAt:release,arriveAt:arrival}),
+    'wrong passer, receiver or pass clock');
+  const flight = activePassRoute(after);
+  check(flight && flight.delay===release && flight.duration===arrival-release,
+    'drawn pass does not follow the requested clock');
+  check(atTarget(animatedBall(after,arrival),target),'animated catch missed its target');
+}
+
+function assertValidation(expected, result, before, check) {
+  const {staged,receiver,arrival,target,issues:codes} = expected;
+  const message = result.message || '';
+  const label = before.players.find(p=>p.id===receiver)?.label;
+  const {pass,issues} = validateTactics(before);
+  check(before.ball.receiverId===receiver && pass?.time===arrival && atTarget(pass?.target,target),
+    'check used the wrong receiver, time or target');
+  check(equal(issues.map(i=>i.code),codes),'unexpected warnings on the checked diagram');
+  check(label && message.includes(label),'check omitted the receiver');
+  if (codes.includes('catch-before-start')) check(/早到|起跑前|before.*start|early/i.test(message),
+    'check omitted the early catch');
+  if (result.offlinePath !== 'local') return;
+  const source = staged ? /预览战术校验|Preview check/ : /当前战术校验|Current play check/;
+  check(source.test(message) && (codes.length>0 || /未发现图面异常|No diagram warnings/.test(message)),
+    'wrong diagram source or stale warning');
+  const highlights = new Set(issues.flatMap(i=>[...i.playerIds,...i.routeIds]));
+  check(equal(new Set(result.highlights),highlights),'wrong warning targets');
+}
+
+function assertRunner({id,motion,delay,motionOnly}, before, after, check) {
+  const actor = after.players.find(p=>p.id===id);
+  const run = primary(after,id);
+  const jet = play=>play.routes.find(r=>r.playerId===id && !r.optional && r.kind==='motion');
+  const path = jet(after);
+  if (motion) {
+    const end = path?.points.at(-1);
+    check(actor && path && equal(path.points[0],point(actor)) &&
+      (motion==='left' ? end.x < actor.x : end.x > actor.x),'motion began on the wrong actor or ran the wrong way');
+    if (jet(before)) check(equal(jet(before),path),'follow-up changed the prior motion');
+    if (!motionOnly) check(run && path && equal(run.points[0],end) && run.delay>=path.delay+path.duration,
+      'run detached from the preceding motion');
+  }
+  check(motionOnly ? !run : run && run.delay===delay,'unexpected run or wrong starting time');
+}
+
+function assertCoverage({actor,x,y,rx,ry}, before, after, check) {
+  const id = onSide(after,'defense').find(p=>p.label===actor)?.id;
+  const route = primary(after,id), old = primary(before,id);
+  const linked = (play,path) => path && play.zones.find(z=>z.coverageRouteId===path.id);
+  const zone = linked(after,route), prior = linked(before,old);
+  check(zone && equal([zone.x,zone.y,zone.rx,zone.ry],[x,y,rx,ry]) &&
+    equal(route.points.at(-1),point(zone)),'coverage is detached or has the wrong geometry');
+  if (prior) check(old.id===route?.id && prior.id===zone?.id,'coverage replacement lost the original slot');
+  check(equal(before.zones.filter(z=>z!==prior),after.zones.filter(z=>z!==zone)),
+    'duplicate or unrelated coverage changed');
+  return id;
+}
+
 export function assertDecisionOutcome(expected, result, {before, after}, operations, check) {
   if (result.kind === 'answer' || result.kind === 'clarify') {
     check(!operations.length && !result.actions?.length && !!result.message?.trim(),'a non-edit must be text without commands');
     if (expected.minimumChoices && result.offlinePath === 'local')
       check(result.choices?.length >= expected.minimumChoices,'missing actionable clarification choices');
     if (expected.personnel) assertPersonnel(expected.personnel,result,before,check);
+    if (expected.validation) assertValidation(expected.validation,result,before,check);
     if (expected.routeChoices && result.offlinePath === 'local') {
       const actual = result.verifiedChoices || [];
       check(equal(actual.map(choice=>choice.routes),expected.routeChoices) &&
@@ -239,27 +305,29 @@ export function assertDecisionOutcome(expected, result, {before, after}, operati
     return;
   }
   const exchanges = expected.exchanges || (expected.exchange ? [expected.exchange] : []);
-  if (!expected.defense && !exchanges.length) return;
+  if (!expected.defense && !exchanges.length && !expected.pass && !expected.runner && !expected.coverage) return;
   if (!before || !after) return check(false,'missing executed board');
   if (expected.defense) assertAlignment(expected.defense,operations,before,after,check);
   else check(equal(onSide(before,'defense'),onSide(after,'defense')),'unrelated defenders changed');
   check(operations.filter(op=>op.kind === 'route_exchange').length === exchanges.length,'unexpected exchange count');
   for (const exchange of exchanges) assertExchange(exchange,operations,before,after,check);
   check(equal(onSide(before,'offense'),onSide(after,'offense')),'offensive markers changed');
-  check(equal(before.ball,after.ball),'possession, receiver or pass timing changed');
+  if (expected.pass) assertPass(expected.pass,before,after,check);
+  else check(equal(before.ball,after.ball),'possession, receiver or pass timing changed');
   check(equal(before.annotations,after.annotations) && before.title === after.title &&
     before.formation === after.formation && before.league === after.league,'unrelated play data changed');
   const assigned = new Map(exchanges.flatMap(e=>[[e.from,e.fromRoute],[e.to,e.toRoute]]));
   const changed = new Set();
   if (expected.defense) for (const p of onSide(before,'defense')) changed.add(p.id);
-  if (expected.coverage) {
-    const actor = onSide(after,'defense').find(p=>p.label===expected.coverage);
-    const zone = after.zones.at(-1), route = primary(after,actor?.id);
-    check(after.zones.length === before.zones.length + 1 && zone?.x === 80 && zone.y === 28 &&
-      !!route && equal(route.points.at(-1),point(zone)), 'coverage missed the newly created right deep player');
-    if (actor) changed.add(actor.id);
-  } else check(equal(after.zones,before.zones),'alignment implicitly assigned coverage');
+  if (expected.coverage) assigned.set(assertCoverage(expected.coverage,before,after,check),undefined);
+  else check(equal(after.zones,before.zones),'alignment implicitly assigned coverage');
+  if (expected.runner) {
+    assertRunner(expected.runner,before,after,check);
+    assigned.set(expected.runner.id,undefined);
+  }
   const kept = play => play.routes.filter(r=>!changed.has(r.playerId) &&
+    !(expected.pass && r===activePassRoute(play)) &&
+    !(expected.runner?.motion && r.playerId===expected.runner.id && r.kind==='motion' && !r.optional) &&
     !(assigned.has(r.playerId) && r.id === primary(play,r.playerId,assigned.get(r.playerId))?.id));
   check(equal(kept(before),kept(after)),'unrelated assignments changed');
 }

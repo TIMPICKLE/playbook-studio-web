@@ -243,7 +243,7 @@ On desktop, open the **AI assistant** tab on the right or float the panel over t
 
 ![Mesh paused at 3 seconds with QB and Y highlighted. The play check flags the 1.2-second gap before Y starts.](docs/assets/readme/coach-check-en.jpg)
 
-Send `Check this play` to inspect the current diagram or pending preview. A new front flags blocking assignments that need new targets. On a phone, use **See field** and **Back to answer** to check highlighted routes. The header tracks saved play data and pending AI edits separately. Resolve drafts before reloading.
+Choose **Check this play** for the current diagram, or send `Check this play` to inspect a pending preview. After changing fronts, select new opponents and use **Preview matchups** to review the blocks together. On a phone, use **See field** to verify the highlights. The header tracks saved play data and pending AI edits separately. Resolve drafts before reloading.
 
 ### 2. AI matchup analysis (zero-key brief + conditional scenarios)
 

@@ -1,4 +1,4 @@
-import { validateTactics } from './play-validator.js';
+import { CHECK_SUMMARY_LIMIT, validateTactics } from './play-validator.js';
 import { crossingDefenders } from './defense-impact.js';
 import { resolveBoardPlayer, defensivePersonnel } from './assistant-edit.js';
 import { proposeEdit } from './assistant-proposal.js';
@@ -17,6 +17,7 @@ import { defaultOpponentLayout } from './formation-operations.js';
 import { formationCatalog } from './formation-layout.js';
 import { createOperationAliases, nextFormationPrefix, registerOperationAliases } from './operation-bindings.js';
 import { assertRequestedEdit, isReadOnlyRequest } from './assistant-decision.js';
+import { activeConversation } from './assistant-language.js';
 
 const unresolved = 'Resolve every referenced player before previewing or submitting.';
 const string = { type: 'string' };
@@ -47,6 +48,15 @@ function stalePreview(kind) {
 }
 
 const actorIds = op => [op.playerId,op.otherPlayerId,op.receiverId,op.nearId,...(op.playerIds || []),...(op.targetIds || []),...(op.patch?.blockTargets || [])];
+
+// Use the same bounded evidence for a read-only question and a simulation.
+// A board read never issues a preview handle or authorizes an edit.
+function tacticalEvidence(play,options) {
+  const {issues,pass,unavailable} = validateTactics(play,options);
+  if (unavailable) return {};
+  return {...(pass && {plannedPass:pass.text}),checkCount:issues.length,
+    ...(issues.length && {checks:issues.slice(0,CHECK_SUMMARY_LIMIT).map(({code,text,time})=>({code,text,time}))})};
+}
 
 // A model can discover the actual layout first, without anticipating the need
 // for an alias. Keep that original operation intact unless an extension uses a
@@ -154,7 +164,7 @@ export function createBoardTools(input, searchCatalog, film) {
   // Players this conversation already worked with, and the coach's selection,
   // are host-verified against the current board. Requiring the model to look
   // them up again only turned a follow-up without a subject into an error.
-  const resolved = new Set(conversationContext(input).known);
+  const resolved = new Set(conversationContext({...input,previous:activeConversation(input.previous).recent}).known);
   const textOnly = isReadOnlyRequest(input.instruction);
   const executeFilm = film && createRequestedFilmExecutor(input,film);
   const candidates = new Map();
@@ -294,14 +304,14 @@ export function createBoardTools(input, searchCatalog, film) {
         const plan=prepareEditorActions({...input.editor,selectedId:input.board.playId,catalogRows},actions,{locale:input.locale});
         return publish({lane:plan.lane,changes:plan.changes,summary:plan.summary,selectedId:plan.selectedId});
       }},
-    read_board: { schema: noArgs, description:'Read the diagram, sides, selection, players, route IDs and actual format. capabilities.formationCatalog describes matching presets, saved templates and grouping. Custom alignments are also supported.',
+    read_board: { schema: noArgs, description:'Read the diagram, plannedPass, advisory checks, sides, selection, players, route IDs and actual format. capabilities.formationCatalog describes matching presets, saved templates and grouping. Custom alignments are also supported.',
       run() {
         boardRead = true;
         for (const route of input.board.routes) if (route.id) routeIds.add(route.id);
         const {play,...board} = input.board;
         const players = new Map(board.players.map(player=>[player.id,player]));
         return {...board,routes:board.routes.map(route=>routeFacts(route,players)),playersPerSide:count,
-          defenderCounts:defensivePersonnel(board.players).counts,
+          ...tacticalEvidence(diagram,{locale:input.locale}),defenderCounts:defensivePersonnel(board.players).counts,
           rushEvidence:{crossingPlayerIds:crossingDefenders(board),
             note:'defenderCounts.r counts position labels only. Defensive primary routes crossing into the offensive backfield suggest possible rushers. Report separately, never sum. Positive depth is toward the defensive secondary.'},
           gameFormat:isFlag5Play(diagram) ? 'flag5' : 'unspecified',capabilities:formationCapabilities()};
@@ -327,10 +337,8 @@ export function createBoardTools(input, searchCatalog, film) {
         const optionalBindings = describeEdit(operations,proposal,diagram);
         const finalMeasurements = textOnly && trialReport(proposal,{locale:input.locale,
           staged:input.board.source==='staged',flag:isFlag5Play(diagram)});
-        const {issues,pass} = validateTactics(proposal.play,{before:diagram,locale:input.locale,effects:proposal.effects});
         return publish({summary:proposal.summary, effects:proposal.effects, changes:proposal.changes,
-          ...(pass && {plannedPass:pass.text}),
-          ...(issues.length && {checks:issues.slice(0,8).map(({code,text,time})=>({code,text,time})),checkCount:issues.length}),
+          ...tacticalEvidence(proposal.play,{before:diagram,locale:input.locale,effects:proposal.effects}),
           ...(finalMeasurements && {finalMeasurements}),
           ...(remaining?.length && {remaining}),
           routeIds:proposal.routeIds, playerIds:proposal.playerIds, zoneIds:proposal.zoneIds, annotationIds:proposal.annotationIds, removed:proposal.removed},optionalBindings);

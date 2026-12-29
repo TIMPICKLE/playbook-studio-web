@@ -1,6 +1,6 @@
-import { syncCoverage } from './defense-impact.js';
+import { syncAssignments, syncCoverage, updatedBlockPoints } from './defense-impact.js';
 import { z } from './vendor/assistant-zod.js';
-import { COLORS, blockRouteAtPositions, clone, mirrorPlay, motionFollowerPoints, movePlayer, setBallHolder, snapToMotionEnd, uid } from './model.js';
+import { COLORS, clone, mirrorPlayInPlace, motionFollowerPoints, movePlayer, setBallHolder, snapToMotionEnd, uid } from './model.js';
 import { spaceMaddenLine } from './madden-model.js';
 import { linkRosterPlayer, personnelAssignments } from './board-personnel.js';
 import { LEAGUE_SIZES, getPlayLeague } from './game-formats.js';
@@ -99,6 +99,7 @@ export function prepareWaypointMove(play, routeId, index) {
   const origins = followers.map(follower => ({ follower, points: follower.points }));
   delete route.intent;
   delete route.blockTargets;
+  delete route.lostContacts;
   delete route.stagedBlock;
   return {
     routeIds: [route.id, ...followers.map(follower => follower.id)],
@@ -181,13 +182,15 @@ function updateRoute(play, route, fields) {
     const targets = fields.blockTargets.filter(Boolean);
     if (targets.some(id => !opponents.has(id)) || new Set(targets).size !== targets.length)
       fail('Choose distinct opposing players for the block targets.');
-    // Keep free steps (e.g. the pass set) and refresh fallback contacts so
-    // removing a defender later cannot restore a previous opponent's location.
-    route.points = blockRouteAtPositions({...route,blockTargets:fields.blockTargets}, id => opponents.get(id)).points;
+    route.points = updatedBlockPoints(route,fields.blockTargets,id => opponents.get(id));
+    if (route.lostContacts) {
+      route.lostContacts = route.lostContacts.filter(({index}) => fields.blockTargets[index] === null);
+      if (!route.lostContacts.length) delete route.lostContacts;
+    }
   }
   Object.assign(route, clone(fields));
   if (has(fields, 'points') || before.kind !== route.kind) {
-    delete route.intent; delete route.blockTargets; delete route.stagedBlock;
+    delete route.intent; delete route.blockTargets; delete route.lostContacts; delete route.stagedBlock;
   }
   if (before.kind !== route.kind && route.kind === 'block' && !has(fields, 'endCap')) route.endCap = 'bar';
   relinkMotion(play, before, route);
@@ -209,6 +212,8 @@ export function runEditorPlayCommand(play, input, { idFactory = uid, roster = []
     play.players.push(marker); result.createdId = marker.id;
   } else if (op.kind === 'player_update') {
     const marker = find(play.players, op.playerId, 'Player');
+    const previous = op.patch.side && op.patch.side !== marker.side
+      ? play.players.map(p => p === marker ? {...p} : p) : null;
     if (has(op.patch, 'x') || has(op.patch, 'y')) movePlayer(play, marker.id, op.patch.x ?? marker.x, op.patch.y ?? marker.y);
     const fields = { ...op.patch };
     delete fields.x; delete fields.y; delete fields.rosterId;
@@ -217,6 +222,7 @@ export function runEditorPlayCommand(play, input, { idFactory = uid, roster = []
     const rosterPatch = { ...op.patch };
     if (!has(op.patch, 'rosterId') && sameName) delete rosterPatch.name;
     bindRoster(play, marker, rosterPatch, roster);
+    if (previous) syncAssignments(play,previous);
   } else if(op.kind==='players_move') {
     Object.assign(result,movePlayerGroup(play,op.playerIds,op.dx,op.dy));
   } else if(op.kind==='players_remove') {
@@ -258,7 +264,7 @@ export function runEditorPlayCommand(play, input, { idFactory = uid, roster = []
     if (play.ball.receiverId === play.ball.holderId) play.ball.receiverId = '';
     if (play.ball.arriveAt <= play.ball.passAt) fail('Pass arrival must follow release.');
   } else if (op.kind === 'play_update') Object.assign(play, op.patch);
-  else if (op.kind === 'play_mirror') Object.assign(play, mirrorPlay(play));
+  else if (op.kind === 'play_mirror') mirrorPlayInPlace(play);
   else if (op.kind === 'formation_apply') {
     const custom = op.formationId && formations.find(item => item.id === op.formationId);
     if (op.formationId && !custom) fail('Saved formation not found.');

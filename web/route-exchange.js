@@ -1,9 +1,10 @@
 import { canonical } from './assistant-json.js';
 import { routeDepthYards } from './field-metrics.js';
+import { routeUnit } from './game-formats.js';
 
 // A choice carries a private snapshot of its routes, never an operation from
 // model prose. Recompute all candidates before accepting a click on a draft.
-export function chooseAssignment(operation, source, destination, {player,other,en,instruction,choice}) {
+export function chooseAssignment(operation, source, destination, {play,player,other,en,instruction,choice}) {
   const targets = destination.length ? destination : [null];
   const clarify = (english,chinese) => ({kind:'clarify',message:en?english:chinese});
   if (source.length * targets.length > 8) return clarify(
@@ -12,7 +13,7 @@ export function chooseAssignment(operation, source, destination, {player,other,e
   const label = (owner,r,i) => {
     const type = r.kind === 'block' ? (en?'Block':'阻挡') : (en?'Route':'路线');
     const depth = Number(routeDepthYards(r.points.at(-1).y).toFixed(1));
-    return owner.label + ' ' + type + ' ' + (i+1) + ' · ' + depth + (en?' yd':' 码');
+    return owner.label + ' ' + type + ' ' + (i+1) + ' · ' + depth + ' ' + routeUnit(play,en);
   };
   const choices = [];
   for (const [i,from] of source.entries()) for (const [j,to] of targets.entries()) {
@@ -35,23 +36,45 @@ function reject(code, message) {
   throw Object.assign(Error(message), {code:'assignment.' + code});
 }
 
+// An overlapping route can have a different role from the path followed
+// during rehearsal. Require an explicit choice before editing either one.
+export function primaryAssignment(play, playerId, routeId) {
+  const options = play.routes.filter(route => route.playerId===playerId && ['route','block'].includes(route.kind) &&
+    (routeId ? route.id === routeId : !route.optional));
+  if (options.length > 1) reject('ambiguous', 'Multiple assignments. Specify which route or block ID belongs to each player.');
+  return options[0];
+}
+
 function slot(play, playerId, routeId, {required = true} = {}) {
   const owner = play.players.find(p => p.id === playerId);
   if (!owner) reject('owner', 'Both players must exist on this diagram.');
-  const owned = play.routes.filter(route=>route.playerId === owner.id);
-  const options = owned.filter(route => ['route','block'].includes(route.kind) &&
-    (routeId ? route.id === routeId : !route.optional));
-  if (options.length > 1) reject('ambiguous', 'Multiple assignments. Specify which route or block ID belongs to each player.');
-  if (!options.length && (required || routeId)) reject('missing', owner.label + ' has no matching route or block. To give a route to an unassigned player use copy or move.');
-  const motions = owned.filter(route=>route.kind === 'motion' && !route.optional);
+  const route = primaryAssignment(play, playerId, routeId);
+  if (!route && (required || routeId)) reject('missing', owner.label + ' has no matching route or block. To give a route to an unassigned player use copy or move.');
+  const motions = play.routes.filter(r=>r.playerId===playerId && r.kind === 'motion' && !r.optional);
   if (motions.length > 1) reject('motion', 'Select a single active pre-snap motion before exchanging assignments.');
-  return {owner, route:options[0], motion:motions[0]};
+  return {owner, route, motion:motions[0]};
 }
 
-const close = (a,b) => Math.hypot(a.x - b.x, a.y - b.y) <= .01;
+export const BREAK_TOLERANCE = .01;
+const close = (a,b) => Math.hypot(a.x - b.x, a.y - b.y) <= BREAK_TOLERANCE;
 const motionEnd = slot => slot.motion ? slot.motion.delay + slot.motion.duration : 0;
 const outside = n => n < -1e-6 || n > 100.000001;
 const bounded = n => Math.min(100,Math.max(0,n));
+
+// Validate newly drawn or regenerated concepts only. Loading an old play
+// or keeping its explicit landmarks must leave the original drawing intact.
+export function checkClippedConcept(concept, requested, points) {
+  const start = points[0];
+  if (requested.some(p => Math.abs(p.x-start.x) >= BREAK_TOLERANCE) &&
+      points.every(p => Math.abs(p.x-start.x) < BREAK_TOLERANCE))
+    throw Object.assign(Error('The sideline would erase the lateral break. Move the player infield or choose an inside break.'),
+      {code:'assignment.noBreak', concept});
+  const last = points.at(-1), pivot = points.at(-2);
+  const upfield = requested.at(-1).y < requested.at(-2).y;
+  if (upfield && requested.at(-1).y < 0 && Math.abs(last.y-pivot.y) < BREAK_TOLERANCE)
+    throw Object.assign(Error('There is no room to continue upfield at this depth. Move the break closer to the line.'),
+      {code:'assignment.noDepth', concept});
+}
 
 // A translated or exchanged path uses one scale per axis, so interior bends
 // keep their order even when several points would cross the same boundary.
@@ -91,10 +114,10 @@ function reanchor(from, to, {makeId, op, renderConcept, center}) {
   if (op.geometry === 'landmarks') {
     points = [anchor, ...route.points.slice(1)];
     delete result.intent;
-  } else if (route.intent && op.geometry !== 'relative' && Math.abs(anchor.x-center) >= .01) {
+  } else if (route.intent && op.geometry !== 'relative' && Math.abs(anchor.x-center) >= BREAK_TOLERANCE) {
     points = renderConcept(route.intent,anchor);
   } else {
-    const mirror = !op.geometry && route.kind === 'route' && Math.abs(anchor.x-center) >= .01 && (anchor.x-center)*(origin.x-center) < 0;
+    const mirror = !op.geometry && route.kind === 'route' && Math.abs(anchor.x-center) >= BREAK_TOLERANCE && (anchor.x-center)*(origin.x-center) < 0;
     ({points,adapted} = fitRouteOffsets(route,anchor,{mirror,exact:op.geometry === 'relative'}));
     delete result.intent;
   }
@@ -106,9 +129,10 @@ function reanchor(from, to, {makeId, op, renderConcept, center}) {
   // A vertical stem can survive even when a lateral cut disappears at the
   // sideline. Do not present that different route as a successful exchange.
   if (!op.geometry && route.kind === 'route' && ['x','y'].some(axis =>
-    route.points.some(p => Math.abs(p[axis]-origin[axis]) > .01) &&
-    result.points.every(p => Math.abs(p[axis]-anchor[axis]) <= .01)))
+    route.points.some(p => Math.abs(p[axis]-origin[axis]) > BREAK_TOLERANCE) &&
+    result.points.every(p => Math.abs(p[axis]-anchor[axis]) <= BREAK_TOLERANCE)))
     reject('boundary', 'The new alignment would erase a route break. Use landmarks or adjust the marker.');
+  if (clipped && result.intent) checkClippedConcept(result.intent.concept,points,result.points);
   if (!result.points.some(point => !close(point,anchor)))
     reject('boundary', 'This exchange would collapse a route. Retain its field landmarks or adjust the route.');
   return {route:result, clipped, adapted};

@@ -2,26 +2,29 @@
 
 ## 离线验收
 
-`decisions.json` 包含 50 个场景，共 73 轮中英文指令。覆盖不同人数制的防守阵型、同名模板、防守人数查询、多路线选择、连续修改和澄清。可在仓库根目录执行。
+`decisions.json` 包含 58 个场景，共 86 轮中英文指令。覆盖不同人数制的防守阵型、同名模板、防守人数查询、多路线选择、开球前移动、传球时机、区域覆盖、战术校验、连续修改和澄清。可在仓库根目录执行。
 
 ```sh
 node scripts/eval-board-assistant.mjs --offline
 node scripts/eval-board-assistant.mjs --offline --case compound --concurrency 3
 node scripts/eval-board-assistant.mjs --offline --case count-staged
+node scripts/eval-board-assistant.mjs --offline --case coach-
 node --test tests/assistant-eval.test.mjs tests/assistant-eval-decisions.test.mjs
 ```
 
-`--offline` 使用项目中的合成数据，无需配置密钥。该模式与 `--run` 互斥。使用 `--out` 可指定完整 JSON 报告路径。完整运行时，`checks` 的前两项合计 73 轮。其余三项是随对应场景执行的附加检查。
+`--offline` 使用项目中的合成数据，无需配置密钥。该模式与 `--run` 互斥。使用 `--out` 可指定完整 JSON 报告路径。完整运行时，`checks` 的前两项合计 86 轮。其余三项是随对应场景执行的附加检查。
 
 | 字段 | 验证内容 |
 |---|---|
-| `localTurns` | 69 轮整句自然语言经过产品识别和规划，编辑请求进入实际草稿流程。 |
-| `scriptedTurns` | 4 轮用预设工具参数调用实际读图、定位、预览、追加和提交校验，检查自定义阵型及复合操作。 |
-| `rejectedProbes` | 检查 47 份错误计划是否在指定阶段被拒绝。部分场景用 `validFor` 先证明同一份计划在不同指令下能执行，区分意图不符和计划本身无效。`readOnly` 检查「别改图」等禁改表达，同时确认「不要改 X，换 Y 和 Z」只限定 X。 |
-| `deferredProbes` | 12 条带条件、限定词或相互依赖的请求需交给完整规划器。离线仅验证本地不会截断指令或偷换成默认阵型。 |
+| `localTurns` | 80 轮整句自然语言经过产品识别和规划，编辑请求进入实际草稿流程。 |
+| `scriptedTurns` | 6 轮用预设工具参数调用实际读图、定位、预览、追加和提交校验，检查自定义阵型、复合操作和各步待完成的任务。 |
+| `rejectedProbes` | 检查 54 份错误计划是否在指定阶段被拒绝。部分场景用 `validFor` 先证明同一份计划在不同指令下能执行，区分意图不符和计划本身无效。`readOnly` 检查「别改图」等禁改表达，同时确认「不要改 X，换 Y 和 Z」只限定 X。 |
+| `deferredProbes` | 13 条带条件、限定词或相互依赖的请求需交给完整规划器。离线仅验证本地不会截断指令或偷换成默认阵型。 |
 | `routeChoices` | 每位球员有两条主路线时，分别重放普通互换和保留原落点的全部 8 个按钮，核对实际草稿中的路线组合及几何。 |
 
 人数查询会核对回答中的人数、实际高亮球员和当前或待应用状态，检查未知位置是否保留。连续对话会在同一份待应用的战术上继续。例如先查看 Y 和 Z，再选中 X 和 H，此时「他们俩」和「选中两人」应指向不同球员。两组独立交换还会逐对检查实际折向、码数、原落点和球权，验证无关路线保持不变。
+
+`--case coach-` 单独运行 8 个中英文场景。互换路线后再传球，会先核对首步预览还需要处理的接球人和出手、到达时间，再检查最终动画里的接球点。连续校验会先让 Y 延迟起跑，检查提前到球的提示和高亮对象，再改传球时机，确认旧警告消失。重复安排同一名防守球员的区域时，检查防区与路线的绑定、位置、尺寸和数量。
 
 离线通过率只说明本地规划器和工具协议在这些场景中的行为。脚本工具参数由用例提供，无法据此判断某个模型理解自然语言的能力。历史真实模型报告与离线结果分开保存。
 
@@ -29,7 +32,7 @@ node --test tests/assistant-eval.test.mjs tests/assistant-eval-decisions.test.mj
 
 ## 真实模型评测
 
-默认 `--suite legacy` 读取原有 `cases.json` 的 50 个用例，覆盖 9 类改图操作、歧义澄清、连续跟进、Madden 检索、战术问答和分析移交。选择 `--suite decisions` 可把新增的 50 个场景交给模型，`--suite all` 可运行全部 100 个场景。模型只接收当前指令、战术和对话上下文。工具脚本和预期结果不会传给模型。
+默认 `--suite legacy` 读取原有 `cases.json` 的 50 个用例，覆盖 9 类改图操作、歧义澄清、连续跟进、Madden 检索、战术问答和分析移交。选择 `--suite decisions` 可把新增的 58 个场景交给模型，`--suite all` 可运行全部 108 个场景。模型只接收当前指令、战术和对话上下文。工具脚本和预期结果不会传给模型。
 
 `--list` 只列出用例，`--run` 才会调用模型。没有 `BOARD_ASSISTANT_API_KEY` 或 `OPENAI_API_KEY` 时，真实模型评测不会发送请求。评测使用合成名单和固定球员 ID，输出不保存 API Key、模型内部推理或 HTTP 请求头。
 

@@ -188,3 +188,10 @@ export function isFlag5Play(play) {
   // A flag rules context requires an explicit league or built-in flag formation.
   return play?.league == null ? flagNames.includes(play?.formation) : play.league === 5;
 }
+
+// Only the eleven-player field is calibrated. The diagram grid can still
+// describe other formats, including legacy flag plays with no league tag.
+export function routeUnit(play,en,flag=false) {
+  if (flag || getPlayLeague(play)!==11) return en ? 'grid yd' : '图示码';
+  return en ? 'yd' : '码';
+}

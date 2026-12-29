@@ -1,4 +1,7 @@
-import { coverageRoutes } from './defense-impact.js';
+import { blockContacts, blockRouteAtPositions, coverageRoutes } from './defense-impact.js';
+export { blockRouteAtPositions };
+import { sampledRoute } from './field-metrics.js';
+export { cubicSegments, sampledRoute } from './field-metrics.js';
 import { array, choice, fail, id, text, uid, unique } from './model-values.js';
 import { appendDepthGroups, defaultDepthChart, validateDepthChart } from './depth-model.js';
 import { BUILT_IN_FORMATIONS, DEFENSE_FORMATIONS, LEAGUE_SIZES, defaultCategoryFor, defaultPersonnelFor, resolveFormation } from './game-formats.js';
@@ -212,12 +215,36 @@ export function starterWorkspace({ demoDepth = false } = {}) {
 }
 
 export function mirrorPlay(play) {
-  const p = clone(play);
+  return mirrorPlayInPlace(clone(play));
+}
+
+// Command groups already own a detached draft. Only coordinates change,
+// so any assignment being tracked within the group keeps its identity.
+export function mirrorPlayInPlace(p) {
   p.players.forEach(v => { v.x = 100 - v.x; });
   p.routes.forEach(r => r.points.forEach(v => { v.x = 100 - v.x; }));
   p.zones.forEach(v => { v.x = 100 - v.x; });
   p.annotations.forEach(v => { v.x = 100 - v.x; });
   return p;
+}
+
+// Keep the fallback for a moving opponent at the last visible contact.
+// Restoring the drag origin must also restore the exact saved waypoints.
+export function prepareBlockTargetMove(play, selected) {
+  const linked = play.routes.filter(r => r.kind === 'block' && r.blockTargets?.some(id => selected.has(id)))
+    .map(route => ({route, points:route.points.slice()}));
+  if (!linked.length) return;
+  const players = new Map(play.players.map(p => [p.id,p]));
+  return (moved = true) => {
+    for (const {route,points} of linked) {
+      const side = players.get(route.playerId)?.side;
+      const opponent = id => players.get(id)?.side !== side ? players.get(id) : null;
+      const next = moved ? blockRouteAtPositions(route,opponent).points : points;
+      route.blockTargets.forEach((id,i) => {
+        if (selected.has(id)) route.points[i+1] = next[i+1];
+      });
+    }
+  };
 }
 
 // All offsets are relative to the same starting position, including after a
@@ -228,7 +255,9 @@ export function preparePlayerTranslation(play, ids) {
   const routes = play.routes.filter(route => selected.has(route.playerId));
   const paths = new Set(routes.map(r => r.id));
   const zones = (play.zones || []).filter(z => paths.has(z.coverageRouteId));
-  const origins = [...players, ...zones, ...routes.flatMap(route => route.points)].map(point => ({ point, x: point.x, y: point.y }));
+  const followTargets = prepareBlockTargetMove(play,selected);
+  const movingPoints = routes.flatMap(route => route.points.filter((_,i) => !i || !route.blockTargets?.[i-1]));
+  const origins = [...players, ...zones, ...movingPoints].map(point => ({ point, x: point.x, y: point.y }));
   const left = -Math.min(...origins.map(p => p.x)), right = 100 - Math.max(...origins.map(p => p.x));
   const top = -Math.min(...origins.map(p => p.y)), bottom = 100 - Math.max(...origins.map(p => p.y));
   const intents = routes.filter(route => route.intent).map(route => ({ route, intent: route.intent }));
@@ -238,6 +267,7 @@ export function preparePlayerTranslation(play, ids) {
       origin.point.x = origin.x + x;
       origin.point.y = origin.y + y;
     }
+    followTargets?.(Boolean(x || y));
     for (const entry of intents) {
       if (x || y) delete entry.route.intent;
       else entry.route.intent = entry.intent;
@@ -251,26 +281,6 @@ export function movePlayer(play, id, x, y) {
   if (player) preparePlayerTranslation(play, [id])(x - player.x, y - player.y);
 }
 
-// Both drawing and animation use the same Catmull–Rom cubic segments.
-export function cubicSegments(points) {
-  return points.slice(1).map((p2, i) => {
-    const p1 = points[i], p0 = points[Math.max(0, i - 1)], p3 = points[Math.min(points.length - 1, i + 2)];
-    return [p1, { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 }, { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 }, p2];
-  });
-}
-// Every cubic segment uses the same 16 interpolation parameters.
-const cubicWeights = Array.from({ length: 16 }, (_, index) => {
-  const t = (index + 1) / 16, u = 1 - t;
-  return [u ** 3, 3 * u * u * t, 3 * u * t * t, t ** 3];
-});
-export function sampledRoute(route) {
-  if (!route.smooth || route.points.length < 3) return route.points;
-  const out = [route.points[0]];
-  for (const [a, b, c, d] of cubicSegments(route.points)) for (const [w0, w1, w2, w3] of cubicWeights) {
-    out.push({ x: w0 * a.x + w1 * b.x + w2 * c.x + w3 * d.x, y: w0 * a.y + w1 * b.y + w2 * c.y + w3 * d.y });
-  }
-  return out;
-}
 function measurePath(points) {
   // A normalized field is wider than it is tall on screen. Account for scale.
   const lengths = points.slice(1).map((p, i) => Math.hypot((p.x - points[i].x) * 9.64, (p.y - points[i].y) * 7.6));
@@ -318,22 +328,6 @@ export function dynamicBlockRoute(play, route, time, visiting = new Set(), cache
   });
 }
 
-// A rendered frame already has every defender's evaluated position. Use the
-// same contact geometry for the field and for recursive movement sampling.
-export function blockRouteAtPositions(route, positionFor) {
-  const points = [route.points[0]];
-  for (let i = 0; i < route.points.length - 1; i++) {
-    const defender = positionFor(route.blockTargets[i]);
-    if (!defender) { points.push(route.points[i + 1]); continue; }
-    const from = points.at(-1);
-    const dx = (from.x - defender.x) * 9.64, dy = (from.y - defender.y) * 7.6;
-    const distance = Math.hypot(dx, dy);
-    const offset = distance ? Math.min(28 / distance, .5) : 0;
-    points.push({ x: defender.x + (from.x - defender.x) * offset, y: defender.y + (from.y - defender.y) * offset });
-  }
-  return { ...route, points };
-}
-
 // A route scheduled at 0.3 s may follow a motion starting at 0.1 s and
 // lasting 0.2 s. Use exactly the same instant at the transition.
 export function snapToMotionEnd(delay, motion) {
@@ -374,6 +368,33 @@ function fixedPath(cache, route) {
   return path;
 }
 
+// Invert pointAlong using the same sampled curve and scaled segment lengths.
+// The positions are linear between these times, including pauses before a
+// release. Dynamic contacts and discontinuous legacy paths need live samples.
+function movementFrames(cache, player) {
+  const routes = cache.routes.get(player.id) || [];
+  const first = movementRouteAt(routes,0);
+  if (!first) return [{time:0,x:player.x,y:player.y}];
+  if (routes.filter(r=>r.kind==='motion').length>1) return null;
+  const last = movementRouteAt(routes,Infinity);
+  const origin = first.points[0], frames = [{time:0,x:origin.x,y:origin.y}];
+  for (const route of first===last ? [first] : [first,last]) {
+    const previous = frames.at(-1), start = route.points[0];
+    if (route.stagedBlock || route.blockTargets?.some(Boolean) ||
+      route.delay<previous.time || start.x!==previous.x || start.y!==previous.y) return null;
+    if (route.delay>previous.time) frames.push({time:route.delay,x:start.x,y:start.y});
+    const {samples,measurement:{lengths,total}} = fixedPath(cache,route);
+    let distance = 0;
+    for (let i=0;i<lengths.length;i++) {
+      distance += lengths[i];
+      const ratio = total ? distance/total : 1;
+      const time = route.delay + ratio*route.duration;
+      if (time>frames[frames.length-1].time) frames.push({time,x:samples[i+1].x,y:samples[i+1].y});
+    }
+  }
+  return frames;
+}
+
 export function animatedPlayer(play, player, time, visiting = new Set(), cache) {
   if (visiting.has(player.id)) return { x: player.x, y: player.y };
   const next = new Set(visiting);
@@ -395,21 +416,33 @@ export function animatedPlayer(play, player, time, visiting = new Set(), cache) 
   }
   return pointAlong(samples, (time - route.delay) / route.duration, measured?.measurement);
 }
+// Older plays can have several pass lines. Only the last active one is
+// flown. Use the same selection when the coach retimes or retargets it.
+export function activePassRoute(play) {
+  return play.routes.findLast(r => r.kind === 'pass' && r.playerId === play.ball.holderId && !r.optional && r.points.length > 1);
+}
+
 // Keep the drawn pass's bends while anchoring release/catch to the actual players.
+export function reanchorPassPoints(points, a, b) {
+  const first = points[0], last = points.at(-1);
+  return points.map((p,i) => {
+    if (i === 0) return {x:a.x,y:a.y};
+    if (i === points.length-1) return {x:b.x,y:b.y};
+    const t = i / (points.length - 1);
+    return { x: p.x + (a.x-first.x)*(1-t) + (b.x-last.x)*t, y: p.y + (a.y-first.y)*(1-t) + (b.y-last.y)*t };
+  });
+}
+
 // Shared by the flight animation and the rehearsal path in both visual modes.
 export function passFlightRoute(play, cache) {
   const holder = play.players.find(p => p.id === play.ball.holderId);
   const receiver = play.players.find(p => p.id === play.ball.receiverId);
   if (!holder || !receiver) return null;
-  const route = play.routes.findLast(r => r.kind === 'pass' && r.playerId === holder.id && !r.optional && r.points.length > 1);
+  const route = activePassRoute(play);
   if (!route) return null;
   const a = animatedPlayer(play, holder, play.ball.passAt, undefined, cache);
   const b = animatedPlayer(play, receiver, play.ball.arriveAt, undefined, cache);
-  const first = route.points[0], last = route.points.at(-1);
-  return { ...route, points: route.points.map((p, i) => {
-    const t = i / (route.points.length - 1);
-    return { x: p.x + (a.x-first.x)*(1-t) + (b.x-last.x)*t, y: p.y + (a.y-first.y)*(1-t) + (b.y-last.y)*t };
-  }) };
+  return {...route,points:reanchorPassPoints(route.points,a,b)};
 }
 export function animatedBall(play, time, cache) {
   const holder = play.players.find(p => p.id === play.ball.holderId);
@@ -456,20 +489,24 @@ export function createAnimationSampler(play) {
   }
   return {
     hasPlayerRoute: id => routes.has(id),
+    movementFrames: player => movementFrames(cache,player),
     playerAt: (player, time) => animatedPlayer(play, player, time, undefined, cache),
     ballAt: time => animatedBall(play, time, cache),
   };
 }
+// A legacy block may still have a zero delay even when motion precedes it.
+export function scheduledRouteEnd(route, motionEnd = 0) {
+  const start = route.kind === 'block' ? Math.max(route.delay,motionEnd) : route.delay;
+  return start + route.duration;
+}
 export function animationLength(play) {
-  // A legacy block may still have a zero delay even when motion precedes it.
   const releases = new Map();
   for (const route of play.routes) if (!route.optional && route.kind === 'motion')
     releases.set(route.playerId, route.delay + route.duration);
   let end = Math.max(6, play.ball.arriveAt);
   for (const route of play.routes) {
     if (route.optional) continue;
-    const release = route.kind === 'block' ? releases.get(route.playerId) || 0 : 0;
-    end = Math.max(end, Math.max(release, route.delay) + route.duration);
+    end = Math.max(end,scheduledRouteEnd(route,releases.get(route.playerId)));
   }
   return end;
 }
@@ -495,11 +532,12 @@ export function validatePlay(p) {
   const players = validatePlayers(p.players); if (!players.length && !reference) fail('战术至少需要一个球员');
   if (reference && (players.length || p.routes?.length || p.zones?.length || p.annotations?.length)) fail('原图战术不能包含未经验证的可编辑坐标');
   const playerIds = new Set(players.map(p => p.id));
+  const playersById = new Map(players.map(player => [player.id,player]));
   const routes = unique(array(p.routes, 100, '路线').map(r => {
     if (!playerIds.has(r.playerId)) fail('路线关联的球员不存在');
     const points = array(r.points, 200, '路线节点').map(v => ({ x: num(v.x, 0, 100, '节点横坐标'), y: num(v.y, 0, 100, '节点纵坐标') }));
     if (points.length < 2) fail('路线至少需要两个节点');
-    const owner = players.find(p => p.id === r.playerId);
+    const owner = playersById.get(r.playerId);
     const startsAtOwner = Math.hypot(points[0].x - owner.x, points[0].y - owner.y) <= .01;
     const motion = p.routes.find(m => m.playerId === r.playerId && m.kind === 'motion' && !m.optional && Array.isArray(m.points) && m.points.length > 1);
     const motionEnd = motion?.points.at(-1);
@@ -508,10 +546,16 @@ export function validatePlay(p) {
     const delay = linked ? snapToMotionEnd(requestedDelay,motion) : requestedDelay;
     const startsAfterMotion = linked && delay >= motion.delay + motion.duration;
     if (!startsAtOwner && !startsAfterMotion) fail('路线起点与球员位置不一致');
-    let blockTargets;
+    let contacts;
     if (r.kind === 'block' && r.blockTargets != null) {
-      blockTargets = array(r.blockTargets, 199, '阻挡目标').map(target => target === null ? null : id(target));
+      const blockTargets = array(r.blockTargets, 199, '阻挡目标').map(target => target === null ? null : id(target));
       if (blockTargets.length !== points.length - 1 || blockTargets.includes(r.playerId)) fail('阻挡目标与路线不匹配');
+      // Older exports can contain unavailable opponents. Preserve the
+      // drawn path and expose each such leg for correction on the new board.
+      const lostContacts = Array.isArray(r.lostContacts) ? r.lostContacts.slice(0,blockTargets.length)
+        .filter(c => Number.isInteger(c?.index) && blockTargets[c.index]===null && typeof c.label==='string' && c.label.length<=10)
+        .map(({index,label}) => ({index,label})) : [];
+      contacts = blockContacts({playerId:r.playerId,blockTargets,lostContacts},playersById);
     }
     let intent;
     // Older editors could leave the run intent on a route converted to a different line type.
@@ -519,7 +563,7 @@ export function validatePlay(p) {
       intent = { concept: choice(r.intent.concept, ['slant','out','in','dig','curl','comeback','hitch','post','corner','go','fade','seam','flat','wheel','drag','screen'], '路线概念'), depthYards: num(r.intent.depthYards, .01, 40, '路线深度') };
       if (r.intent.breakTo != null) intent.breakTo = choice(r.intent.breakTo, ['inside', 'outside'], '路线折向');
     }
-    return { id: id(r.id), playerId: r.playerId, points, kind: choice(r.kind, ['route', 'block', 'motion', 'pass'], '路线类型'), color: col(r.color), smooth: !!r.smooth, endCap: choice(r.endCap, ['arrow', 'bar', 'dot'], '路线终点'), delay, duration: num(r.duration, .2, 10, '路线时长'), optional: !!r.optional, ...(r.kind === 'block' && r.stagedBlock === true ? { stagedBlock: true } : {}), ...(blockTargets ? { blockTargets } : {}), ...(intent ? { intent } : {}) };
+    return { id: id(r.id), playerId: r.playerId, points, kind: choice(r.kind, ['route', 'block', 'motion', 'pass'], '路线类型'), color: col(r.color), smooth: !!r.smooth, endCap: choice(r.endCap, ['arrow', 'bar', 'dot'], '路线终点'), delay, duration: num(r.duration, .2, 10, '路线时长'), optional: !!r.optional, ...(r.kind === 'block' && r.stagedBlock === true ? { stagedBlock: true } : {}), ...contacts, ...(intent ? { intent } : {}) };
   }), '路线');
   const coverage = coverageRoutes({players,routes});
   const zones = unique(array(p.zones, 60, '区域').map(z => {

@@ -1,8 +1,10 @@
-import {clone, uid, validatePlay} from './model.js';
+import {uid, validatePlay} from './model.js';
 import {getLocale} from './i18n.js';
 
 function copyPlay(source) {
-  const play = clone(source), players = new Map();
+  // Normalize missing targets before changing namespaces. Otherwise an
+  // unavailable ID becomes undefined and prevents the entire batch import.
+  const play = validatePlay(source), players = new Map();
   play.id = uid();
   play.createdAt = new Date().toISOString();
   for (const player of play.players) {
@@ -18,7 +20,7 @@ function copyPlay(source) {
     route.playerId = players.get(route.playerId);
     if (route.blockTargets) route.blockTargets = route.blockTargets.map(id => id === null ? null : players.get(id));
   }
-  for (const key of ['holderId','receiverId']) if (play.ball[key]) play.ball[key] = players.get(play.ball[key]);
+  for (const key of ['holderId','receiverId','unconfirmedHolderId']) if (play.ball[key]) play.ball[key] = players.get(play.ball[key]);
   return validatePlay(play);
 }
 

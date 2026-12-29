@@ -2,9 +2,9 @@ import { t } from './i18n.js';
 import { COLORS, escapeHTML as e, cubicSegments, animatedPlayer, animatedBall, passFlightRoute, dynamicBlockRoute } from './model.js';
 import { projectBoardPoint } from './digital-projection.js';
 import { digitalFieldPalette } from './digital-field-palette.js';
-import { SCRIMMAGE_Y } from './field-metrics.js';
+import { project, SCRIMMAGE_Y } from './field-metrics.js';
 export { digitalFieldChrome } from './digital-field-palette.js';
-export const project = p => ({ x: 18 + p.x * 9.64, y: 20 + p.y * 7.6 });
+export { project };
 const n = x => Number(x).toFixed(2);
 const xy = p => { const v = project(p); return `${n(v.x)},${n(v.y)}`; };
 export function routePath(route) {

@@ -98,7 +98,9 @@ flowchart LR
 
 ## 预览战术校验
 
-[图面校验](../web/play-validator.js)以最终预览为准，使用与演练相同的采样器。手动校验与自动校验共享各轮原图、操作效果和最终图，按阻挡路线及接触段追踪失联对位。预览可调用本地 `route_update.patch.blockTargets` 重选对手，保留自由段的 `null`。防区通过 `coverageRouteId` 跟随任务，旧图没有明确关联时保留独立色块。
+[图面校验](../web/play-validator.js)使用与演练相同的运动轨迹，在各自的折点之间按相对运动求最近间距，再用演练位置复核。随对手移动的阻挡分配按 0.1 秒和起止事件取样。原图和预览共用[校验面板](../web/assistant-check-view.js)。只有本机生成的报告可绑定查看、起草和选择控件，模型回复不能自行生成这些操作。
+
+失去目标的阻挡段在 `lostContacts` 中仅保存段序和原标签。重选时核对图面、报告、段序和双方身份，同一路线多段合并为一条 `route_update.patch.blockTargets`，保留中间自由段的 `null`。选择随战术挂起，重放后仅在图面一致时恢复，最终由教练确认应用。防区通过 `coverageRouteId` 跟随任务，旧图没有明确关联时保留独立色块。
 
 模型预览的 `remaining` 是尚未满足的已识别指令，未完成的试算不能作答。主路线的折点、方向、预动衔接、指定时序和传球会重新核对。工具里的 `plannedPass`、`checks` 和 `checkCount` 提供图面证据，最多返回前八条提示。图面提醒允许保留原方案。调整建议只填入输入框，重新对位会生成新一轮预览。切换勾选后先重建，再演练或应用。详见[校验练习](AI_GUIDE.md#战术校验)。
 
@@ -200,9 +202,9 @@ node --test --test-concurrency=2 tests/assistant-*.test.mjs tests/editor-play-co
 
 ## 离线评测与真实模型评测
 
-运行 `node scripts/eval-board-assistant.mjs --offline`，在合成图上回放 50 个新场景、73 轮请求，核对正确结果、拒绝错误方案、候选选择和复杂指令回退。离线模式不发起模型请求，不能据此推断真实模型的理解率。
+运行 `node scripts/eval-board-assistant.mjs --offline`，在合成图上回放 58 个决策场景、86 轮请求，核对正确结果、拒绝错误方案、候选选择和复杂指令回退。离线模式不发起模型请求，不能据此推断真实模型的理解率。
 
-[评测集](../evals/board-assistant/README.md)保留原有的 50 个模型用例。真实模型模式可选 `--suite decisions` 运行新增场景，或 `--suite all` 运行全部 100 个场景。
+[评测集](../evals/board-assistant/README.md)保留原有的 50 个模型用例。真实模型模式可选 `--suite decisions` 运行决策场景，或 `--suite all` 运行全部 108 个场景。
 
 ```sh
 node scripts/eval-board-assistant.mjs --list

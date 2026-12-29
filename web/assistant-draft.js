@@ -18,7 +18,7 @@ export class StagedEditConflict extends Error {
 }
 
 export function hasChangedRoster(steps, roster) {
-  return steps.some(step=>step.roster != null && step.roster!==rosterDependencies(step.before,step.operations,roster));
+  return steps.some(step=>step.roster != null && step.roster!==rosterDependencies(step.before,step.operations,roster,step.proposal));
 }
 
 // Only IDs allocated on this board can change when a proposal is replayed.
@@ -53,18 +53,17 @@ export function stageEdit(base, steps, options = {}) {
   let play = base;
   for (const step of steps) {
     const operations = rewrite(step.operations, ids);
-    const roster = rosterDependencies(play,operations,options.roster);
+    let proposal;
+    try { proposal = proposeEdit(play, operations, options); }
+    catch (error) { if (step.proposal) throw new StagedEditConflict(); throw error; }
+    const roster = rosterDependencies(play,operations,options.roster,proposal);
     if (step.roster!=null && step.roster!==roster) throw new StagedEditConflict();
     const record = {instruction:step.instruction, operations, before:play, roster};
     if (!step.proposal) {
-      const proposal = proposeEdit(play, operations, options);
       staged.push({...record,proposal});
       play = proposal.play;
       continue;
     }
-    let proposal;
-    try { proposal = proposeEdit(play, operations, options); }
-    catch { throw new StagedEditConflict(); }
     const original = {play:rewrite(step.proposal.play, ids),
       routeIds:rewrite(step.proposal.routeIds, ids, 'routeIds'), effects:step.proposal.effects};
     if (proposalConflicts(rewrite(step.before, ids), play, operations, original, {replayed:proposal}))

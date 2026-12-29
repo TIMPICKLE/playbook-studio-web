@@ -9,6 +9,8 @@ import { createConversation, conversationRecords, TURN_STATUS } from './assistan
 import { answerLead, appendAnswer, appendChange, coachAnswer, describeStep, longAnswer, readableText, traceStep } from './assistant-display.js';
 import { boardExamples } from './assistant-decision.js';
 import { acceptsPlayerChoice } from './assistant-language.js';
+import { createCheckPanels } from './assistant-check-view.js';
+import { rehearsalTimeLabel } from './assistant-review.js';
 
 const symbols = {
   spark: '<path d="m11 2 2.1 6.6L20 11l-6.9 2.3L11 20l-2.2-6.7L2 11l6.8-2.4zM19 2v4m-2-2h4"/>',
@@ -41,7 +43,10 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
         <button class="ba-pill" type="button" data-ba="route-edit" data-text="routeEdit"></button>
         <button class="ba-pill" type="button" data-ba="search" data-text="search"></button></div></div>
         <section class="ba-review" hidden>
-          <button type="button" data-ba="review" aria-expanded="false" aria-controls="ba-review-body"><strong data-text="reviewTitle"></strong><span></span></button>
+          <div class="ba-review-heading">
+            <button type="button" data-ba="review" aria-expanded="false" aria-controls="ba-review-body"><strong data-text="reviewTitle"></strong><span></span></button>
+            <button type="button" data-ba="play-check" class="ba-pill" data-text="checkPlay" hidden></button>
+          </div>
           <div class="ba-review-body" id="ba-review-body" hidden></div>
         </section>
         <details class="ba-history" hidden><summary data-ba-history-title></summary><ol class="ba-history-list"></ol></details><div class="ba-run-state" hidden></div><div class="ba-output" tabindex="-1" hidden></div>
@@ -126,7 +131,7 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
   let targetCandidates = [];
   let runState = 'idle', activeInstruction = '', lastError = null, lastAppliedTurns = [], floatingRequested = false;
   let staged = null, stagedTurns = [], selectedGroups = new Set(), groupError = '';
-  let fieldAnswer = null, draftLabel = '';
+  let fieldAnswer = null, draftLabel = '', momentTrigger;
   let reviewOpen = false, reviewRows = [], reviewIndex = 0, releaseReview, reviewDraft, checkDraft;
   let attachments = [], attachingFiles = false, selectedImportPlays = new Set(), activeImportIndex = 0;
   loadConnection(getModelConnection());
@@ -187,6 +192,17 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
     handle.discard?.();
   }
   const readable = (value, fallback = '') => readableText(value, fallback, key.value.trim());
+  const panels = createCheckPanels({doc,pill,readable});
+  const localChecks = new WeakSet();
+  const checkOwner = () => staged || (localChecks.has(reply) ? reply : null);
+  function matchupPicks() {
+    const owner = checkOwner(), picks = panels.selections(owner);
+    // If a manual edit has removed the preview, offer a fresh preview. Stale
+    // selections must never block that action or be applied to a different board.
+    return picks?.size && owner.reviewPlay?.() ? picks : undefined;
+  }
+  const previewCurrent = () => staged.isVisible?.()!==false && (!staged.reviewPlay || !!staged.reviewPlay());
+  const choosingMatchups = () => !!matchupPicks()?.size;
   // Redact on receipt, before the coach can switch credentials. Keep IDs and
   // operations intact for validation, target selection and follow-up requests.
   function displayReply(result) {
@@ -389,11 +405,11 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
     mode.setAttribute('aria-label', lang.clearMode);
     label(button('send'), running ? lang.cancel : lang.send);
     button('send').innerHTML = glyph(running ? 'stop' : 'send');
-    button('send').disabled = !!continuing || !!applying || attachingFiles || (!running && (composing || (!prompt.value.trim() && !attachments.length) || !!recognition));
+    button('send').disabled = !!continuing || !!applying || attachingFiles || (!running && (choosingMatchups() || composing || (!prompt.value.trim() && !attachments.length) || !!recognition));
     const attachBtn = button('attach');
     if (attachBtn) {
       attachBtn.hidden = sharedLesson || !(onOpenImport || onVisionImport);
-      attachBtn.disabled = running || attachingFiles || !!applying || !!continuing || !!staged || !!getContext().readOnly;
+      attachBtn.disabled = running || attachingFiles || !!applying || !!continuing || !!staged || choosingMatchups() || !!getContext().readOnly;
       label(attachBtn, onOpenImport ? (getLocale() === 'en' ? 'Import from image or PDF' : '从图片或 PDF 导入') : lang.attach);
     }
     button('mic').disabled = running || !!applying || !!continuing || !Speech;
@@ -442,6 +458,7 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
   function releaseMoment() {
     panel.classList.remove('ba-review-moment');
     button('expand').textContent = copy().expand;
+    momentTrigger = null;
     releaseReview?.();
     releaseReview = null;
   }
@@ -449,11 +466,19 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
     const section = q('.ba-review'), toggle = button('review'), body = q('.ba-review-body'), lang = copy();
     section.hidden = !ctx.play || !!ctx.play.reference || sharedLesson || !!presentation || !config.hidden || !!(staged && !staged.reviewPlay);
     const expanded = reviewOpen && !section.hidden;
+    const shortcut = button('play-check');
+    shortcut.hidden = section.hidden || !!staged || !recognizeLocal;
+    shortcut.disabled = !!(pending || applying || continuing || attachingFiles || attachments.length || recognition || choosingMatchups());
     toggle.setAttribute('aria-expanded',String(expanded));
     toggle.querySelector('span').textContent = staged ? lang.reviewPreview : expanded ? lang.reviewBoard : lang.reviewFree;
     body.hidden = !expanded;
     body.replaceChildren();
-    if (!expanded) { releaseMoment(); reviewRows = []; return; }
+    if (!expanded) {
+      if (!momentTrigger || section.hidden || momentTrigger.owner!==checkOwner() ||
+          !momentTrigger.owner.reviewPlay?.()) releaseMoment();
+      reviewRows = [];
+      return;
+    }
     const {rows,reason} = reviewData(ctx);
     if (JSON.stringify(rows)!==JSON.stringify(reviewRows)) { releaseMoment(); reviewIndex = 0; }
     reviewRows = rows;
@@ -503,7 +528,7 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
       if (compare) { compare.setAttribute('aria-pressed','false'); compare.textContent = copy().compare; }
       if (root.classList.contains('ba-floating')) {
         panel.classList.add('ba-review-moment');
-        button('expand').textContent = fmt(copy().reviewReturn,{time:row.time.toFixed(1)});
+        button('expand').textContent = fmt(copy().reviewReturn,{time:rehearsalTimeLabel(row.time)});
         button('expand').focus({preventScroll:true});
       }
       announce(row.text,false,true);
@@ -537,12 +562,18 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
   function showField(fromAnswer = false) {
     if (!root.classList.contains('ba-docked') || pending || applying || continuing || sharedLesson || presentation || !config.hidden || selectionChanged()) return;
     if (expireObservations()) { outputView(); return; }
-    fieldAnswer = fromAnswer && highlightedPlayers().length ? reply : null;
-    if (!staged && !fieldAnswer) return;
-    if (fieldAnswer) onHighlight(fieldAnswer.highlights);
+    const picks = matchupPicks();
+    fieldAnswer = !picks?.size && fromAnswer && highlightedPlayers().length ? reply : null;
+    if (picks?.size) {
+      if (!checkReady(checkOwner())) { announce(copy().reviewChanged,true); return; }
+      releaseMoment();
+      const pairs=[...picks].map(([row,id])=>[row.playerIds[0],id]);
+      onHighlight?.(pairs.flat(),undefined,pairs);
+    } else if (fieldAnswer) onHighlight(fieldAnswer.highlights);
+    else if (!staged) return;
     panel.classList.add('ba-collapsed');
     actionView(copy());
-    button(fieldAnswer ? 'return-answer' : 'jump-preview')?.focus({preventScroll:true});
+    button(picks?.size ? 'jump-matchups' : fieldAnswer ? 'return-answer' : 'jump-preview')?.focus({preventScroll:true});
   }
   function actionView(lang) {
     notifyDraft(lang);
@@ -557,7 +588,15 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
     actions.hidden = true;
     if (sharedLesson || !config.hidden) return;
     const busy = !!(pending || applying || continuing);
-    if (fieldAnswer) {
+    if (choosingMatchups() && !presentation) {
+      const decisions = doc.createElement('div');
+      decisions.className = 'ba-decisions';
+      const selected = pill('jump-matchups',isBoardView() ? lang.checkReturnPicks : fmt(lang.checkSelected,{count:matchupPicks().size}));
+      decisions.append(pill('clear-matchups',lang.checkReset,busy),
+        pill('check-target',lang.checkPreviewTargets,busy || !!getContext().readOnly));
+      actions.append(selected,decisions);
+      actions.setAttribute('aria-label',lang.checkChoose);
+    } else if (fieldAnswer) {
       const summary = doc.createElement('span');
       summary.className = 'ba-field-summary';
       summary.textContent = readable(fieldAnswer.fieldSummary || output.querySelector('.ba-answer :is(p,li,dd)')?.textContent)
@@ -565,7 +604,7 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
       actions.append(summary, pill('return-answer',lang.returnAnswer));
       actions.setAttribute('aria-label',lang.highlighted);
     } else if (staged) {
-      const visible = staged.isVisible?.() !== false;
+      const visible = previewCurrent();
       const imports = staged.importPlays?.length || 0, total = imports || stagedTurns.length;
       const count = imports ? selectedImportPlays.size : selectedGroups.size;
       const selected = imports || changed ? fmt(lang.selectedCount, {count,total}) : fmt(lang.pendingCount, {count});
@@ -594,108 +633,86 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
   function appliedLabel(lang) {
     return reply?.turns?.length > 1 ? fmt(lang.appliedTurns, {count:reply.turns.length}) : lang.applied;
   }
-  const keptChecks = new WeakSet();
-  function checkView(preview,busy) {
-    const {pass,issues} = preview.checks, en = getLocale()==='en';
-    const details = doc.createElement('details'), summary = doc.createElement('summary');
-    details.className = 'ba-checks';
-    details.open = !!issues.length && !keptChecks.has(preview);
-    details.classList.toggle('ba-checks-warn',!!issues.length);
-    summary.textContent = (en?'Play check · ':'战术校验 · ')+(keptChecks.has(preview) ? (en?'Kept for review':'已保留原方案')
-      : issues.length ? (en?issues.length+' to review':issues.length+' 项待核对') : (en?'No diagram warnings':'未发现图面异常'));
-    details.append(summary);
-    const ready = () => {
-      if (pending || applying || continuing || attachingFiles || attachments.length || recognition || sharedLesson ||
-          presentation || !config.hidden || selectionChanged() || staged!==preview || !preview.reviewPlay?.()) {
-        announce(copy().reviewChanged,true); return false;
-      }
-      return true;
-    };
-    function control(action,text,fn) {
-      const b = pill(action,text,busy);
-      b.addEventListener('click',event=>{ event.stopPropagation(); if (ready()) fn(); });
-      return b;
+  function checkReady(handle) {
+    return handle && handle===checkOwner() && !pending && !applying && !continuing &&
+      !attachingFiles && !attachments.length && !recognition && !sharedLesson &&
+      !presentation && config.hidden && !selectionChanged() && !!handle.reviewPlay?.();
+  }
+  function inspectCheck(row,trigger) {
+    releaseMoment();
+    const done = onHighlight?.([...row.playerIds,...row.routeIds],row.time);
+    if (done===false) { announce(copy().reviewBusy,true); return; }
+    if (typeof done==='function') releaseReview = done;
+    const compare = button('compare');
+    if (compare) { compare.setAttribute('aria-pressed','false'); compare.textContent = copy().compare; }
+    if (root.classList.contains('ba-floating')) {
+      momentTrigger = {owner:checkOwner(),index:trigger.dataset.index};
+      panel.classList.add('ba-review-moment');
+      button('expand').textContent = fmt(copy().checkReturn,{time:rehearsalTimeLabel(row.time)});
+      button('expand').focus({preventScroll:true});
     }
-    function focus(row) {
-      releaseMoment();
-      const done = onHighlight?.([...row.playerIds,...row.routeIds],row.time);
-      if (done===false) { announce(copy().reviewBusy,true); return; }
-      if (typeof done==='function') releaseReview = done;
-      const compare = button('compare');
-      if (compare) { compare.setAttribute('aria-pressed','false'); compare.textContent = copy().compare; }
-      if (root.classList.contains('ba-floating')) {
-        panel.classList.add('ba-review-moment');
-        button('expand').textContent = row.time.toFixed(1)+(en?' s · Return to check':' 秒 · 返回校验');
-        button('expand').focus({preventScroll:true});
-      } else showField();
-      announce(readable(row.text),false,true);
+    announce(readable(row.text),false,true);
+  }
+  function draftAdjustment(owner,row) {
+    releaseMoment(); selectedMode='auto';
+    const suggestion = readable(row.prompt);
+    if (checkDraft && promptText()===checkDraft.text) setPrompt(checkDraft.original);
+    const original = promptText();
+    if (compose(suggestion,{append:true})) {
+      checkDraft = {diagram:JSON.stringify(owner.reviewPlay()),suggestion,text:promptText(),original};
+      announce(copy().reviewDraft,false,true);
     }
-    function checkRow(row,isPass) {
-      const item = doc.createElement('div'), text = doc.createElement('p');
-      item.dataset.check = isPass?'pass':row.code;
-      text.textContent = readable(row.text);
-      item.append(text);
-      if (row.playerIds.length && onHighlight) item.append(control('check-focus',
-        (isPass ? (en?'Catch point':'查看接球点') : (en?'Inspect':'查看问题'))+' · '+Number(row.time.toFixed(2))+' s',()=>focus(row)));
-      if (!isPass && !getContext().readOnly) {
-        if (row.code==='block-target' && preview.retarget) {
-          const play = preview.reviewPlay(), actor = play.players.find(p=>p.id===row.playerIds[0]);
-          const route = play.routes.find(r=>r.id===row.routeIds[0]);
-          const targets = play.players.filter(p=>p.side!==actor.side && !route.blockTargets?.includes(p.id)).sort((a,b)=>a.x-b.x);
-          if (targets.length) {
-            const select = doc.createElement('select');
-            select.disabled = busy;
-            select.setAttribute('aria-label',readable(row.text));
-            const option = (value,text) => {
-              const o = doc.createElement('option'); o.value = value; o.textContent = text; select.append(o);
-            };
-            option('',en?'Choose opponent':'重选阻挡目标');
-            targets.forEach((p,i)=>option(p.id,readable(p.label)+(en?' · #'+(i+1)+' from left':' · 左起第 '+(i+1)+' 人')));
-            const apply = control('check-target',en?'Preview matchup':'预览对位',()=>{
-              try {
-                const next = preview.retarget(row,select.value);
-                stage(displayReply(next)); reply = staged; runState = 'preview'; lastError = null;
-                updateButtons(); outputView({showReply:true});
-              } catch (error) { announce(readable(error?.message,copy().reviewChanged),true); }
-            });
-            apply.disabled = true;
-            select.addEventListener('change',()=>{apply.disabled = !select.value || busy;});
-            item.append(select,apply);
-          }
-        } else item.append(control('check-adjust',en?'Draft adjustment':'调整方案',()=>{
-          releaseMoment(); selectedMode = 'auto';
-          const suggestion = readable(row.prompt);
-          if (checkDraft && promptText()===checkDraft.text) setPrompt(checkDraft.original);
-          const original = promptText();
-          if (compose(suggestion,{append:true})) {
-            checkDraft = {source:preview.checks,text:promptText(),original};
-            announce(copy().reviewDraft,false,true);
-          }
-        }));
-      }
-      details.append(item);
-    }
-    for (const row of issues) checkRow(row,false);
-    if (pass) checkRow(pass,true);
-    const note = doc.createElement('small');
-    note.textContent = en?'Based on the rehearsal. Confirm tactical intent before applying.':'依据演练图面检查，请结合战术意图确认。';
-    details.append(note);
-    if (issues.length) details.append(control('check-keep',en?'Keep as drawn':'保留原方案',()=>{
-      releaseMoment(); keptChecks.add(preview); outputView();
-      q('.ba-checks summary')?.focus({preventScroll:true});
-      announce(en?'Preview unchanged. Apply separately to save.':'预览已保留，仍需点击应用才会写入。');
+  }
+  function checkView(owner,play,busy) {
+    const lang=copy();
+    output.append(panels.render(owner,{
+      play,preview:owner===staged,lang,en:getLocale()==='en',busy:busy || !!presentation,
+      canEdit:!getContext().readOnly && !presentation,
+      ready:()=>{
+        if (checkReady(owner)) return true;
+        announce(lang.reviewChanged,true); return false;
+      },
+      focus:onHighlight && inspectCheck,
+      adjust:row=>draftAdjustment(owner,row),
+      onChange(){ updateButtons(); outputView(); },
+      onPage(){ outputView(); reveal(q('.ba-checks summary'),true); },
+      onKeep(){
+        releaseMoment(); outputView();
+        q('.ba-checks summary')?.focus({preventScroll:true});
+        announce(lang.checkKeepNotice);
+      },
     }));
-    output.append(details);
+  }
+  function previewMatchups() {
+    const owner = checkOwner(), picks = matchupPicks();
+    if (!picks?.size || getContext().readOnly) return;
+    if (!checkReady(owner)) { announce(copy().reviewChanged,true); return; }
+    try {
+      const next = owner.retarget(picks);
+      releaseMoment();
+      panel.classList.remove('ba-collapsed');
+      picks.clear();
+      stage(displayReply(next)); reply=staged; runState='preview'; lastError=null;
+      updateButtons(); outputView({showReply:true});
+      q('.ba-staged-title')?.focus({preventScroll:true});
+    } catch (error) { announce(readable(error?.message,copy().reviewChanged),true); }
   }
   function stagedView(lang) {
-    const visible = staged.isVisible?.() !== false, busy = !!(pending || applying || continuing);
+    const visible = previewCurrent(), busy = !!(pending || applying || continuing || choosingMatchups());
     const heading = doc.createElement('h3');
     heading.className = 'ba-staged-title';
     heading.tabIndex = -1;
     const title = reply === staged ? lang.previewTitle : lang.pendingTitle;
     heading.textContent = stagedTurns.length > 1 ? title + ' · ' + fmt(lang.turnCount, {count:stagedTurns.length}) : title;
     output.append(heading);
-    if (visible && staged.checks && !selectionChanged() && staged.reviewPlay?.()) checkView(staged,busy);
+    const checked = visible && staged.checks && !selectionChanged() && staged.reviewPlay?.();
+    const manualCheck = localChecks.has(reply);
+    if (checked && manualCheck) checkView(staged,checked,!!(pending || applying || continuing));
+    else if (checked && staged.checks.issues.length && !panels.kept(staged)) {
+      const link = pill('jump-check',fmt(lang.checkCount,{count:staged.checks.issues.length}));
+      link.setAttribute('aria-controls','ba-check-report');
+      heading.append(link);
+    }
     if (!visible || getContext().readOnly) {
       const notice = doc.createElement('p');
       notice.className = 'ba-notice';
@@ -849,6 +866,7 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
       compareBtn.setAttribute('aria-pressed', String(comparing));
       output.append(compareBtn);
     }
+    if (checked && !manualCheck) checkView(staged,checked,!!(pending || applying || continuing));
   }
   // Reading is presentation state only. It must survive a repaint without
   // changing the turn sent to the model or the preview awaiting approval.
@@ -984,6 +1002,7 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
     if (next && !next.disabled && !next.closest('[hidden]')) next.focus({preventScroll:true});
   }
   function outputView({showReply = false} = {}) {
+    panels.capture();
     restoreSuspended();
     expireObservations();
     const scrollTop = content.scrollTop, previous = root.contains(doc.activeElement) ? doc.activeElement : null;
@@ -1024,6 +1043,13 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
         card.innerHTML = `<div class="ba-card-top">${image}<div><small>${e(details)}</small><strong>${e(item.title)}</strong></div><button class="ba-pill" type="button" data-ba="add" data-index="${i}" ${staged || applying || continuing || pending || added || item.adding || getContext().readOnly ? 'disabled' : ''}>${added ? lang.added : lang.add}</button></div>
         <p><small class="ba-why">${e(lang.reason)}</small> ${e(readable(item.reason))}</p>`;
         output.append(card);
+      }
+    } else if (localChecks.has(reply)) {
+      // History keeps the readable answer. The active surface has a single
+      // interactive report, even after a manual recheck of a pending preview.
+      if (!staged) {
+        const checked = reply.reviewPlay?.();
+        if (checked) checkView(reply,checked,!!(pending || applying || continuing));
       }
     } else if (reply && reply !== staged) {
       if (reply.kind === 'edit' && reply.turns?.length > 1) {
@@ -1116,13 +1142,14 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
       notifyDraft(copy());
     }
   }
-  function cancel({record = true} = {}) {
+  function cancel({record = true, render = true} = {}) {
     if (pending) {
       pending.abort(); pending = null;
       if (record && activeInstruction) thread.add({instruction:activeInstruction,kind:'error',status:TURN_STATUS.canceled,message:copy().canceled});
       runState = 'canceled';
     }
-    activeInstruction = ''; readingDuringRequest = false; stopSpeech(); updateButtons(); announce(); outputView();
+    activeInstruction = ''; readingDuringRequest = false; stopSpeech(); announce();
+    if (render) { updateButtons(); outputView(); }
   }
   function reset() {
     reviewOpen = false; reviewDraft = null; checkDraft = null;
@@ -1223,7 +1250,7 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
     if (!offset) return;
     if (content.scrollHeight - content.clientHeight - offset < 2) return () => { content.scrollTop = content.scrollHeight; };
     const top = content.getBoundingClientRect().top;
-    const rows = content.querySelectorAll('.ba-history[open] .ba-turn,.ba-answer > *,.ba-staged-title,.ba-proposal-groups label,.ba-trace[open] li,.ba-config label');
+    const rows = content.querySelectorAll('.ba-history[open] .ba-turn,.ba-answer > *,.ba-staged-title,.ba-checks summary,.ba-checks[open] [data-check],.ba-proposal-groups label,.ba-trace[open] li,.ba-config label');
     for (const row of rows) {
       const rect = row.getBoundingClientRect();
       if (!rect.height || rect.bottom <= top || rect.top >= top + content.clientHeight) continue;
@@ -1249,7 +1276,7 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
     button('float').hidden = !!presentation || !dockHost || docked || shortDock;
     button('float').textContent = floatingRequested ? copy().dock : copy().float;
     q('.ba-mode-switch').hidden = !!presentation || !dockHost || floating;
-    if ((!docked || (!staged && !fieldAnswer)) && isBoardView()) {
+    if ((!docked || (!staged && !fieldAnswer && !choosingMatchups())) && isBoardView()) {
       panel.classList.remove('ba-collapsed');
       actionView(copy());
     }
@@ -1397,10 +1424,12 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
     const mode = retry?.mode || selectedMode;
     const hasVision = attachments.length > 0 && typeof onVisionImport === 'function';
     if ((!text && !hasVision) || recognition || applying || continuing || attachingFiles) return;
+    if (choosingMatchups()) { announce(lang.checkResolve,true); return; }
+    const owner = checkOwner();
     if (checkDraft && text===checkDraft.text.trim() &&
-        (checkDraft.source!==staged?.checks || !staged?.reviewPlay?.() || selectionChanged())) {
-      announce(getLocale()==='en'?'This suggestion is from an older preview. Check the play again or edit the draft.'
-        :'这条建议来自旧预览，请重新校验或编辑草稿后再发送。',true);
+        (selectionChanged() || JSON.stringify(owner?.reviewPlay?.())!==checkDraft.diagram ||
+         !owner?.checks?.issues.some(row=>readable(row.prompt)===checkDraft.suggestion))) {
+      announce(lang.checkExpired,true);
       prompt.focus(); return;
     }
     const reviewing = reviewDraft && text.includes(reviewDraft.prompt);
@@ -1506,6 +1535,10 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
       // Choices are produced by the local resolver only. Model text cannot
       // introduce command controls or pre-authorize a later write.
       if (!local) { delete result.choices; delete result.frontPrompt; }
+      if (local && decision?.validation && result.kind==='answer' && (staged?.checks || result.checks)) {
+        localChecks.add(result);
+        panels.reopen(staged || result);
+      }
       delete result.repeatQuery;
       if (local && acceptsPlayerChoice(decision) && result.kind === 'clarify' && result.candidates?.length)
         result.repeatQuery = {instruction,ids:result.resolvedIds || []};
@@ -1638,6 +1671,34 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
     }
     if ((pending || applying || continuing) && ['apply','discard','rehearse','compare','revert','update-groups','update-rehearse','retry','continue','undo','import-prev','import-next','import-focus'].includes(action)) return;
     if (action === 'open') open();
+    else if (action === 'play-check') {
+      const instruction = copy().checkPlay;
+      if (pending || applying || continuing || staged || attachments.length || sharedLesson ||
+          presentation || !config.hidden || !recognizeLocal?.(instruction)?.validation) return;
+      void send({instruction,mode:'edit',edited:true});
+    }
+    else if (action === 'jump-check' || action === 'jump-matchups') {
+      if (isBoardView()) {
+        panel.classList.remove('ba-collapsed');
+        onHighlight?.([]);
+        actionView(copy());
+      }
+      if (action==='jump-matchups' && panels.showSelection(checkOwner())) outputView();
+      const details=q('.ba-checks');
+      if (details) {
+        details.open=true;
+        const target=action==='jump-check' ? details.querySelector('summary') :
+          [...details.querySelectorAll('select')].find(select=>select.value) || details.querySelector('select');
+        if (target) reveal(target,true);
+      }
+    }
+    else if (action === 'clear-matchups') {
+      panel.classList.remove('ba-collapsed');
+      onHighlight?.([]);
+      matchupPicks()?.clear(); panels.reopen(checkOwner()); updateButtons(); outputView();
+      reveal(q('.ba-checks select'),true);
+    }
+    else if (action === 'check-target') previewMatchups();
     else if (action === 'local-suggestion') {
       if (pending || applying || continuing || attachments.length || presentation || sharedLesson || getContext().readOnly) return;
       const {instruction,expected,routeChoice,resolvedIds} = reply?.choices?.[Number(b.dataset.index)] || {};
@@ -1737,7 +1798,13 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
       const moment = panel.classList.contains('ba-review-moment');
       panel.classList.remove('ba-collapsed','ba-review-moment');
       b.textContent = copy().expand;
-      if (moment) q('[data-ba="review-focus"][aria-pressed=true]')?.focus({preventScroll:true});
+      if (moment) {
+        const trigger = momentTrigger && momentTrigger.owner===checkOwner()
+          ? q('[data-ba="check-focus"][data-index="'+momentTrigger.index+'"]')
+          : q('[data-ba="review-focus"][aria-pressed=true]');
+        trigger?.focus({preventScroll:true});
+        momentTrigger = null;
+      }
     }
     else if (action === 'handoff' || action === 'analysis') {
       if (staged) { announce(copy().resolveFirst,true); return; }
@@ -1800,8 +1867,9 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
       try { stage(displayReply(staged.revert())); lastError = null; runState = 'preview'; outputView(); announce(copy().reverted); }
       catch (error) { announce(error?.message || copy().error, true); }
     }
-    else if (action === 'apply' && staged && !selectionChanged() && !getContext().readOnly && !sharedLesson) {
+    else if (action === 'apply' && staged && !choosingMatchups() && !selectionChanged() && !getContext().readOnly && !sharedLesson) {
       const preview = staged;
+      const savedPicks = preview.resumePicks || panels.snapshot(preview);
       const catalog = reply?.kind === 'search' ? reply : null;
       const chosenImports = Array.isArray(preview.importPlays) ? [...selectedImportPlays].sort((a, b) => a - b) : undefined;
       if (chosenImports && !chosenImports.length) { announce(copy().visionSelectAtLeastOne, true); return; }
@@ -1818,6 +1886,10 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
           stage(result);
           if (preview.resumeSelection) selectedGroups = new Set(preview.resumeSelection);
           reply = catalog || result; runState = 'preview';
+          if (savedPicks && !panels.restore(result,savedPicks)) {
+            announce(copy().checkPicksExpired,true);
+            return;
+          }
         }
         else {
           lastAppliedTurns = stagedTurns.slice();
@@ -1837,7 +1909,7 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
         if (applying === preview) applying = null;
         if (!destroyed) {
           updateButtons(); outputView({showReply:true});
-          if (!panel.hidden && doc.activeElement === doc.body) (button('apply') || button('undo') || prompt).focus({preventScroll:true});
+          if (!panel.hidden && doc.activeElement === doc.body) (button('jump-matchups') || button('apply') || button('undo') || prompt).focus({preventScroll:true});
         }
       });
     }
@@ -2006,7 +2078,8 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
     if (!handle.suspend) { discardStaged(true,TURN_STATUS.stale); return; }
     const ticket = handle.suspend();
     const selection = handle.resumeSelection || [...selectedGroups];
-    suspended.set(scope,{ticket,turns:handle.turns,changes:handle.changes,records:stagedTurns,selection});
+    const picks = handle.resumePicks || panels.snapshot(handle);
+    suspended.set(scope,{ticket,turns:handle.turns,changes:handle.changes,records:stagedTurns,selection,picks});
     staged = null; stagedTurns = [];
     if (reply === handle) reply = null;
     handle.discard?.();
@@ -2014,12 +2087,12 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
   }
   function restoreSuspended() {
     if (staged || applying || !suspended.has(scope) || scope!==getContext().scope) return;
-    const {ticket,turns,changes,records,selection} = suspended.get(scope);
+    const {ticket,turns,changes,records,selection,picks} = suspended.get(scope);
     suspended.delete(scope);
     const controller = new AbortController();
     stagedTurns = records;
     selectedGroups = new Set(turns.map((_,i)=>i)); groupError = '';
-    staged = {kind:'preview',turns,changes,resumeTicket:ticket,resumeSelection:selection,
+    staged = {kind:'preview',turns,changes,resumeTicket:ticket,resumeSelection:selection,resumePicks:picks,
       isVisible:()=>false, suspend:()=>ticket, discard:()=>controller.abort(),
       apply:()=>onRequest({resumeTicket:ticket,locale:getLocale(),signal:controller.signal})};
     if (!reply || reply.kind !== 'search') reply = staged;
@@ -2035,7 +2108,9 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
     const movingTransaction = adopting && applying && applying === staged;
     // Trusted host navigation may be the result of this very request. Keep its
     // signal alive so the acknowledged navigation result can settle in the new scope.
-    if (!adopting) { continuing = null; cancel(); clearAttachments(); }
+    // The host has already navigated. Rendering the old thread against that
+    // new board would expire this play's unsubmitted answers and selections.
+    if (!adopting) { continuing = null; cancel({render:false}); clearAttachments(); }
     if (staged && !movingTransaction) suspendPreview();
     saveSession();
     const saved = sessions.get(next);
@@ -2071,15 +2146,16 @@ export function createBoardAssistant({host, getContext, onRequest, recognizeLoca
   // Expose only flags. A closed panel and drafts on other plays still belong
   // to this page, and the active session's cached prompt may be out of date.
   function hasOtherDraft() {
-    return [...sessions].some(([id,session]) => id !== scope && session.prompt?.trim());
+    return [...sessions].some(([id,session]) => id !== scope &&
+      (session.prompt?.trim() || panels.selections(session.reply)?.size || suspended.get(id)?.picks));
   }
-  function hasDraft() { return !!(attachments.length || promptText().trim()); }
+  function hasDraft() { return !!(attachments.length || promptText().trim() || choosingMatchups()); }
   function notifyDraft(lang) {
     if (!onDraftChange) return;
     const count = stagedTurns.length;
     const label = [
       staged && (count > 1 ? fmt(lang.unappliedTurns,{count}) : lang.unapplied),
-      pending || recognition || attachingFiles ? lang.inProgress : hasDraft() && lang.unsent,
+      pending || recognition || attachingFiles ? lang.inProgress : choosingMatchups() ? lang.checkUnsent : hasDraft() && lang.unsent,
       (suspended.size || hasOtherDraft()) && lang.otherDrafts,
     ].filter(Boolean).join(' · ');
     if (draftLabel === label) return;

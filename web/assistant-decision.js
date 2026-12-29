@@ -1,6 +1,6 @@
 import { routeBreak } from './assistant-schema.js';
 import { measuredRouteBreak, routeCenterX, routeDepthYards } from './assistant-operations.js';
-import { validateTactics } from './play-validator.js';
+import { CHECK_SUMMARY_LIMIT, validateTactics } from './play-validator.js';
 import { crossingDefenders } from './defense-impact.js';
 import { compileFormation, formationCatalog } from './formation-layout.js';
 import { isAssignment, isEditIntent, isReadOnlyRequest, recognizeBoardRequest, requestedChanges } from './assistant-language.js';
@@ -62,31 +62,42 @@ export function planBoardRequest(decision, context) {
   const en = locale === 'en';
   const clarify = (english,chinese) => ({kind:'clarify',message:en ? english : chinese});
   const edit = operation => ({kind:'edit',operations:[operation]});
+  if (decision.kind === 'sequence' || decision.trial) {
+    const trial = !!decision.trial, steps = [];
+    try {
+      const plan = compileSteps(decision.trial || decision.items,context,steps);
+      // Never carry a write button or a simulated ID into the real thread.
+      if (plan.kind!=='edit') return trial ? {kind:'clarify',message:plan.message} : plan;
+      if (repeatedSwap(plan.operations)) return clarify('Which exchange should be simulated?', '请指明要试算的那次互换。');
+      if (plan.operations.filter(op=>op.kind==='pass').length>1)
+        return clarify('This play has one pass. Which receiver and timing should I use?', '这张战术图只能演练一次传球，请确认接球人和传球时间。');
+      const proposal = proposeEdit(play,plan.operations,context);
+      assertPreserved(decision.preserve,context,proposal);
+      // Local commands bypass the model submission gate. Enforce the same
+      // final assignments here, including on a purely hypothetical diagram.
+      verifySteps(steps,plan.operations,proposal,false,true,context);
+      if (!trial) return plan;
+      return {kind:'answer',message:trialReport(proposal,{locale,staged,flag:isFlag5Play(play)}),highlights:[]};
+    } catch (error) {
+      const message = providerMessages[en?'en':'zh-CN'].operationErrors[error.code];
+      if (message) return {kind:'clarify',message};
+      return clarify('The final play cannot satisfy every step. Check the assignment order and what should stay unchanged.',
+        '最终战术无法同时满足这些要求。请核对任务顺序和需要保持不变的内容。');
+    }
+  }
   if (decision.kind === 'inspect') {
     if (decision.validation) {
       const {issues,pass,unavailable} = context.checks || validateTactics(play,{locale});
       if (unavailable) return clarify('Open an editable play to check it.', '请打开可编辑战术再校验。');
       const title = staged ? (en?'Preview check':'预览战术校验') : (en?'Current play check':'当前战术校验');
-      const lines = ['### '+title,pass?.text,...issues.map(row=>'- '+row.text)];
+      // History is a recap. The interactive report can page through every
+      // entry, even on imported diagrams with many missing block targets.
+      const lines = ['### '+title,pass?.text,...issues.slice(0,CHECK_SUMMARY_LIMIT).map(row=>'- '+row.text)];
+      const rest = issues.length-CHECK_SUMMARY_LIMIT;
+      if (rest>0) lines.push(en ? rest+' more in the play check.' : '还有 '+rest+' 项，详见战术校验。');
       if (!issues.length) lines.push(en?'No diagram warnings. Confirm assignments with the team.':'未发现图面异常，请结合本档战术意图确认。');
       const highlights = [...new Set(issues.flatMap(row=>[...row.playerIds,...row.routeIds]))];
       return {kind:'answer',message:lines.filter(Boolean).join('\n'),highlights};
-    }
-    if (decision.trial) {
-      try {
-        const plan = compileSteps(decision.trial,context);
-        // Never carry a write button or a simulated ID into the real thread.
-        if (plan.kind!=='edit') return {kind:'clarify',message:plan.message};
-        if (repeatedSwap(plan.operations)) return clarify('Which exchange should be simulated?', '请指明要试算的那次互换。');
-        const proposal = proposeEdit(play,plan.operations,context);
-        assertPreserved(decision.preserve,context,proposal);
-        return {kind:'answer',message:trialReport(proposal,{locale,staged,flag:isFlag5Play(play)}),highlights:[]};
-      } catch (error) {
-        const message = providerMessages[en?'en':'zh-CN'].operationErrors[error.code];
-        if (message) return {kind:'clarify',message};
-        return clarify('The simulation could not satisfy every constraint. Check the assignments and what should stay unchanged.',
-          '无法同时满足全部试算条件。请核对球员任务和需要保持不变的内容。');
-      }
     }
     if (decision.role) {
       const {groups,counts} = defensivePersonnel(assistantPlayers(play,context.roster));
@@ -118,8 +129,10 @@ export function planBoardRequest(decision, context) {
     if (clarification) return clarification;
     return routeReport(play,[...new Set(subjects)],{locale,flag:isFlag5Play(play),staged});
   }
-  if (decision.kind === 'sequence') return compileSteps(decision.items,context);
   if (decision.kind === 'pass' || decision.kind === 'motion') {
+    if (decision.ambiguousTime)
+      return clarify('Separate the receiver label and time, e.g. “Pass to Y, release at 10 s, arrive at 12 s”.',
+        '球员标记和时间可能混淆，请用逗号分开，例如「传给 Y，10 秒出手、12 秒到达」。');
     const {actors,clarification} = resolveActors(decision,context);
     if (clarification) return clarification;
     const playerId = actors[0].id;
@@ -257,7 +270,7 @@ export function planBoardRequest(decision, context) {
       // The selected route fingerprint still binds their IDs and geometry.
       const instruction = !decision.labels && recognizeBoardRequest(swap,{play})?.kind==='exchange'
         ? swap : context.prompt || (en ? 'Swap selected routes' : '互换选中两人的路线') + suffix;
-      return chooseAssignment(operation,a,b,{player,other,en,instruction,choice:context.routeChoice});
+      return chooseAssignment(operation,a,b,{play,player,other,en,instruction,choice:context.routeChoice});
     }
     return edit(operation);
   }
@@ -279,6 +292,16 @@ function checkSize(instruction, play, proposal) {
   }
 }
 
+
+function motionEnd(play,playerId) {
+  const motion = play.routes.find(r=>r.playerId===playerId && !r.optional && r.kind==='motion');
+  return motion ? motion.delay+motion.duration : 0;
+}
+
+function assignmentStep(item,operation,play,owner=operation.playerId) {
+  const actors = [operation.playerId,operation.otherPlayerId,operation.receiverId].filter(Boolean);
+  return {item,operation,play,actors,...(operation.kind==='timing' && {release:motionEnd(play,owner)})};
+}
 
 // Keep the evolving diagram and its discourse focus together. Scratch IDs
 // may be used to plan the next step, never to execute the finished group.
@@ -308,8 +331,7 @@ function compileSteps(items, context, steps = [], prefix) {
         slot.source.as = prefix;
         operation[field] = '$' + prefix + '.' + slot.number;
       }
-      const actors = [operation.playerId,operation.otherPlayerId].filter(Boolean);
-      steps.push({item,operation,play,actors});
+      steps.push(assignmentStep(item,operation,play,raw.playerId));
       operations.push(operation);
     }
     if (result) {
@@ -349,8 +371,8 @@ export function recognizeBoardCommand(instruction, context) {
   if (!context?.play || typeof instruction !== 'string' || instruction.length > 2000) return null;
   const single = recognizeBoardRequest(instruction,context);
   if (single) return single;
-  const {decisions,complete,forbidden,preserve,trial} = requestedChanges(instruction,context);
-  if (!complete || !decisions.length || !decisions.every(isEditIntent)) return null;
+  const {decisions,complete,forbidden,preserve,trial,needsModel} = requestedChanges(instruction,context);
+  if (needsModel || !complete || !decisions.length || !decisions.every(isEditIntent)) return null;
   if (forbidden?.length) return null;
   if (trial) return {kind:'inspect',trial:decisions,preserve};
   if (isReadOnlyRequest(instruction)) return null;
@@ -383,11 +405,17 @@ function verifyAlignment(decision, wanted, context, proposal, partial) {
 
 function matchesAssignment(step, op, complete) {
   const {operation:wanted,play} = step;
+  // The model may choose the wording and placement, not replace existing
+  // notes or bundle unrelated metadata into a play update.
+  if (wanted.kind==='annotate') return ['annotate','annotation_add'].includes(op.kind) ||
+    op.kind==='play_update' && Object.keys(op.patch).length===1 && !!op.patch.notes?.trim() &&
+    op.patch.notes!==play.notes && op.patch.notes.includes(play.notes || '');
   if (op.kind!==wanted.kind) return false;
-  if (op.kind==='motion') return op.playerId===wanted.playerId && op.type===wanted.type && op.toward===wanted.toward;
+  if (op.kind==='motion') return op.playerId===wanted.playerId && op.type===wanted.type && op.toward===wanted.toward &&
+    (!op.routeId || play.routes.some(r=>r.id===op.routeId && r.playerId===op.playerId && r.kind==='motion' && !r.optional));
   if (op.kind==='pass') return op.receiverId===wanted.receiverId &&
-    (step.item?.throwAt==null || op.throwAt===wanted.throwAt) &&
-    (step.item?.arriveAt==null || op.arriveAt===wanted.arriveAt);
+    (!complete && step.item?.throwAt==null || op.throwAt===wanted.throwAt) &&
+    (!complete && step.item?.arriveAt==null || op.arriveAt===wanted.arriveAt);
   if (op.kind==='zone') return op.playerId===wanted.playerId && op.side===wanted.side && op.preset===wanted.preset;
   const primary = (playerId,routeId) => {
     if (!routeId) return true;
@@ -401,6 +429,23 @@ function matchesAssignment(step, op, complete) {
     (op.playerId===wanted.playerId && op.otherPlayerId===wanted.otherPlayerId ||
       op.mode==='swap' && op.playerId===wanted.otherPlayerId && op.otherPlayerId===wanted.playerId) &&
     (!(complete || wanted.geometry) || op.geometry===wanted.geometry) && primary(op.otherPlayerId,op.otherRouteId);
+}
+
+// A new formation may supply a new player. Renaming a different existing
+// marker must not make it satisfy an unambiguous name on the starting board.
+function keepsNamedActors(item,operation,context,final) {
+  if (!item.labels) return true;
+  const {actors} = resolveActors(item,context);
+  if (!actors) return true;
+  const key = label=>label.normalize('NFKC').trim().toLowerCase();
+  return actors.every((actor,i)=>{
+    const name = key(item.labels[i]);
+    if (key(actor.label)!==name) return true;
+    const id = i ? operation.otherPlayerId : operation.playerId || operation.receiverId;
+    if (actor.id!==id) return !context.play.players.some(p=>p.id===id);
+    const current = final.players.find(p=>p.id===id);
+    return !current || key(current.label)===name || !final.players.some(p=>key(p.label)===name);
+  });
 }
 
 // A coach may describe one prerequisite in free text, then give an exact
@@ -422,13 +467,17 @@ function bindOpenSteps(items,context,operations,proposal) {
     for (const [i,{play,operation:actual}] of timeline.entries()) {
       if (actual.kind!==kind || used.has(i)) continue;
       if (item.presets && !item.presets.includes(actual.preset)) continue;
-      const intent = item.presets ? {...item,preset:actual.preset} : item;
+      // An open request can specify just one endpoint. Validate the proposed
+      // complementary time, even if the old release/arrival no longer fits.
+      const intent = item.kind==='pass' ? {throwAt:actual.throwAt,arriveAt:actual.arriveAt,...item}
+        : item.presets ? {...item,preset:actual.preset} : item;
       const plan = planBoardRequest(intent,{...context,play,previous});
       if (plan.kind!=='edit' || !matchesAssignment({item,operation:plan.operations[0],play},actual,false)) continue;
+      if (!keepsNamedActors(item,plan.operations[0],context,proposal.play)) continue;
       used.add(i);
       for (const [j,operation] of plan.operations.entries()) {
-        const actors = [operation.playerId,operation.otherPlayerId].filter(Boolean);
-        steps.push({item,operation,play,actors,...(!j && {at:i})});
+        steps.push({...assignmentStep(item,operation,play),...(!j && {at:i}),
+          ...(operation.kind==='route_exchange' && {after:timeline[i+1]?.play || proposal.play})});
       }
       const {playerIds,routes} = proposal.effects[i];
       previous = [{kind:'edit',status:'pending',playerIds,routeIds:routes.map(r=>r.id)}];
@@ -446,13 +495,36 @@ function bindOpenSteps(items,context,operations,proposal) {
   return {steps,operations:timeline.map(entry=>entry.operation)};
 }
 
-function checkFinalAssignment(item,proposal,index) {
+// An exchange can reuse both slot IDs. Check each surviving assignment, not
+// just the presence of a swap in the middle of the operation list. Motion,
+// alignment and timing can legitimately move or retime a transferred path.
+function verifyExchange(step,index,later,operations,proposal) {
+  for (const actor of step.actors) {
+    if (later.some(next=>reassigns(next.operation,actor))) continue;
+    const primary = play=>play.routes.filter(r=>r.playerId===actor && !r.optional && ['route','block'].includes(r.kind));
+    const expected = primary(step.after), actual = primary(proposal.play);
+    const replaced = operations.some((op,i)=>i>index && expected.some(route=>
+      proposal.effects[i].routeIds.includes(route.id) &&
+      (['route','block','zone','route_exchange'].includes(op.kind) ||
+        op.kind==='route_update' && op.routeId===route.id && (op.patch.points || op.patch.blockTargets))));
+    if (replaced || expected.length!==actual.length || expected.some(r=>!actual.some(a=>a.id===r.id && a.kind===r.kind)))
+      throw Error('The requested route exchange was overwritten. Keep both assignments unless a later step explicitly changes them.');
+  }
+}
+
+function reassigns(op,actor) {
+  if (op.kind==='route_exchange') return op.otherPlayerId===actor || (op.mode!=='copy' && op.playerId===actor);
+  return ['route','zone'].includes(op.kind) && op.playerId===actor;
+}
+
+function checkFinalAssignment(step,proposal,index) {
   const {play,effects} = proposal;
+  const {item} = step;
   const [id] = effects[index].playerIds;
   if (item.kind==='pass') {
     const {holderId,receiverId,passAt,arriveAt} = play.ball;
     const holder = play.players.find(p=>p.id===holderId);
-    if (receiverId!==id || !holder || holder.id===id ||
+    if (receiverId!==id || !holder || holder.id===id || holderId!==step.play.ball.holderId ||
         holder.side!==play.players.find(p=>p.id===id)?.side ||
         (item.passer && holder.label.toLowerCase()!==item.passer.toLowerCase()) ||
         (item.throwAt!=null && item.throwAt!==passAt) || (item.arriveAt!=null && item.arriveAt!==arriveAt))
@@ -464,6 +536,21 @@ function checkFinalAssignment(item,proposal,index) {
   if (motions.length!==1 || (motion.points.at(-1).x-motion.points[0].x)*(item.toward==='left'?-1:1)<=0 ||
       effects.slice(index+1).some(e=>e.kind==='motion' && e.playerIds.includes(id)))
     throw Error('The requested motion was overwritten or cannot move in the specified direction.');
+}
+
+// The zone and its actual owner must survive. A superseded ellipse, an
+// orphaned drawing and a newly created defender with the same label do not
+// satisfy the original assignment.
+function verifyFinalZone(step,index,proposal,operations) {
+  const {play,effects} = proposal;
+  const [owner] = effects[index].playerIds, [planned] = effects[index].zones;
+  const zone = play.zones.find(z=>z.id===planned.id);
+  const route = play.routes.find(r=>r.id===zone?.coverageRouteId);
+  if (!route || route.playerId!==owner || route.optional || route.kind!=='route' ||
+      ['x','y','rx','ry'].some(field=>zone[field]!==planned[field]) ||
+      operations.some((op,i)=>i>index && op.kind==='zone' && effects[i].playerIds.includes(owner) &&
+        (op.preset!==step.operation.preset || op.side!==step.operation.side)))
+    throw Error('The requested coverage was removed or changed. Assign the zone to the final defender after changing the formation.');
 }
 
 // For free-form plans an editor action may have changed a previously
@@ -490,8 +577,6 @@ function verifyFinalRoute(step,index,proposal) {
 function verifySteps(steps, operations, proposal, partial, closed, context) {
   const matched = new Set(), last = new Map();
   const remaining = [];
-  if (closed && operations.length > steps.length)
-    throw Error('Only preview the requested operations: ' + steps.map(step=>step.item.name || step.operation.kind).join(', ') + '.');
   for (const step of steps) {
     const index = step.item.kind === 'align'
       ? verifyAlignment(step.item,step.operation,context,proposal,partial)
@@ -502,6 +587,8 @@ function verifySteps(steps, operations, proposal, partial, closed, context) {
       throw Error('Include the requested motion for the correct player, direction and type.');
     if (index<0 && !partial && step.item.kind==='zone')
       throw Error('Assign the requested zone and field side to the specified defender. Use the formation bindings for a new player.');
+    if (index<0 && !partial && step.item.kind==='note')
+      throw Error('Include the requested note without replacing existing notes or other play details.');
     if (index<0 && !partial) throw Error(step.item.kind==='exchange'
       ? 'Use one route_exchange for both resolved players. Do not replace or move the markers.'
       : 'Check the requested player, route concept, depth and timing, then submit the entire group.');
@@ -512,14 +599,19 @@ function verifySteps(steps, operations, proposal, partial, closed, context) {
         throw Error('Preview dependent route assignments in the order requested by the coach.');
       last.set(id,index);
     }
-    if (index>=0 && proposal && ['route','timing'].includes(step.operation.kind)) {
+    if (index>=0 && proposal && step.after) verifyExchange(step,index,steps.slice(steps.indexOf(step)+1),operations,proposal);
+    if (index>=0 && proposal && ['route','timing','zone'].includes(step.operation.kind)) {
       const later = steps.slice(steps.indexOf(step)+1).filter(next=>next.actors.includes(step.operation.playerId));
-      if (!later.some(next=>['route','zone','route_exchange'].includes(next.operation.kind))) {
-        if (step.operation.kind==='route') verifyFinalRoute(step,index,proposal);
+      const reassigned = later.some(next=>reassigns(next.operation,step.operation.playerId));
+      if (!reassigned) {
+        if (step.operation.kind==='zone') verifyFinalZone(step,index,proposal,operations);
+        else if (step.operation.kind==='route') verifyFinalRoute(step,index,proposal);
         else if (!later.some(next=>next.operation.kind==='timing')) {
           const [actor] = proposal.effects[index].playerIds;
           const route = proposal.play.routes.find(r=>r.playerId===actor && !r.optional && r.kind==='route');
-          if (!route || Math.abs(route.delay-step.operation.delay)>1e-9 || Math.abs(route.duration-step.operation.duration)>1e-9)
+          // A subsequent motion shifts the clock but preserves extra wait.
+          const shift = later.some(next=>next.operation.kind==='motion') ? motionEnd(proposal.play,actor)-step.release : 0;
+          if (!route || Math.abs(route.delay-(step.operation.delay+shift))>1e-9 || Math.abs(route.duration-step.operation.duration)>1e-9)
             throw Error('The final route timing changed. Restore the requested start and duration.');
         }
       }
@@ -527,11 +619,13 @@ function verifySteps(steps, operations, proposal, partial, closed, context) {
     if (index>=0 && proposal && ['pass','motion'].includes(step.item.kind)) {
       // A later operation can overwrite the same player or ball. A valid
       // intermediate match cannot establish that the final play is correct.
-      checkFinalAssignment(step.item,proposal,index);
+      checkFinalAssignment(step,proposal,index);
     }
     if (index>=0) matched.add(index);
     else remaining.push(step.operation);
   }
+  if (closed && operations.length > steps.length)
+    throw Error('Only preview the requested operations: ' + steps.map(step=>step.item.name || step.operation.kind).join(', ') + '.');
   if (closed && matched.size!==operations.length)
     throw Error('Preview only the requested route_exchange, formation and route changes. Check both actors.');
   return remaining;
@@ -548,9 +642,10 @@ export function assertRequestedEdit(input, operations, proposal, {partial=false}
   if (repeatedSwap(operations))
     throw Error('This group swaps the same pair twice. Ask whether to undo the previous swap or preview a new one.');
   checkSize(instruction, play, proposal);
-  const {decisions, complete, forbidden=[], preserve} = requestedChanges(instruction, context);
+  const {decisions, complete, forbidden=[], preserve, notes=0, missingRunner} = requestedChanges(instruction, context);
   if (!partial && isReadOnlyRequest(instruction))
     throw Error('Read-only request. Use the current evidence to submit answer or clarify, never a change.');
+  if (missingRunner) throw Error('The previous motion is not in focus. Ask the coach which player should run the route.');
   if (!partial && complete && decisions.length === 1 && ['chooseDefense','ambiguousFormation'].includes(decisions[0].kind))
     throw Error('Ask the coach to choose a defensive alignment before submitting changes.');
   assertPreserved(preserve,context,proposal);
@@ -561,12 +656,19 @@ export function assertRequestedEdit(input, operations, proposal, {partial=false}
           target.groups && JSON.stringify(target.groups)===JSON.stringify(effect.groups))))
         throw Error('This formation was explicitly excluded by the coach.');
     } else if (isAssignment(decision)) {
-      if (proposal && bindOpenSteps([decision],context,operations,proposal).steps[0]?.at>=0)
+      // A receiver can also be assigned by an editor ball patch. Check the
+      // final outcome even if no semantic pass operation was supplied.
+      const final = proposal?.play.ball;
+      const excludedPass = decision.kind==='pass' && final?.receiverId && final.receiverId!==play.ball.receiverId &&
+        (decision.throwAt==null || decision.throwAt===final.passAt) &&
+        (decision.arriveAt==null || decision.arriveAt===final.arriveAt) &&
+        resolveActors(decision,context).actors?.some(actor=>actor.id===final.receiverId);
+      if (excludedPass || proposal && bindOpenSteps([decision],context,operations,proposal).steps[0]?.at>=0)
         throw Error('This assignment was explicitly excluded by the coach.');
     }
   }
   const edits = decisions.filter(isEditIntent);
-  if (!edits.length) return;
+  if (!edits.length && !(complete && notes)) return;
   const closed = complete && edits.length === decisions.length;
   if (!closed && proposal) {
     const bound = bindOpenSteps(edits,context,operations,proposal);
@@ -576,6 +678,7 @@ export function assertRequestedEdit(input, operations, proposal, {partial=false}
   const source = proposal?.effects.find(effect=>effect.formation && effect.side==='defense');
   const plan = compileSteps(edits,context,steps,source && operations[source.index]?.as);
   if (plan.kind==='clarify') throw Error(plan.message);
+  if (closed) for (let i=0; i<notes; i++) steps.push(assignmentStep({kind:'note'},{kind:'annotate'},play));
   return verifySteps(steps,operations,proposal,partial && !!proposal && (!closed || steps.length>1),
     closed && plan.kind==='edit',context);
 }

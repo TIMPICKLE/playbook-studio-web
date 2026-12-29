@@ -1,6 +1,8 @@
 import { canonical } from './assistant-json.js';
 import { buildOperations, measuredRouteBreak, routeDepthYards } from './assistant-operations.js';
-import { describeTurn, routeTurn } from './assistant-route-report.js';
+import { blockSequence, coverageName, describeTurn, routeTurn } from './assistant-route-report.js';
+import { positionLabel } from './assistant-display.js';
+import { routeUnit } from './game-formats.js';
 import { UNITS_PER_YARD_X, UNITS_PER_YARD_Y } from './field-metrics.js';
 import { validatePlay } from './model.js';
 import { parseBoardOperations } from './assistant-schema.js';
@@ -8,8 +10,6 @@ import { describeEditorPlayCommand, EDITOR_PLAY_COMMANDS } from './editor-play-c
 
 const round = value => Math.round(value * 100) / 100;
 const terms = {
-  deep_third:['纵深三分之一区','deep third'], deep_half:['纵深半区','deep half'], flat:['外侧浅区','flat'],
-  hook_curl:['钩区与回切区','hook / curl'], curl_flat:['回切区与外侧浅区','curl / flat'], middle_hole:['中路空当','middle hole'],
   middle:['中路','middle'], zone:['区域阻挡','zone blocking'], gap:['间隙阻挡','gap blocking'], pass_pro:['传球保护','pass protection'],
   jet:['横向快速预动','jet'], orbit:['绕后预动','orbit'], across:['横跨预动','across'], shift:['换位','shift'],
 };
@@ -18,8 +18,8 @@ const labels = {
   'zh-CN': { route: '路线', block: '阻挡', motion: '预动', move_player: '移动站位', pass: '传球', zone: '区域', timing: '时序', remove_route: '移除路线', annotate: '标注', inside: '向内', outside: '向外', left: '向左', right: '向右', straight: '直线', yards: '码', breakDepth: '折点深度', endDepth: '终点深度', at: '位置', duration: '时长', delay: '延迟', to: '至' },
 };
 const boundaryText = {
-  en: { depth: (requested, actual) => `Field boundary adjusted the requested ${requested} yd depth to ${actual} yd`, points: 'Waypoints adjusted to the field boundary' },
-  'zh-CN': { depth: (requested, actual) => `受球场边界限制，请求 ${requested} 码，实际 ${actual} 码`, points: '部分落点已调整至球场边界' },
+  en: { depth: (requested, actual, unit) => `Field boundary adjusted the requested ${requested} ${unit} depth to ${actual} ${unit}`, points: 'Waypoints adjusted to the field boundary' },
+  'zh-CN': { depth: (requested, actual, unit) => `受球场边界限制，请求 ${requested} ${unit}，实际 ${actual} ${unit}`, points: '部分落点已调整至球场边界' },
 };
 
 function difference(before, after, type) {
@@ -60,7 +60,7 @@ function routeEffect(route, centerX) {
   // Wheel geometry can survive an exchange even after its concept has gone.
   const turn = route.kind === 'route' && routeTurn(route.points);
   const origin = route.intent || route.points.length === 2 ? first : pivot;
-  const breakTo = measuredRouteBreak(turn?.then ? turn.fromX : origin.x, last.x, centerX);
+  const breakTo = measuredRouteBreak(turn?.fromX ?? origin.x, last.x, centerX);
   return { id: route.id, playerId: route.playerId, kind: route.kind,
     ...(turn?.then && {turn:{side:turn.side,then:turn.then}}),
     breakDepthYards: round(routeDepthYards(pivot.y)), endDepthYards: round(routeDepthYards(last.y)), breakTo,
@@ -86,37 +86,46 @@ export function proposeEdit(play, operations, { roster = [], formations = [], de
         : `请保留选定的人数制和攻防方。添加对手时使用 opponents_set，count 为 ${play.league}。`);
   }
   const language = locale === 'en' ? 'en' : 'zh-CN';
-  const lang = labels[language], boundary = boundaryText[language];
-  const term = name => terms[name]?.[language === 'en' ? 1 : 0] ?? name;
+  const en = language==='en', lang = {...labels[language],yards:routeUnit(result.play,en)}, boundary = boundaryText[language];
+  const markers = new Map(play.players.map(p=>[p.id,p]));
+  const paths = new Map(play.routes.map(r=>[r.id,r]));
+  const term = name => terms[name]?.[en ? 1 : 0] ?? name;
   const describeRoute = (route, concept) => [
     concept,
     route.points.length > 2 && `${lang.breakDepth} ${route.breakDepthYards} ${lang.yards}`,
     lang[route.breakTo],
-    route.turn && describeTurn(route.turn, language === 'en'),
+    route.turn && describeTurn(route.turn,en,markers.get(route.playerId)?.side==='defense'),
     `${lang.endDepth} ${route.endDepthYards} ${lang.yards}`,
   ];
   const people = new Map(roster.map(person => [person.id, person]));
-  const display = id => {
-    const player = play.players.find(item => item.id === id) || result.play.players.find(item => item.id === id);
+  const display = (id,unit) => {
+    const player = unit.find(item=>item.id===id) || markers.get(id) || play.players.find(item=>item.id===id);
     const person = people.get(player?.rosterId);
-    return player ? [player.label, person?.name || player.name, person?.number && '#' + person.number].filter(Boolean).join(' ') : id;
+    const name = player && [positionLabel(unit,player,en), person?.name || player.name, person?.number && '#' + person.number].filter(Boolean).join(' ');
+    return name || (en ? 'Player' : '球员');
   };
   const effects = result.operationChanges.map((step, index) => {
+    for (const id of step.removedPlayers) markers.delete(id);
+    for (const p of step.players) markers.set(p.id,p);
+    for (const id of step.removedRoutes) paths.delete(id);
+    for (const r of step.routes) paths.set(r.id,r);
+    const currentPlayers = [...markers.values()];
+    const personName = id => display(id,currentPlayers);
     const operation = step.operation || operations[index];
     const routes = (step.unchangedRoute ? [step.unchangedRoute, ...step.routes] : step.routes).map(route => routeEffect(route, step.centerX));
     const playerIds = [...new Set([operation.playerId, operation.otherPlayerId, operation.nearId, operation.receiverId, ...(operation.playerIds || []), ...step.players.map(player => player.id)].filter(Boolean))];
     const targetIds = routes.flatMap(route => route.targetIds);
-    const effect = { index, kind: operation.kind, playerIds, playerLabels: playerIds.map(display),
+    const effect = { index, kind: operation.kind, playerIds, playerLabels: playerIds.map(personName),
       routeIds: [...step.routes.map(route => route.id), ...step.removedRoutes],
       zoneIds: step.zone ? [step.zone.id] : step.zones.map(zone => zone.id), annotationIds: step.annotations.map(item => item.id),
-      routes, targetIds, targetLabels: targetIds.map(display) };
+      routes, targetIds, targetLabels: targetIds.map(personName) };
     if (step.limitedRouteIds) effect.limitedRouteIds = step.limitedRouteIds;
     const editorCommand = Object.values(EDITOR_PLAY_COMMANDS).some(command => command.id === operation.kind);
     const descriptions = editorCommand || step.layout || operation.kind === 'route_exchange'
       ? [] : [effect.playerLabels.join(', '), lang[operation.kind]].filter(Boolean);
     if (step.layout) {
       const {name, side, source, count, groups, mode} = step.layout;
-      const defense = side === 'defense', en = language === 'en';
+      const defense = side === 'defense';
       const unit = defense ? (en ? 'defense' : '防守') : (en ? 'offense' : '进攻');
       const verb = mode === 'reset' ? (en ? 'Reset' : '重置') : (en ? 'Add' : '添加');
       Object.assign(effect, {formation:name, mode, side, source, count, groups,
@@ -141,14 +150,14 @@ export function proposeEdit(play, operations, { roster = [], formations = [], de
         : '保留 '+step.independentZones+' 个未绑定区域，请核对防区');
       if (step.removedAnnotations.length) descriptions.push(en ? 'Removes ' + step.removedAnnotations.length + ' notes' : '将移除 ' + step.removedAnnotations.length + ' 个标注');
     } else if (operation.kind === 'route_exchange') {
-      const en = language === 'en', [from,to] = effect.playerLabels;
+      const [from,to] = effect.playerLabels;
       const verb = {swap:en?'Swap assignments':'互换路线', copy:en?'Copy assignment':'复制路线', move:en?'Move assignment':'转移路线'}[operation.mode];
       descriptions.push(verb, from + (operation.mode === 'swap' ? ' ↔ ' : ' → ') + to);
       effect.mode = operation.mode;
       effect.geometry = operation.geometry || 'automatic';
       effect.clippedAtBoundary = step.clippedAtBoundary;
       effect.adapted = !!step.adapted;
-      if (step.limitedPlayerIds) effect.limitedLabels = step.limitedPlayerIds.map(display);
+      if (step.limitedPlayerIds) effect.limitedLabels = step.limitedPlayerIds.map(personName);
       for (const item of routes) {
         const route = step.routes.find(r=>r.id===item.id);
         const path = route?.intent?.concept;
@@ -156,8 +165,8 @@ export function proposeEdit(play, operations, { roster = [], formations = [], de
           : item.points.length === 2 && item.breakTo === 'straight' ? (en ? 'straight' : '直线')
           : item.breakTo === 'inside' ? (en ? 'inside break' : '内切')
           : item.breakTo === 'outside' ? (en ? 'outside break' : '外切') : lang.route;
-        descriptions.push(display(item.playerId) + ' ' + what);
-        if (item.turn) descriptions.push(describeTurn(item.turn,en));
+        descriptions.push(personName(item.playerId) + ' ' + what);
+        if (item.turn) descriptions.push(describeTurn(item.turn,en,markers.get(item.playerId)?.side==='defense'));
       }
       descriptions.push(en?'Positions and pass target stay the same':'站位与传球目标不变');
       if (operation.geometry === 'landmarks') descriptions.push(en?'Field landmarks kept':'保留原落点');
@@ -169,15 +178,14 @@ export function proposeEdit(play, operations, { roster = [], formations = [], de
     } else if (editorCommand) {
       descriptions.push(describeEditorPlayCommand(operation, language));
       if (operation.patch?.blockTargets) {
-        const owner = result.play.routes.find(r => r.id === operation.routeId) || play.routes.find(r => r.id === operation.routeId);
-        if (owner) descriptions.push(display(owner.playerId));
-        descriptions.push(operation.patch.blockTargets.map(id => id ? display(id) : (language === 'en' ? 'Free' : '自由移动')).join(' → '));
+        const owner = paths.get(operation.routeId);
+        if (owner) descriptions.push(personName(owner.playerId),blockSequence(owner,en,personName));
       }
       if (effect.playerLabels.length && effect.playerLabels.length <= 3) descriptions.unshift(effect.playerLabels.join(', '));
       if (operation.kind === 'object_remove') {
         const type={player:'players',route:'routes',zone:'zones',annotation:'annotations'}[operation.objectType];
         const removed=play[type].find(item => item.id === operation.objectId);
-        if (removed) descriptions.push(removed.label || removed.text || (removed.playerId ? display(removed.playerId) : ''));
+        if (removed) descriptions.push(removed.label || removed.text || (removed.playerId ? personName(removed.playerId) : ''));
       }
       effect.createdPlayerIds = step.players.filter((_, i) => !step.previousPlayers[i]).map(player => player.id);
       effect.removedPlayerIds = step.removedPlayers;
@@ -194,7 +202,7 @@ export function proposeEdit(play, operations, { roster = [], formations = [], de
         effect.requestedDepthYards = operation.depthYards;
         effect.depthLimited = operation.concept !== 'screen' && Math.abs(actualDepth - operation.depthYards) > 1e-6;
         effect.clippedAtBoundary = step.clippedAtBoundary || effect.depthLimited;
-        if (effect.depthLimited) descriptions.push(boundary.depth(operation.depthYards, effect.depthYards));
+        if (effect.depthLimited) descriptions.push(boundary.depth(operation.depthYards, effect.depthYards,lang.yards));
         else if (effect.clippedAtBoundary) descriptions.push(boundary.points);
       }
     } else if (operation.kind === 'block') {
@@ -211,7 +219,6 @@ export function proposeEdit(play, operations, { roster = [], formations = [], de
       effect.start = { x: previous.x, y: previous.y };
       effect.end = { x: player.x, y: player.y };
       descriptions.push(`x ${effect.dxYards} ${lang.yards}`, `y ${effect.dyYards} ${lang.yards}`);
-      const en = language === 'en';
       if (step.positionLimited) {
         effect.positionLimited = true;
         descriptions.push(en ? 'Player stopped at the field boundary' : '站位已停在球场边界');
@@ -231,11 +238,11 @@ export function proposeEdit(play, operations, { roster = [], formations = [], de
       const timed = routes.find(item=>item.id===step.routeId) || routes[0];
       descriptions.push(`${lang.delay} ${timed.delay}s`, `${lang.duration} ${timed.duration}s`);
     } else if (operation.kind === 'pass') {
-      descriptions.unshift(display(result.play.ball.holderId));
+      descriptions.unshift(personName(result.play.ball.holderId));
       descriptions.push(`${operation.throwAt}s → ${operation.arriveAt}s`);
     } else if (operation.kind === 'zone') {
       effect.zones = [step.zone].map(zone => ({ id: zone.id, x: zone.x, y: zone.y, rx: zone.rx, ry: zone.ry }));
-      descriptions.push(term(operation.preset), lang[operation.side] || term(operation.side));
+      descriptions.push(coverageName(step.zone,en), lang[operation.side] || term(operation.side));
     } else if (operation.kind === 'annotate') descriptions.push(operation.text);
     if (operation.kind === 'motion' || operation.kind === 'remove_route') {
       for (const follower of step.routes.filter(route => route.intent)) {
@@ -251,7 +258,8 @@ export function proposeEdit(play, operations, { roster = [], formations = [], de
       effect.lostBlockTargets = step.lostBlockTargets;
       effect.lostContacts = step.lostContacts;
       const links = step.lostBlockTargets.reduce((sum,loss) => sum + loss.count,0);
-      const labels = [...new Set(step.lostBlockTargets.map(loss => loss.playerId))].map(display)
+      // A later exchange can give this assignment to a newly added player.
+      const labels = [...new Set(step.lostBlockTargets.map(loss => loss.playerId))].map(id=>display(id,result.play.players))
         .join(language === 'en' ? ', ' : '、').replace(/[\r\n|*]/g,' ').trim();
       descriptions.push(language === 'en'
         ? 'Clears '+links+' block target'+(links === 1 ? '' : 's')+' ('+labels+'). Reassign those targets.'

@@ -5,7 +5,7 @@ import { providerMessages } from './locales/assistant-provider.js';
 import { proposeEdit } from './assistant-proposal.js';
 import { parseBoardResult, SubmitResultSchema, submitResultTool, submitDesignTool, DesignResultKinds } from './assistant-schema.js';
 import { assertRequestedEdit, isReadOnlyRequest, recognizeBoardCommand } from './assistant-decision.js';
-import { isEditIntent, requestsSimulation } from './assistant-language.js';
+import { activeConversation, isEditIntent, requestsSimulation } from './assistant-language.js';
 import { conversationContext } from './assistant-session.js';
 
 // These bound individual payloads, not how much useful work a coach may request.
@@ -197,16 +197,17 @@ export async function runBoardAssistant({ runtime, input, callModel, searchCatal
   const { Annotation, StateGraph, START, END } = runtime;
   const limits = BOARD_AGENT_LIMITS, msg = providerMessages[input.locale];
   const textOnly = isReadOnlyRequest(input.instruction);
-  // Dropped proposals neither ground new references nor establish a subject.
-  const inactive = ['discarded','canceled','stale','undone'];
-  input = {...input,previous:(input.previous || []).filter(turn=>!inactive.includes(turn?.status))};
-  const thread = conversationContext(input);
+  const {previous,recent,interrupted} = activeConversation(input.previous);
+  const thread = conversationContext({...input,previous:recent});
+  const staged = previous.filter(turn=>turn?.status==='pending').length;
   const tools = createBoardTools(input, searchCatalog, film), used = [];
   const flagInstructions = input.board.gameFormat === 'flag5' ? '\nThis is 5v5 flag football. Use the five-player catalog and grouping. The center may receive after the snap. Do not assume an offensive blocking line, contact blocking, tackling or kicking. Madden plays remain eleven-player diagrams. Rushing distance, eligibility, QB runs and regulation dimensions are unconfirmed. Route yardages use the diagram grid.' : '';
   const submitTool = textOnly ? textSubmission : input.designDraft ? draftSubmission : boardSubmission;
   const context = input.designDraft ? designInstructions(input.board) :
     instructions + (textOnly ? '' : '\n' + editorInstructions + (film ? '\n' + filmInstructions : '')) + '\nThe selected mode is a preference, not a restriction. Use any available capability needed by the current instruction. Madden contains offensive plays even when the current diagram is defensive.' + flagInstructions;
   const behavior = [context,diagramInstructions,textOnly ? textInstructions : submitInstructions,coachStyle];
+  if (interrupted && !thread.focus && !thread.selection.length)
+    behavior.push('Earlier turns are context only. No player is in focus. If an assignment omits its player, clarify before previewing it.');
   if (textOnly && requestsSimulation(input.instruction)) behavior.push(
     'Simulate before answering. Start with read_board. Resolve existing actors together with resolve_players, then use preview_edit. '+
     'For assignments to NEW players, extend the latest preview with the exact bindings[].ref value as playerId. Never resolve a new marker on the original board. '+
@@ -219,7 +220,7 @@ export async function runBoardAssistant({ runtime, input, callModel, searchCatal
     {role:'user',content:JSON.stringify({instruction:input.instruction,locale:input.locale,
       selectedPlayerId:input.board.selectedPlayerId,selectedPlayerIds:input.board.selectedPlayerIds,
       playersPerSide:input.board.playersPerSide,gameFormat:input.board.gameFormat,mode:input.mode,
-      previous:input.previous,...(thread.focus ? {focus:thread.focus} : {}),...(thread.staged ? {staged:thread.staged} : {})})},
+      previous,...(thread.focus ? {focus:thread.focus} : {}),...(staged ? {staged} : {})})},
   ];
   let pending, result, submitted, submission = 'text', repeatedRounds = 0;
   let lastFilmScene = null;

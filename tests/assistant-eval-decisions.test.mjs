@@ -20,7 +20,8 @@ test('the decision suite is additive, bilingual and separately runnable from the
   assert.equal(legacy.length,50);
   assert.deepEqual(all,[...legacy,...decisions]);
   assert.equal(new Set(all.map(row=>row.id)).size,all.length);
-  for (const category of ['formation','exchange','composition','clarification','inspection','personnel']) {
+  for (const category of ['formation','exchange','composition','clarification','inspection','personnel',
+    'motion','coverage','pass','validation']) {
     for (const locale of ['zh-CN','en'])
       assert.ok(decisions.some(row=>row.category===category && row.locale===locale),category+' '+locale);
   }
@@ -41,8 +42,8 @@ test('offline mode uses the actual decision, staging and preview code without in
   assert.deepEqual(report.outcomes.map(o=>o.id),decisions.map(c=>c.id));
   const turns = decisions.flatMap(row=>row.turns || [row]);
   assert.equal(report.checks.localTurns+report.checks.scriptedTurns,turns.length);
-  assert.ok(report.checks.localTurns>=69 && report.checks.scriptedTurns>=4);
-  assert.ok(report.checks.rejectedProbes>=47 && report.checks.deferredProbes>=12);
+  assert.ok(report.checks.localTurns>=80 && report.checks.scriptedTurns>=6);
+  assert.ok(report.checks.rejectedProbes>=54 && report.checks.deferredProbes>=13);
   assert.ok(report.checks.routeChoices>=8);
   assert.equal(report.timing.scope,'offline-evaluation');
   assert.equal(report.timing.concurrency,3);
@@ -54,6 +55,7 @@ test('offline mode uses the actual decision, staging and preview code without in
   const files = new Map(report.provenance.files.map(row=>[row.path,row.sha256]));
   assert.equal(files.size,report.provenance.files.length);
   for (const file of ['web/assistant-decision.js','web/assistant-film-intent.js','web/assistant-json.js',
+    'web/play-validator.js','web/assistant-review.js','web/assistant-display.js','web/defense-impact.js','web/field-metrics.js',
     'web/assistant-language.js','web/assistant-route-report.js','web/defense-picker.js',
     'web/formation-layout.js','web/formation-commands.js','web/assistant-targets.js',
     'web/formation-operations.js','web/operation-bindings.js','web/route-exchange.js','web/assistant-draft.js',
@@ -105,6 +107,55 @@ test('a claimed exchange fails when rendered cuts, untouched assignments or fixe
   assert.match(errors(row,before,after,swap).join(' '),/unrelated assignments/);
   const fixed = scenario('exchange-landmarks-en');
   assert.match(errors(fixed,before,execute(before,swap),{...swap,geometry:'landmarks'}).join(' '),/fixed landmarks/);
+});
+
+test('a correct final pass cannot mask a lost intermediate request, wrong clock or missed catch', async () => {
+  const row = scenario('coach-pass-en'), before = evaluationPlay(row.setup);
+  const operations = row.offline.batches.flat(), after = execute(before,operations);
+  const failures = () => assertEvaluationResult(row,{kind:'edit',operations},{before,after}).join(' ');
+  assert.equal(failures(),'');
+  const lost = await runEvaluationCase({...row,offline:{...row.offline,remaining:[[],[]]}},{offline:true});
+  assert.match(lost.turns[0].failures.join(' '),/remaining plan after preview 1/);
+  after.ball.passAt += .5;
+  assert.match(failures(),/pass clock/);
+  after.ball.passAt -= .5;
+  after.routes.find(r=>r.playerId==='y').delay = 4;
+  assert.match(failures(),/animated catch/);
+});
+
+test('motion must run the requested way and connect to the actual assignment', async () => {
+  const row = scenario('coach-motion-zh'), before = evaluationPlay(row.setup);
+  const {result} = (await runEvaluationCase(row,{offline:true})).turns[0];
+  const after = execute(before,result.operations);
+  const failures = () => assertEvaluationResult(row,result,{before,after}).join(' ');
+  assert.equal(failures(),'');
+  after.routes.find(r=>r.kind==='motion').points.at(-1).x = 10;
+  assert.match(failures(),/wrong way/);
+  assert.match(failures(),/detached/);
+});
+
+test('coverage must stay bound to one defender with a single matching ellipse', () => {
+  const row = scenario('coach-coverage-zh'), before = evaluationPlay(row.setup);
+  const [op] = row.offline.batches.flat(), after = execute(before,op);
+  const failures = () => errors(row,before,after,op).join(' ');
+  assert.equal(failures(),'');
+  after.zones.push({...after.zones[0],id:'duplicate'});
+  assert.match(failures(),/duplicate/);
+  after.zones.pop();
+  after.zones[0].coverageRouteId = 'route-y';
+  assert.match(failures(),/detached/);
+});
+
+test('a validation follow-up must inspect the pending play and highlight its actual issue', async () => {
+  const row = scenario('coach-validation-zh'), base = evaluationPlay(row.setup);
+  const {turns} = await runEvaluationCase(row,{offline:true});
+  const staged = execute(base,turns[0].result.operations);
+  const inspect = (before,changes={}) => assertEvaluationResult({...row,expect:row.turns[1].expect},
+    {...turns[1].result,...changes},{before}).join(' ');
+  assert.equal(inspect(staged),'');
+  assert.match(inspect(base),/wrong receiver, time or target/);
+  assert.match(inspect(staged,{highlights:['x']}),/warning targets/);
+  assert.match(inspect(staged,{message:turns[3].result.message}),/early catch/);
 });
 
 test('invalid negative controls cannot pass by resolving nonexistent actors or rejecting the wrong phase', async () => {
