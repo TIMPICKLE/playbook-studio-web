@@ -1106,6 +1106,8 @@ function mountBoardAssistant() {
           signal.throwIfAborted();
           if ($('#app').hidden || assistantScope() !== scope) throw Error(t('assistant.boardChanged'));
         };
+        const checkPreview = staged => validateTactics(staged.play,{before:staged.base,locale,
+          snapshots:staged.steps.map(step=>step.before),effects:staged.steps.flatMap(step=>step.proposal.effects)});
         if (resumeTicket) {
           const saved = savedSteps.get(resumeTicket);
           if (!saved || saved.scope!==scope || pendingEdit) throw Error(t('assistant.boardChanged'));
@@ -1158,8 +1160,6 @@ function mountBoardAssistant() {
         // the actual editor selection untouched, including a larger group.
         if (reviewPlayerIds && ((pendingEdit && carried!==pendingEdit.edit) || reviewPlayerIds.some(id=>!play.players.some(p=>p.id===id)))) throw Error(t('assistant.boardChanged'));
         const subjects = reviewPlayerIds || selectedPlayerIds(play,selection);
-        const checkPreview = staged => validateTactics(staged.play,{before:staged.base,locale,
-          snapshots:staged.steps.map(step=>step.before),effects:staged.steps.flatMap(step=>step.proposal.effects)});
         const localPlan = () => {
           const context = {play, selectedPlayerIds:subjects, picks:reviewPlayerIds, formations:state.data.formations, roster:state.data.roster, locale, staged:!!carried, previous, prompt, routeChoice};
           const decision = recognizeBoardCommand(prompt, context);

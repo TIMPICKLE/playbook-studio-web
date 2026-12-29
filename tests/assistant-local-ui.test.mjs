@@ -211,6 +211,7 @@ test('local editor supports a complete staged defense, read, swap, confirm and u
     assert.equal(ba('apply').textContent,'应用修改');
     assert.deepEqual(saved(),original);
     assert.ok(q('.assistant-preview'));
+    assert.ok(q('.ba-checks [data-check=boundary]'),'resuming recomputes checks from the replayed group');
     await send('查看 Y 和 Z 的主路线');
     assert.match(output(),/待应用预览[\s\S]*Y.*直线.*23\.5/);
     ba('apply').click();
